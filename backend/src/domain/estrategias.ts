@@ -592,7 +592,10 @@ const seguirTendencia: DefinicaoEstrategia<ParamsTendencia> = {
   decidir(ctx, p, mem) {
     const estados = ((mem.ativos ??= {}) as Record<string, EstadoTendencia>);
     const ordens: Ordem[] = [];
-    const lista = new Set([...(p.ativos.length ? p.ativos : ctx.tickersEmCarteira()), ...Object.keys(estados)]);
+    // Com ativos definidos, só eles (e o que foi acompanhado de outros ativos antes de a lista mudar é esquecido).
+    // Com a lista vazia, os da carteira e os que ela vendeu e espera para recomprar.
+    if (p.ativos.length) for (const t of Object.keys(estados)) if (!p.ativos.includes(t)) delete estados[t];
+    const lista = new Set(p.ativos.length ? p.ativos : [...ctx.tickersEmCarteira(), ...Object.keys(estados)]);
     const pct = (x: number) => `${(x * 100).toFixed(1).replace('.', ',')}%`;
     const brl = (x: number) => x.toFixed(2).replace('.', ',');
     for (const t of lista) {

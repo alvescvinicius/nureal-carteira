@@ -419,6 +419,19 @@ describe('sair na queda do pico, voltar na subida do fundo', () => {
     expect(r[0]).toMatchObject({ tipo: 'VENDA', preco: 15 });
   });
 
+  it('com ativos definidos, não mexe nos outros, nem nos que acompanhava antes de a lista mudar', () => {
+    const tabXY = precos({ X: dias.map((d, i) => [d, caminho[i]] as [string, number]), Y: dias.map((d, i) => [d, caminho[i]] as [string, number]) });
+    const opsXY = [aporte(dias[0], 2000), compra(dias[0], 'X', 100, 10), compra(dias[0], 'Y', 100, 10)];
+    // memória de quando a lista estava vazia (acompanhava X e Y)
+    const memoria = { estado: { ativos: { X: { modo: 'COMPRADO', pico: 10 }, Y: { modo: 'COMPRADO', pico: 10 } } }, pendentes: [] };
+    const r = executarEstrategias({
+      estrategias: [{ id: 1, definicao: definicao('SEGUIR_TENDENCIA'), parametros: { ativos: ['X'], quedaDoPico: 8, subidaDoFundo: 5, confirmacao: 1, valorEntrada: 0 }, memoria: memoria as never, desde: dias[0] }],
+      operacoes: opsXY, cdi: semCdi, precos: tabXY, inicio: dias[0], processadoAte: null, ate: dias[dias.length - 1], custoOperacaoPct: 0,
+    }).novas;
+    expect(r.length).toBeGreaterThan(0);
+    expect(r.every((o) => o.ticker === 'X')).toBe(true);
+  });
+
   it('ativo fora da carteira só entra com valor de entrada, quando sobe do fundo', () => {
     const opsSo = [aporte(dias[0], 5000)];
     const rodarSo = (valorEntrada: number) => executarEstrategias({
