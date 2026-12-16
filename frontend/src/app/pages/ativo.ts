@@ -11,16 +11,19 @@ import { CORES, GraficoComponent } from '../shared/grafico.component';
   selector: 'app-ativo',
   imports: [RouterLink, GraficoComponent, EstadoComponent, ...FORMATOS],
   template: `
-    <p class="pequeno"><a routerLink="/carteira">← Carteira</a></p>
+    <p class="pequeno so-desktop"><a routerLink="/carteira">← Carteira</a></p>
     <app-estado [carregando]="res.isLoading()" [erro]="res.error()" />
     @if (mensagem(); as m) { <div class="aviso aviso-erro">{{ m }}</div> }
 
     @if (res.value(); as d) {
-      <header class="page-header">
+      <header class="page-header mostrar-titulo">
         <div>
           <h1>{{ d.posicao.ticker }} <span class="badge t-{{ d.posicao.tipo }}">{{ nomeTipo[d.posicao.tipo] }}</span></h1>
           <p class="suave">{{ d.posicao.nome || 'Sem nome cadastrado' }}</p>
         </div>
+      </header>
+      <details class="card recolhivel ajustes-ativo">
+        <summary><h2>Tipo, cotação e IR</h2></summary>
         <div class="form-linha">
           <div class="campo">
             <label for="tipo">Tipo do ativo</label>
@@ -38,8 +41,7 @@ import { CORES, GraficoComponent } from '../shared/grafico.component';
             </div>
           }
         </div>
-      </header>
-      <div class="form-linha" style="margin-top: -4px; margin-bottom: 12px">
+      <div class="form-linha" style="margin-top: 12px; margin-bottom: 12px">
         @if (aliquotaEditavel(d.posicao.tipo)) {
           <div class="campo">
             <label for="aliq">Alíquota de IR (%)</label>
@@ -57,7 +59,8 @@ import { CORES, GraficoComponent } from '../shared/grafico.component';
           (sem considerar isenção de R$ 20 mil nem prejuízos a compensar).
         </p>
       }
-      <p class="pequeno suave" style="margin-top: -10px">O tipo define a alíquota de IR (ação, ETF e BDR: 15%; FII: 20%). Corrija aqui se a classificação automática errou.</p>
+      <p class="pequeno suave" style="margin: 0">O tipo define a alíquota de IR (ação, ETF e BDR: 15%; FII: 20%). Corrija aqui se a classificação automática errou.</p>
+      </details>
 
       @if (d.avisos.length) {
         <div class="aviso aviso-alerta">

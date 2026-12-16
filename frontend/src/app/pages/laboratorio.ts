@@ -19,7 +19,7 @@ import { ExplicacaoComponent } from '../shared/explicacao.component';
           As estratégias rodam sozinhas a cada pregão fechado.</p>
       </div>
       <div class="acoes">
-        <a class="btn" routerLink="/comparador">Comparar com a carteira real</a>
+        <a class="btn so-desktop" routerLink="/comparador">Comparar com a carteira real</a>
         <button class="btn btn-primario" type="button" (click)="atualizarTudo()" [disabled]="ocupado()">{{ ocupado() ? 'Atualizando…' : 'Atualizar cotações e executar' }}</button>
       </div>
     </header>
@@ -38,7 +38,30 @@ import { ExplicacaoComponent } from '../shared/explicacao.component';
       </div>
       <app-estado [carregando]="cenarios.isLoading()" [erro]="cenarios.error()" />
       @if (lista().length) {
-        <div class="tabela-wrap">
+        <ul class="lista-cenarios so-movel">
+          @for (c of lista(); track c.id) {
+            <li [class.inativa]="c.arquivada">
+              <a class="cenario-item" [routerLink]="['/laboratorio', c.id]">
+                <div class="linha-dupla">
+                  <strong>{{ c.nome }}</strong>
+                  <strong class="num" [class]="cls(c.metricas?.rentabilidade)">{{ c.metricas?.rentabilidade | pct: true }}</strong>
+                </div>
+                <div class="linha-dupla pequeno suave">
+                  <span>@if (ativasDe(c).length) { @for (e of ativasDe(c); track e.id; let ult = $last) { {{ e.nome }}{{ ult ? '' : ', ' }} } } @else { Manual }</span>
+                  <span class="num">{{ c.patrimonio | brl }}</span>
+                </div>
+                <div class="metricas-mini pequeno">
+                  <span><em>CDI</em> {{ c.metricas?.percentualCdi | pct }}</span>
+                  <span><em>Queda máx.</em> <span class="neg">{{ c.metricas?.drawdownMaximo | pct }}</span></span>
+                  <span><em>Ops</em> {{ c.operacoes }}</span>
+                  <span><em>Desde</em> {{ c.dataInicio | dataBr }}</span>
+                </div>
+                @if (c.pendentes) { <div class="pequeno aprox" style="margin-top: 4px">{{ c.pendentes }} ordem(ns) pendente(s)</div> }
+              </a>
+            </li>
+          }
+        </ul>
+        <div class="tabela-wrap so-desktop">
           <table>
             <thead>
               <tr>
@@ -72,8 +95,8 @@ import { ExplicacaoComponent } from '../shared/explicacao.component';
       }
     </section>
 
-    <section class="card">
-      <h2>Novo cenário</h2>
+    <details class="card recolhivel" [open]="!lista().length">
+      <summary><h2>Novo cenário</h2></summary>
       <div class="form-linha">
         <div class="campo"><label for="c-nome">Nome</label><input id="c-nome" type="text" style="width: 220px" placeholder="ex.: Escalonada WRLD11" [value]="nc().nome" #n (input)="setNc('nome', n.value)" /></div>
         <div class="campo"><label for="c-origem">Começar com</label>
@@ -114,11 +137,11 @@ import { ExplicacaoComponent } from '../shared/explicacao.component';
       </p>
       @if (erroNc(); as e) { <div class="aviso aviso-erro">{{ e }}</div> }
       <button class="btn btn-primario" type="button" (click)="criarCenario()" [disabled]="ocupado()">{{ ocupado() ? 'Criando…' : 'Criar cenário' }}</button>
-    </section>
+    </details>
 
     <section class="card">
       <h2>Estratégias</h2>
-      <p class="pequeno suave">Uma estratégia é um conjunto de regras com parâmetros. Ao editar, a mudança vale para todos os cenários e simulações que a usam; por padrão os cenários são refeitos desde o começo com os parâmetros novos.</p>
+      <details class="nota pequeno suave"><summary>Como ler</summary>Uma estratégia é um conjunto de regras com parâmetros. Ao editar, a mudança vale para todos os cenários e simulações que a usam; por padrão os cenários são refeitos desde o começo com os parâmetros novos.</details>
       @if (estrategias.value()?.length) {
         <div class="tabela-wrap">
           <table>

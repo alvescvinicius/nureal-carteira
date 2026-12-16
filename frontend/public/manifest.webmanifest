@@ -3,7 +3,7 @@
   "short_name": "Nureal",
   "description": "Acompanhamento da carteira B3, cenários e backtest.",
   "lang": "pt-BR",
-  "start_url": "painel",
+  "start_url": "carteira",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",

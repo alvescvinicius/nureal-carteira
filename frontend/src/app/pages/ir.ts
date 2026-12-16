@@ -12,8 +12,13 @@ import { FORMATOS, sinalClasse } from '../shared/formatos';
   template: `
     <header class="page-header">
       <div>
-        <h1>Imposto de renda — {{ ano() }}</h1>
+        <h1>Imposto de renda</h1>
         <p class="suave">Apuração mensal estimada de renda variável (swing e day trade).</p>
+      </div>
+      <div class="chips" role="group" aria-label="Ano">
+        @for (a of anos.opcoes; track a) {
+          <button class="chip" type="button" [class.ativo]="a === ano()" (click)="ano.set(a)">{{ a }}</button>
+        }
       </div>
     </header>
     <app-estado [carregando]="res.isLoading()" [erro]="res.error()" />
@@ -85,8 +90,8 @@ import { FORMATOS, sinalClasse } from '../shared/formatos';
       </section>
 
       <section class="grid duas">
-        <div class="card">
-          <h2>Parâmetros da apuração</h2>
+        <details class="card recolhivel">
+          <summary><h2>Parâmetros da apuração</h2></summary>
           <p class="pequeno suave">Informe prejuízos de anos anteriores ainda não compensados (valor positivo) para a compensação ser correta. O limite de isenção é o vigente em 2026.</p>
           <div class="form-linha">
             <div class="campo"><label for="lim">Limite de isenção em ações (R$/mês)</label><input id="lim" type="number" [value]="cfg().limiteIsencaoAcoes" #a (input)="campo('limiteIsencaoAcoes', a.value)" /></div>
@@ -98,9 +103,9 @@ import { FORMATOS, sinalClasse } from '../shared/formatos';
             <button class="btn btn-primario" (click)="salvar()">Salvar e recalcular</button>
             @if (msg(); as m) { <span [class]="m.ok ? 'pos' : 'neg'">{{ m.texto }}</span> }
           </div>
-        </div>
-        <div class="card">
-          <h2>Regras consideradas</h2>
+        </details>
+        <details class="card recolhivel">
+          <summary><h2>Regras consideradas</h2></summary>
           <ul class="lista-simples pequeno">
             <li><strong>Ações:</strong> 15%; isentas quando o total vendido no mês é até R$ 20.000 (o limite considera o valor vendido, não o lucro). Acima disso, todo o lucro do mês é tributado.</li>
             <li><strong>ETF e BDR:</strong> 15%, sem isenção.</li>
@@ -111,14 +116,15 @@ import { FORMATOS, sinalClasse } from '../shared/formatos';
             <li>Renda fixa (CDB, LCI…) é tributada na fonte e não entra aqui.</li>
           </ul>
           <div class="aviso aviso-info" style="margin: 10px 0 0">Estimativa para planejamento. Confira com seu informe de rendimentos ou contador antes de pagar o DARF.</div>
-        </div>
+        </details>
       </section>
     }
   `,
 })
 export class IrPage {
   private readonly api = inject(ApiService);
-  protected readonly ano = inject(AnoService).ano;
+  protected readonly anos = inject(AnoService);
+  protected readonly ano = this.anos.ano;
   protected readonly res = recurso<RelatorioIR>(() => `${API}/ir?ano=${this.ano()}`);
   protected readonly cls = sinalClasse;
   protected readonly cfg = signal<ConfigIR>({ prejuizoInicialComum: 0, prejuizoInicialFII: 0, prejuizoInicialDT: 0, limiteIsencaoAcoes: 20000 });

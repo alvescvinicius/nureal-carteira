@@ -121,7 +121,9 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 .card > h2:first-child, .card > h3:first-child { margin-top: 0; }
 .grid { display: grid; gap: 16px; margin-bottom: 18px; }
-.grid.kpis { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.grid.kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.card { min-width: 0; }
+app-grafico { display: block; min-width: 0; }
 .grid.duas { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
 .grid > .card { margin-bottom: 0; }
 .kpi { position: relative; overflow: hidden; }
@@ -268,6 +270,61 @@ details > summary { cursor: pointer; color: var(--nureal-verde-escuro); font-wei
 .rf-resumo { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; margin-bottom: 12px; color: inherit; text-decoration: none;
   transition: border-color 0.15s; &:hover { border-color: var(--nureal-verde); text-decoration: none; } }
 
+
+/* ---------- Mobile-first: listas em cartões (celular) e tabelas (computador) ---------- */
+.so-movel { display: none !important; }
+.rodape-lateral { margin-top: auto; padding: 12px; border-radius: var(--raio-p); background: var(--bg); }
+.rodape-lateral .usuario { margin-top: 0; }
+.btn-voltar { display: grid; place-items: center; width: 36px; height: 36px; margin-left: -8px; border-radius: 10px; color: var(--texto);
+  svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  &:active { background: var(--hover); } }
+.linha-dupla { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; min-width: 0; }
+.linha-dupla > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.btn-linha { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left;
+  .num { margin-left: auto; font-weight: 650; } }
+details.nota { margin-top: 12px; }
+details.nota > summary { font-size: 12px; }
+ul.lista-posicoes, ul.lista-classes, ul.lista-movs, ul.lista-cenarios { list-style: none; margin: 0; padding: 0; }
+.lista-classes li { padding: 10px 0; border-bottom: 1px solid var(--borda); }
+.lista-classes li:last-child { border-bottom: none; }
+.lista-classes .barra { margin: 8px 0 4px; height: 6px; }
+.posicao { padding: 14px 0; border-bottom: 1px solid var(--borda); }
+.posicao:first-child { padding-top: 4px; }
+.posicao.encerrada { opacity: 0.6; }
+.posicao-topo { display: flex; justify-content: space-between; gap: 12px; color: inherit; text-decoration: none !important; }
+.posicao-id { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px;
+  strong { font-size: 15px; letter-spacing: -0.01em; }
+  .nome { flex-basis: 100%; max-width: 100%; } }
+.posicao-valor { display: flex; flex-direction: column; align-items: flex-end; text-align: right; flex: none; font-variant-numeric: tabular-nums;
+  strong { font-size: 15px; } }
+.posicao-meta { margin-top: 4px; }
+.posicao-mais { margin-top: 6px;
+  > summary { font-size: 12px; margin: 0; display: inline-block; }
+  dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 10px 0; }
+  dt { font-size: 11px; color: var(--suave); text-transform: uppercase; letter-spacing: 0.05em; }
+  dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+  input.cot { width: 100%; } }
+.posicao.total { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: none; padding-bottom: 0; font-weight: 650; }
+.lista-movs li { padding: 12px 0; border-bottom: 1px solid var(--borda); }
+.lista-movs li.inativa { opacity: 0.55; }
+.lista-movs label { display: inline-flex; align-items: center; gap: 8px; }
+.lista-movs input.cot { width: 96px; }
+.lista-cenarios li { border-bottom: 1px solid var(--borda); }
+.lista-cenarios li:last-child { border-bottom: none; }
+.lista-cenarios li.inativa { opacity: 0.55; }
+.cenario-item { display: block; padding: 14px 0; color: inherit; text-decoration: none !important; }
+.metricas-mini { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-variant-numeric: tabular-nums;
+  em { font-style: normal; color: var(--suave); margin-right: 2px; } }
+
+/* Cartão que abre e fecha (formulários e explicações menos usados) */
+details.card.recolhivel > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; color: inherit; }
+details.card.recolhivel > summary::-webkit-details-marker { display: none; }
+details.card.recolhivel > summary h2 { margin: 0; }
+details.card.recolhivel > summary::after { content: ''; width: 8px; height: 8px; border-right: 2px solid var(--suave); border-bottom: 2px solid var(--suave); transform: rotate(45deg); margin: -4px 4px 0 0; transition: transform 0.15s; }
+details.card.recolhivel[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
+details.card.recolhivel[open] > summary { margin-bottom: 14px; }
+.grid > details.card { margin-bottom: 0; align-self: start; }
+
 /* Abas (cenário, backtest) */
 .abas { display: flex; gap: 4px; border-bottom: 1px solid var(--borda); margin: 0 0 18px; overflow-x: auto; scrollbar-width: none; }
 .abas::-webkit-scrollbar { display: none; }
@@ -363,6 +420,42 @@ details > summary { cursor: pointer; color: var(--nureal-verde-escuro); font-wei
   .aviso::before { left: 12px; top: 16px; }
   .aviso .acoes .btn-mini { flex: 1 1 auto; }
   .abas { margin-left: -14px; margin-right: -14px; padding: 0 14px; }
+  /* Celular: listas no lugar das tabelas largas */
+  .so-movel { display: block !important; }
+  .so-desktop { display: none !important; }
+  .lateral nav a.so-desktop { display: none !important; }
+  .lateral nav { grid-template-columns: 1fr; }
+  .rodape-lateral { padding: 0; background: none; }
+  .rodape-lateral .usuario { padding: 13px 14px; border-radius: 14px; background: var(--bg); font-size: 15px; }
+  /* descrição da tela some (o título já está no topo); ações ocupam a largura */
+  .page-header:not(.mostrar-titulo) > div > p.suave { display: none; }
+  .page-header.mostrar-titulo h1 { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-size: 20px; }
+  .page-header.mostrar-titulo p.suave { font-size: 13px; }
+  .page-header > .acoes.acoes-rolagem { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding: 0 14px 2px; width: calc(100% + 28px); }
+  .page-header > .acoes.acoes-rolagem::-webkit-scrollbar { display: none; }
+  .page-header > .acoes.acoes-rolagem > .btn { flex: none; min-height: 38px; padding: 7px 14px; font-size: 14px; }
+  .page-header { margin-bottom: 12px; gap: 10px; }
+  .page-header > .acoes, .page-header > .btn { width: 100%; }
+  .page-header > .acoes > .btn { flex: 1 1 auto; }
+  .page-header > .btn { width: 100%; }
+  .page-header > .chips { width: calc(100% + 32px); }
+  /* tabelas técnicas que continuam: 1ª coluna fixa ao rolar para o lado */
+  .tabela-wrap th:first-child, .tabela-wrap td:first-child { position: sticky; left: 0; z-index: 1; background: var(--card); box-shadow: 1px 0 0 var(--borda); }
+  .tabela-wrap thead th:first-child { z-index: 2; }
+  .tabela-wrap td:first-child { max-width: 44vw; }
+  .tabela-wrap .nome { max-width: 40vw; }
+  .tabela-wrap tfoot td:first-child { background: var(--bg); }
+  /* abas fixas logo abaixo do topo */
+  .abas { position: sticky; top: calc(56px + env(safe-area-inset-top)); z-index: 20; background: rgba(246, 247, 244, 0.94);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  /* formulários: um campo por linha, sem larguras fixas */
+  .form-linha > .campo { flex: 1 1 100%; }
+  .form-linha.filtros > .campo { flex: 1 1 28%; }
+  .form-linha.filtros > .campo input { padding-left: 10px; padding-right: 10px; }
+  .form-linha > .campo:has(input[type='search']), .form-linha > .campo.so-movel { flex: 1 1 40%; margin-left: 0 !important; }
+  .form-linha > .campo input, .form-linha > .campo select, .form-linha > .campo textarea { width: 100% !important; }
+  .form-linha > .btn, .card > .btn-primario { width: 100%; }
+  .lista-posicoes input.cot, .lista-movs input.cot { font-size: 16px; }
 }
 @media (max-width: 380px) {
   .grid.kpis { grid-template-columns: minmax(0, 1fr); }

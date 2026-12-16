@@ -2,7 +2,6 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
-import { AnoService } from './core/ano.service';
 import { AuthService } from './core/auth';
 
 @Component({
@@ -11,21 +10,16 @@ import { AuthService } from './core/auth';
   templateUrl: './app.html',
 })
 export class App {
-  protected readonly anos = inject(AnoService);
   protected readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  /** atalho: já está na barra inferior do celular (no menu "Mais" só aparece o resto). */
   protected readonly menu = [
-    { rota: '/painel', rotulo: 'Painel' },
-    { rota: '/carteira', rotulo: 'Carteira' },
-    { rota: '/renda-fixa', rotulo: 'Renda fixa' },
-    { rota: '/metas', rotulo: 'Metas' },
-    { rota: '/laboratorio', rotulo: 'Laboratório' },
-    { rota: '/backtest', rotulo: 'Backtest' },
-    { rota: '/comparador', rotulo: 'Comparador' },
-    { rota: '/simulador', rotulo: 'Simulador' },
-    { rota: '/ir', rotulo: 'Imposto de renda' },
-    { rota: '/movimentacoes', rotulo: 'Movimentações' },
-    { rota: '/importar', rotulo: 'Importar B3' },
+    { rota: '/carteira', rotulo: 'Carteira', atalho: true },
+    { rota: '/laboratorio', rotulo: 'Laboratório', atalho: true },
+    { rota: '/comparador', rotulo: 'Comparador', atalho: true },
+    { rota: '/ir', rotulo: 'Imposto de renda', atalho: true },
+    { rota: '/movimentacoes', rotulo: 'Movimentações', atalho: false },
+    { rota: '/importar', rotulo: 'Importar B3', atalho: false },
   ];
 
   /** Menu lateral aberto (celular). Fecha a cada navegação. */
@@ -49,9 +43,14 @@ export class App {
     if (/^\/carteira\/./.test(u)) return u.split('/')[2]?.toUpperCase() ?? 'Ativo';
     return this.menu.find((m) => u.startsWith(m.rota))?.rotulo ?? 'Nureal';
   });
-  /** Rotas que já têm atalho na barra inferior do celular. */
-  private readonly atalhos = ['/painel', '/carteira', '/renda-fixa', '/laboratorio'];
-  protected readonly foraDosAtalhos = computed(() => !this.atalhos.some((r) => this.url().startsWith(r)));
+  protected readonly foraDosAtalhos = computed(() => !this.menu.some((m) => m.atalho && this.url().startsWith(m.rota)));
+  /** Telas de detalhe ganham um botão de voltar no topo (celular). */
+  protected readonly voltarPara = computed(() => {
+    const u = this.url().split('?')[0];
+    if (/^\/laboratorio\/\d+/.test(u)) return { rota: '/laboratorio', rotulo: 'Laboratório' };
+    if (/^\/carteira\/./.test(u)) return { rota: '/carteira', rotulo: 'Carteira' };
+    return null;
+  });
 
   protected async sair() {
     await this.auth.sair();

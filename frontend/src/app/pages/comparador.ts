@@ -45,7 +45,7 @@ function lerPreferencias(): Partial<Preferencias> {
         <h1>Comparador</h1>
         <p class="suave">Sua carteira contra cenários, ativos da B3 e índices, a partir de uma mesma data e em base 100. Rentabilidade só de preço: aportes, retiradas e proventos não contam.</p>
       </div>
-      <a class="btn" routerLink="/laboratorio">Laboratório</a>
+      <a class="btn so-desktop" routerLink="/laboratorio">Laboratório</a>
     </header>
 
     <section class="card">
@@ -172,10 +172,10 @@ function lerPreferencias(): Partial<Preferencias> {
             }
           </tbody>
         </table></div>
-        <p class="pequeno suave" style="margin-top: 8px">
+        <details class="nota pequeno suave" style="margin-top: 8px"><summary>Como ler</summary>
           Não escolha a vencedora só pelo resultado recente: troque a janela e veja se a estratégia se mantém em períodos de alta e de queda.
           Retorno/risco = quanto a carteira rendeu acima do CDI para cada unidade de oscilação.
-        </p>
+        </details>
       }
     </section>
   `,

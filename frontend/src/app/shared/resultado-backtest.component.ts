@@ -215,8 +215,8 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
           </table></div>
             }
         <h3 style="margin-top: 18px">Conferência dos dados</h3>
-        <p class="pequeno suave" style="margin: 0 0 8px">Os dias em que a carteira simulada mais se moveu e o ativo que causou cada movimento, com os fechamentos usados.
-          Confira esses preços num gráfico de cotações (B3, Google, TradingView): se baterem, a simulação está certa.</p>
+        <details class="nota pequeno suave" style="margin: 0 0 8px"><summary>Como ler</summary>Os dias em que a carteira simulada mais se moveu e o ativo que causou cada movimento, com os fechamentos usados.
+          Confira esses preços num gráfico de cotações (B3, Google, TradingView): se baterem, a simulação está certa.</details>
         @if (r.auditoria.saltos.length || r.auditoria.lacunas.length) {
           <div class="aviso aviso-alerta" style="margin-bottom: 10px">
             @for (s of r.auditoria.saltos; track s.ticker + s.data) {

@@ -109,8 +109,8 @@ import { FORMATOS, NOME_FORMATO } from '../shared/formatos';
           @if (r.jaExistentes) { · {{ r.jaExistentes }} já existiam }
         </div>
         <div class="acoes">
-          <a class="btn btn-primario" routerLink="/painel">Ver painel</a>
-          <a class="btn" routerLink="/carteira">Ver carteira</a>
+          <a class="btn btn-primario" routerLink="/carteira">Ver carteira</a>
+          <a class="btn" routerLink="/movimentacoes">Ver movimentações</a>
         </div>
       </section>
     }

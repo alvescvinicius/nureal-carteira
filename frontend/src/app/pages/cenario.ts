@@ -22,9 +22,9 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
   template: `
     <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
     @if (res.value(); as v) {
-      <header class="page-header">
+      <header class="page-header mostrar-titulo">
         <div>
-          <p class="pequeno"><a routerLink="/laboratorio">← Laboratório</a></p>
+          <p class="pequeno so-desktop"><a routerLink="/laboratorio">← Laboratório</a></p>
           <h1>{{ v.carteira.nome }} @if (v.carteira.arquivada) { <span class="badge">arquivado</span> }</h1>
           <p class="suave">
             {{ v.carteira.origem === 'CLONE' ? 'Clone da carteira real' : 'Carteira zerada' }} desde {{ v.carteira.dataInicio | dataBr }} ·
@@ -32,7 +32,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
             @if (temAtivas()) { · estratégias em dia até {{ v.carteira.processadoAte | dataBr }} (rodam sozinhas) }
           </p>
         </div>
-        <div class="acoes">
+        <div class="acoes acoes-rolagem">
           <a class="btn" routerLink="/comparador" [queryParams]="{ ids: 'real,' + v.carteira.id }">Comparar com a real</a>
           <button class="btn" type="button" (click)="verProposta()">Aplicar na carteira real</button>
           <button class="btn" type="button" (click)="abrirEdicao()">Editar</button>
@@ -47,7 +47,13 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
             <strong>preço médio real</strong> (resultado e lucro nas vendas iguais aos da carteira real); a rentabilidade do cenário começa a contar no valor de mercado da data do clone.</div></details>
       }
       @for (a of avisosCriacao(); track $index) { <div class="aviso aviso-alerta">{{ a }}</div> }
-      @for (a of v.avisos; track $index) { <div class="aviso aviso-alerta">{{ a }}</div> }
+      @if (v.avisos.length === 1) { <div class="aviso aviso-alerta">{{ v.avisos[0] }}</div> }
+      @else if (v.avisos.length > 1) {
+        <details class="aviso aviso-alerta">
+          <summary><span class="resumo"><strong>{{ v.avisos.length }} avisos</strong> sobre cotações e dados deste cenário</span></summary>
+          <ul class="lista-simples pequeno">@for (a of v.avisos; track $index) { <li>{{ a }}</li> }</ul>
+        </details>
+      }
       @if (edicao(); as ed) {
         <section class="card">
           <h2>Editar cenário</h2>
@@ -60,9 +66,9 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
           @if (temAtivas()) {
             <label class="check pequeno" style="margin-top: 8px"><input type="checkbox" [checked]="ed.reprocessar" (change)="edicao.set({ ...ed, reprocessar: !ed.reprocessar })" /> Refazer as operações das estratégias desde o início com essas configurações</label>
           }
-          <p class="pequeno suave">O % do CDI vale para todo o histórico do caixa; o custo por operação vale para as próximas operações (ou para todas, refazendo).
+          <details class="nota pequeno suave"><summary>Como ler</summary>O % do CDI vale para todo o histórico do caixa; o custo por operação vale para as próximas operações (ou para todas, refazendo).
             A data de início ({{ v.carteira.dataInicio | dataBr }}) não muda — o histórico do cenário está ancorado nela; para testar outra data use o <a href="" (click)="$event.preventDefault(); aba.set('backtest')">backtest</a>.
-            Os parâmetros de cada estratégia são editados na tabela "Estratégias do cenário".</p>
+            Os parâmetros de cada estratégia são editados na tabela "Estratégias do cenário".</details>
           <div class="acoes"><button class="btn btn-primario" type="button" (click)="salvarEdicao()" [disabled]="ocupado()">Salvar</button><button class="btn" type="button" (click)="edicao.set(null)">Cancelar</button></div>
         </section>
       }
@@ -84,7 +90,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
       @if (proposta(); as p) {
         <section class="card">
           <div class="page-header" style="margin-bottom: 8px"><h2 style="margin: 0">Levar a carteira real para a alocação deste cenário</h2><button class="btn btn-mini" (click)="proposta.set(null)">Fechar</button></div>
-          <p class="pequeno suave">Carteira real hoje: {{ p.totalReal | brl }}. Diferença por ativo para ficar com os mesmos pesos do cenário. Execute no banco/corretora e depois importe a planilha da B3. Renda fixa real e caixa do cenário formam o mesmo grupo.</p>
+          <details class="nota pequeno suave"><summary>Como ler</summary>Carteira real hoje: {{ p.totalReal | brl }}. Diferença por ativo para ficar com os mesmos pesos do cenário. Execute no banco/corretora e depois importe a planilha da B3. Renda fixa real e caixa do cenário formam o mesmo grupo.</details>
           <div class="tabela-wrap"><table>
             <thead><tr><th>Ativo</th><th class="num">Peso real</th><th class="num">Peso no cenário</th><th class="num">Valor atual</th><th class="num">Valor alvo</th><th class="num">Diferença</th><th>Ação</th><th class="num">≈ Cotas</th></tr></thead>
             <tbody>
@@ -231,8 +237,8 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
                 <button class="btn" type="button" (click)="executar()" [disabled]="ocupado() || !temAtivas()">Executar agora</button>
                 <button class="btn" type="button" (click)="reprocessar()" [disabled]="ocupado() || !temAtivas()">Reprocessar do início</button>
               </div>
-              <p class="pequeno suave" style="margin-top: 8px">Uma data já avaliada (ou "início do cenário") refaz o cenário desde o começo com as estratégias ativas.
-                "Reprocessar" apaga as operações das estratégias e roda de novo; operações manuais e do clone ficam.</p>
+              <details class="nota pequeno suave" style="margin-top: 8px"><summary>Como ler</summary>Uma data já avaliada (ou "início do cenário") refaz o cenário desde o começo com as estratégias ativas.
+                "Reprocessar" apaga as operações das estratégias e roda de novo; operações manuais e do clone ficam.</details>
             </div>
           </section>
           <section class="card" id="estrategias-do-cenario">

@@ -86,11 +86,11 @@ const TIPOS = [
           }
         </tbody>
       </table></div>
-      <p class="pequeno suave" style="margin-top: 6px">
+      <details class="nota pequeno suave" style="margin-top: 6px"><summary>Como ler</summary>
         <strong>Como ler:</strong> "1ª/2ª metade" em verde = rendeu mais que manter naquela metade. "Vizinhos" = média das combinações com um parâmetro um
         passo acima ou abaixo: se for muito pior que o resultado, aquela combinação acertou por pouco e tende a não se repetir.
         Resultados só de preço, sem proventos, IR e custos além do configurado.
-      </p>
+      </details>
     }
   `,
   styles: `

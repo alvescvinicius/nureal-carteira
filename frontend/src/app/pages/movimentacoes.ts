@@ -56,7 +56,7 @@ const DICAS: Partial<Record<Categoria, string>> = {
     }
 
     <section class="card">
-      <div class="form-linha" style="margin-bottom: 12px">
+      <div class="form-linha filtros" style="margin-bottom: 12px">
         <div class="campo"><label for="f-tk">Ativo</label><input id="f-tk" type="search" placeholder="Ticker" style="width: 130px; text-transform: uppercase" #t [value]="ticker()" (change)="ticker.set(t.value); pagina.set(1)" /></div>
         <div class="campo">
           <label for="f-cat">Categoria</label>
@@ -71,7 +71,29 @@ const DICAS: Partial<Record<Categoria, string>> = {
       <app-estado [carregando]="res.isLoading()" [erro]="res.error()" />
       @if (res.value(); as r) {
         @if (r.itens.length) {
-          <div class="tabela-wrap">
+          <ul class="lista-movs so-movel">
+            @for (m of r.itens; track m.id) {
+              <li [class.inativa]="!m.ativa">
+                <div class="linha-dupla">
+                  <span><span class="badge">{{ m.categoria }}</span> <a [routerLink]="['/carteira', m.ticker]"><strong>{{ m.ticker }}</strong></a></span>
+                  <strong class="num">{{ m.valor | brl }}</strong>
+                </div>
+                <div class="linha-dupla pequeno suave">
+                  <span>{{ m.data | dataBr }} · {{ m.origem === 'manual' ? 'Manual' : nomeFormato[m.origem] }}@if (!m.ativa) { · coberta }</span>
+                  <span class="num">@if (m.quantidade) { {{ m.quantidade | qtd }} × {{ m.preco | brl }} }</span>
+                </div>
+                @if (((m.categoria === 'COMPRA' || m.categoria === 'VENDA') && m.ativa) || m.manual) {
+                  <div class="linha-dupla pequeno" style="margin-top: 6px">
+                    @if ((m.categoria === 'COMPRA' || m.categoria === 'VENDA') && m.ativa) {
+                      <label class="suave">Taxas <input class="cot" type="number" inputmode="decimal" min="0" step="0.01" #txm [value]="m.taxas" (change)="salvarTaxas(m.id, txm.value)" /></label>
+                    } @else { <span></span> }
+                    @if (m.manual) { <button class="btn btn-mini btn-perigo" (click)="excluir(m.id)">Excluir</button> }
+                  </div>
+                }
+              </li>
+            }
+          </ul>
+          <div class="tabela-wrap so-desktop">
             <table>
               <thead><tr><th>Data</th><th>Categoria</th><th>Ativo</th><th class="num">Qtd</th><th class="num">Preço</th><th class="num">Valor</th><th class="num">Taxas</th><th>Origem</th><th></th></tr></thead>
               <tbody>

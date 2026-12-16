@@ -48,7 +48,7 @@ const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'O
             }
           </tbody>
         </table></div>
-        <p class="pequeno suave" style="margin-top: 8px">
+        <details class="nota pequeno suave"><summary>Como ler</summary>
           Só preço (por cotas): aportes, retiradas e proventos não contam. Cada período vai do fechamento anterior ao início até hoje
           (o mês anterior, até o último dia dele). <span class="aprox">*</span> = a série começou depois do início do período.
           @if (r.historicoDesde && r.inicio && r.historicoDesde > r.inicio) {
@@ -56,7 +56,7 @@ const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'O
           }
           @if (r.semHistorico.length) { Sem histórico de cotação: {{ r.semHistorico.join(', ') }}. }
           @for (a of r.avisos; track $index) { {{ a }} }
-        </p>
+        </details>
       </section>
 
       @if (r.mensal.length) {
@@ -80,7 +80,7 @@ const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'O
               }
             </tbody>
           </table></div>
-          <p class="pequeno suave" style="margin-top: 8px">Cada mês vai do último fechamento do mês anterior ao último fechamento do mês (o mês atual, até hoje). "No ano" compõe os meses; "Acumulado" é desde o início até o fim do ano.</p>
+          <details class="nota pequeno suave"><summary>Como ler</summary>Cada mês vai do último fechamento do mês anterior ao último fechamento do mês (o mês atual, até hoje). "No ano" compõe os meses; "Acumulado" é desde o início até o fim do ano.</details>
         </section>
       }
     }
