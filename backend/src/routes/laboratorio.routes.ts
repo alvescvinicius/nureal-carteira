@@ -104,6 +104,12 @@ laboratorioRoutes.delete('/carteiras/:id', async (req, res) => {
   res.status(204).end();
 });
 
+/** Cópia exata do cenário (configuração, estratégias, operações). Nome opcional; sem ele, "<nome> (cópia)". */
+laboratorioRoutes.post('/carteiras/:id/duplicar', async (req, res) => {
+  const body = validar(z.object({ nome: nome.optional() }), req.body ?? {});
+  res.status(201).json(await lab.duplicarCarteira(validar(id, req.params.id), body.nome));
+});
+
 laboratorioRoutes.get('/carteiras/:id/limite-compra', async (req, res) => {
   const q = validar(z.object({ data: data.optional(), ticker: z.string().trim().max(80).optional() }), req.query);
   res.json(await lab.limiteDeCompra(validar(id, req.params.id), q));

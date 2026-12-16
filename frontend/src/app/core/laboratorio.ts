@@ -252,6 +252,9 @@ export class LaboratorioService {
   atualizarCenario(id: number, d: { nome?: string; descricao?: string | null; arquivada?: boolean; caixaPctCdi?: number; custoOperacaoPct?: number; reprocessar?: boolean }) {
     return firstValueFrom(this.http.put<DetalheCenario>(`${LAB}/carteiras/${id}`, d));
   }
+  duplicarCenario(id: number, nome?: string) {
+    return firstValueFrom(this.http.post<{ id: number; nome: string; operacoes: number; estrategias: number }>(`${LAB}/carteiras/${id}/duplicar`, nome ? { nome } : {}));
+  }
   excluirCenario(id: number) {
     return firstValueFrom(this.http.delete<void>(`${LAB}/carteiras/${id}`));
   }

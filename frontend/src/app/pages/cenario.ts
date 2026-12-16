@@ -37,6 +37,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
           <button class="btn" type="button" (click)="comparar()">Comparar com a real</button>
           <button class="btn" type="button" (click)="verProposta()">Aplicar na carteira real</button>
           <button class="btn" type="button" (click)="abrirEdicao()">Editar</button>
+          <button class="btn" type="button" (click)="duplicar()" [disabled]="ocupado()">Duplicar</button>
           <button class="btn" type="button" (click)="arquivar(!v.carteira.arquivada)">{{ v.carteira.arquivada ? 'Desarquivar' : 'Arquivar' }}</button>
           <button class="btn btn-perigo" type="button" (click)="excluir()">Excluir</button>
         </div>
@@ -516,6 +517,7 @@ export class CenarioPage {
       ...(livro ? [{ rotulo: 'Copiar operações', fn: () => this.copiarLivro() }, { rotulo: 'Baixar operações (CSV)', fn: () => this.baixarLivro() }] : []),
       ...(this.temAtivas() ? [{ rotulo: 'Refazer desde o começo', detalhe: 'Roda as estratégias de novo', fn: () => this.reprocessar(), desabilitada: this.ocupado() }] : []),
       { rotulo: 'Editar cenário', fn: () => this.abrirEdicao() },
+      { rotulo: 'Duplicar cenário', detalhe: 'Cópia com as mesmas estratégias e operações', fn: () => this.duplicar(), desabilitada: this.ocupado() },
       { rotulo: 'Sobre este cenário', fn: () => this.folha.set('sobre') },
       { rotulo: c.arquivada ? 'Desarquivar' : 'Arquivar', fn: () => this.arquivar(!c.arquivada) },
       { rotulo: 'Excluir cenário', perigo: true, fn: () => this.excluir() },
@@ -861,6 +863,17 @@ export class CenarioPage {
 
   protected async arquivar(arquivada: boolean) {
     await this.acao(() => this.lab.atualizarCenario(Number(this.id()), { arquivada }), arquivada ? 'Cenário arquivado: sai das listas e a estratégia deixa de rodar.' : 'Cenário reativado.');
+  }
+
+  /** Cópia exata deste cenário; abre a cópia. */
+  protected async duplicar() {
+    try {
+      const r = await this.lab.duplicarCenario(Number(this.id()));
+      await this.router.navigate(['/laboratorio', r.id]);
+      this.tela.avisar(`Cenário duplicado como "${r.nome}", com ${r.estrategias} estratégia(s) e ${r.operacoes} operação(ões). Para renomear, use Editar.`, 'aviso-ok');
+    } catch (e) {
+      this.avisar({ tipo: 'aviso-erro', texto: msgErro(e) });
+    }
   }
 
   protected async excluir() {

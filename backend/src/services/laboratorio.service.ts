@@ -418,6 +418,45 @@ async function gravarNovaCarteira(
   });
 }
 
+/**
+ * Duplica um cenário exatamente como está: configuração, estratégias (com a versão, a data em que passaram a valer,
+ * se estão ativas e a memória delas), todas as operações e até onde já foi processado. A cópia anda sozinha a partir daí.
+ */
+export async function duplicarCarteira(id: number, nome?: string) {
+  return emTransacao(async (c) => {
+    const cv = await buscarCarteira(id, c, true);
+    let novoNome = nome?.trim() || `${cv.nome} (cópia)`;
+    if (!nome?.trim()) {
+      for (let n = 2; ; n++) {
+        const [dup] = await c.query<RowDataPacket[]>('SELECT id FROM carteiras_virtuais WHERE nome = ?', [novoNome]);
+        if (!dup.length) break;
+        novoNome = `${cv.nome} (cópia ${n})`;
+      }
+    } else {
+      const [dup] = await c.query<RowDataPacket[]>('SELECT id FROM carteiras_virtuais WHERE nome = ?', [novoNome]);
+      if (dup.length) throw erro(409, `Já existe um cenário chamado "${novoNome}".`);
+    }
+    const [r] = await c.query<ResultSetHeader>(
+      `INSERT INTO carteiras_virtuais (nome, descricao, origem, data_inicio, caixa_pct_cdi, custo_operacao_pct, processado_ate)
+       VALUES (?,?,?,?,?,?,?)`,
+      [novoNome, cv.descricao, cv.origem, cv.dataInicio, cv.caixaPctCdi, cv.custoOperacaoPct, cv.processadoAte],
+    );
+    const novoId = r.insertId;
+    // As operações das estratégias apontam para a estratégia do cenário: mapeia os ids antigos para os novos
+    const ids = new Map<number, number>();
+    for (const e of cv.estrategias) {
+      const [ins] = await c.query<ResultSetHeader>(
+        'INSERT INTO cenario_estrategias (carteira_id, estrategia_versao_id, desde, ativa, memoria, ordem) VALUES (?,?,?,?,?,?)',
+        [novoId, e.versaoId, e.desde, e.ativa ? 1 : 0, e.memoria ? JSON.stringify(e.memoria) : null, ids.size],
+      );
+      ids.set(e.id, ins.insertId);
+    }
+    const ops = await listarOps(id, c);
+    await inserirOps(c, novoId, ops.map((o) => ({ ...o, estrategiaId: o.estrategiaId ? ids.get(o.estrategiaId) ?? null : null })));
+    return { id: novoId, nome: novoNome, operacoes: ops.length, estrategias: cv.estrategias.length };
+  });
+}
+
 export interface EdicaoCarteira {
   nome?: string;
   descricao?: string | null;
