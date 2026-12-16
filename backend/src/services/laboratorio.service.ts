@@ -171,12 +171,17 @@ async function carregarRendaFixa(): Promise<RendaFixaManual> {
   return { titulos, registros };
 }
 
-/** Cotações históricas + a cotação atual como ponto de hoje (se o histórico ainda não tiver). */
-export async function carregarPrecos(hoje: string): Promise<TabelaPrecos> {
+/**
+ * Cotações históricas + a cotação atual como ponto de hoje. `preferirFechamento` (execução das estratégias): só os
+ * fechamentos do histórico, nunca a última cotação salva, que pode ser do meio da tarde.
+ */
+export async function carregarPrecos(hoje: string, preferirFechamento = false): Promise<TabelaPrecos> {
   const [hist, atuais] = await Promise.all([repo.listarHistoricoCotacoes(), repo.listarCotacoes()]);
   for (const [t, p] of atuais) {
     const l = hist.get(t) ?? [];
-    // A cotação atual é mais nova que qualquer "fechamento" de hoje (que pode ser de antes, no meio do pregão).
+    // Com a brapi, as estratégias só decidem com fechamentos oficiais; sem ela, a cotação manual é o que há.
+    if (preferirFechamento && (env.brapiToken || l.some((x) => x.data === hoje))) continue;
+    // Para mostrar: a cotação atual é mais nova que qualquer "fechamento" de hoje gravado no meio do pregão.
     hist.set(t, [...l.filter((x) => x.data !== hoje), { data: hoje, preco: p }]);
   }
   return new TabelaPrecos(hist);
@@ -303,6 +308,7 @@ export async function atualizarDadosMercado(tickers: string[], inicio: string, h
   else if (lista.length) {
     try {
       historico = await atualizarHistoricoBrapi(lista, desdeCotacoes, hoje);
+      if (hoje === hojeISO()) registrarBusca(historico.atualizados.map((a) => a.ticker), hoje, desdeCotacoes);
       if (historico.limitadoPeloPlano) avisos.push('O plano da brapi limitou o histórico (3 meses no gratuito). O backtest começa onde há cotações.');
       for (const f of historico.falhas) avisos.push(`${f.ticker}: ${f.erro}`);
       if (historico.interrompidoPor) avisos.push(`Busca de cotações interrompida: ${historico.interrompidoPor}`);
@@ -580,14 +586,21 @@ export function ultimoPregaoFechado(agora = new Date()): string {
 }
 
 export async function executar(carteiraId: number, hoje = hojeISO()) {
-  const [precos, cdiObs] = await Promise.all([carregarPrecos(hoje), listarCdi()]);
+  const [precos, cdiObs] = await Promise.all([carregarPrecos(hoje, true), listarCdi()]);
   return emTransacao(async (c) => {
     const cv = await buscarCarteira(carteiraId, c, true);
     const lista = ativas(cv);
     if (!lista.length) return { novas: 0, processadoAte: cv.processadoAte, diasProcessados: 0 };
-    const ate = hoje === hojeISO() ? ultimoPregaoFechado() : diaUtilAnterior(hoje);
-    if (cv.processadoAte && cv.processadoAte >= ate) return { novas: 0, processadoAte: cv.processadoAte, diasProcessados: 0 };
+    let ate = hoje === hojeISO() ? ultimoPregaoFechado() : diaUtilAnterior(hoje);
     const ops = await listarOps(carteiraId, c);
+    // O pregão de hoje só é decidido com o fechamento oficial buscado depois do fechamento. Sem ele (brapi fora,
+    // busca interrompida), espera a próxima checagem em vez de decidir com uma cotação do meio da tarde.
+    if (ate === hojeISO() && env.brapiToken) {
+      const { livro } = reproduzir(ops, criarIndiceCdi([], 0));
+      const usados = new Set([...lista.flatMap((e) => definicao(e.tipo).tickers(e.parametros)), ...[...livro.posicoes].filter(([, p]) => p.quantidade > 0).map(([t]) => t)]);
+      if ([...usados].some((t) => !fechamentoConfirmado(t, ate) || precos.exato(t, ate) === null)) ate = diaUtilAnterior(ate);
+    }
+    if (cv.processadoAte && cv.processadoAte >= ate) return { novas: 0, processadoAte: cv.processadoAte, diasProcessados: 0 };
     const r = executarEstrategias({
       estrategias: lista.map((e) => ({ id: e.id, definicao: definicao(e.tipo), parametros: e.parametros, memoria: e.memoria, desde: e.desde })),
       operacoes: ops,
@@ -961,7 +974,19 @@ export interface SerieComparada {
  * (1) dias em que o app não foi aberto (sem cotação = linha reta seguida de um degrau) e (2) preços do meio do
  * pregão que ficaram gravados como se fossem o fechamento do dia.
  */
-const buscasHistorico = new Map<string, { dia: string; desde: string }>();
+const buscasHistorico = new Map<string, { dia: string; desde: string; ate: string }>();
+/** O histórico deste ativo foi buscado depois que o pregão `ate` fechou (o fechamento gravado é o oficial)? */
+function fechamentoConfirmado(t: string, ate: string): boolean {
+  const b = buscasHistorico.get(t);
+  return !!b && b.dia === hojeISO() && b.ate >= ate;
+}
+function registrarBusca(tickers: string[], hoje: string, desde: string) {
+  const ate = ultimoPregaoFechado();
+  for (const t of tickers) {
+    const b = buscasHistorico.get(t);
+    buscasHistorico.set(t, { dia: hoje, desde: b && b.dia === hoje && b.desde < desde ? b.desde : desde, ate });
+  }
+}
 /** Última busca do CDI por data inicial (evita repetir em cada abertura de tela). */
 const buscasCdi = new Map<string, number>();
 
@@ -990,12 +1015,13 @@ async function garantirDados(tickers: string[], inicio: string, base: Base, desd
 
   const faltam = [...new Set(tickers.filter(Boolean))].filter((t) => {
     const b = buscasHistorico.get(t);
-    return !(b && b.dia === base.hoje && b.desde <= desdeCotacoes);
+    // Busca de novo quando fechou um pregão depois da última busca (a de antes pode ter gravado um preço do meio do dia)
+    return !(b && b.dia === base.hoje && b.desde <= desdeCotacoes && b.ate >= ultimoPregaoFechado());
   });
   if (faltam.length && env.brapiToken) {
     try {
       const r = await atualizarHistoricoBrapi(faltam, desdeCotacoes, base.hoje);
-      for (const a of r.atualizados) buscasHistorico.set(a.ticker, { dia: base.hoje, desde: desdeCotacoes });
+      registrarBusca(r.atualizados.map((a) => a.ticker), base.hoje, desdeCotacoes);
       avisos.push(...r.falhas.map((f) => `${f.ticker}: ${f.erro}`));
       if (r.interrompidoPor) avisos.push(`Busca de cotações interrompida: ${r.interrompidoPor}`);
       buscou ||= r.atualizados.length > 0;
