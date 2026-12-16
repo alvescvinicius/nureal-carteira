@@ -29,29 +29,53 @@
     <div class="veu" (click)="menuAberto.set(false)"></div>
 
     <aside class="lateral">
-      <a class="marca" routerLink="/carteira" (click)="menuAberto.set(false)">
-        <span class="wordmark"><b>Nureal</b><span class="quadrados"><i></i><i></i></span></span>
-        <span class="produto">Carteira<br />B3</span>
+      <a class="marca-lateral" routerLink="/carteira" (click)="menuAberto.set(false)" aria-label="Nureal · Gestão de investimentos">
+        <span class="logo">N<span class="quadrados"><i></i><i></i></span></span>
+        <span class="nome"><b>Nureal</b><small>Gestão de investimentos</small></span>
       </a>
       <nav>
-        @for (item of menu; track item.rota) {
-          <a [routerLink]="item.rota" routerLinkActive="ativo" (click)="menuAberto.set(false)" [class.so-desktop]="item.atalho">
-            {{ item.rotulo }}
-          </a>
+        @for (g of grupos; track g.rotulo) {
+          <div class="grupo-menu" [class.so-desktop]="g.itens.every(i => i.atalho)">
+            <span class="rotulo-grupo">{{ g.rotulo }}</span>
+            @for (item of g.itens; track item.rota) {
+              <a [routerLink]="item.rota" routerLinkActive="ativo" (click)="menuAberto.set(false)" [class.so-desktop]="item.atalho">
+                <svg [appIcone]="item.icone"></svg><span>{{ item.rotulo }}</span>
+              </a>
+            }
+          </div>
         }
       </nav>
-      @if (auth.estado()?.usuario; as u) {
-        <div class="rodape-lateral">
+      <div class="rodape-lateral">
+        @if (cotacoesEm(); as c) {
+          <div class="status-cotacoes" [class.ok]="c.ok"><i></i><span><b>Cotações</b>{{ c.texto }}</span></div>
+        }
+        @if (auth.estado()?.usuario; as u) {
           <div class="usuario">
-            <a routerLink="/conta" routerLinkActive="ativo" (click)="menuAberto.set(false)">{{ u }}</a>
-            <button class="btn-link" type="button" (click)="sair()">Sair</button>
+            <a routerLink="/conta" routerLinkActive="ativo" (click)="menuAberto.set(false)"><span class="avatar">{{ inicial() }}</span>{{ u }}</a>
+            <button class="btn-sair" type="button" (click)="sair()" aria-label="Sair" title="Sair"><svg appIcone="sair"></svg></button>
           </div>
-        </div>
-      }
+        }
+      </div>
     </aside>
-    <main class="conteudo">
-      <router-outlet />
-    </main>
+    <div class="coluna">
+      <!-- Computador: trilha, busca e conta -->
+      <header class="topo-desktop">
+        <nav class="trilha" aria-label="Você está em">
+          <a routerLink="/carteira" aria-label="Início"><svg appIcone="inicio"></svg></a>
+          @for (t of trilha(); track $index) {
+            <svg appIcone="avancar" class="sep"></svg>
+            @if (t.rota && !$last) { <a [routerLink]="t.rota">{{ t.rotulo }}</a> } @else { <span [class.atual]="$last">{{ t.rotulo }}</span> }
+          }
+        </nav>
+        <button class="busca-rapida" type="button" (click)="buscando.set(true)">
+          <svg appIcone="buscar"></svg><span>Buscar ativo, tela ou operação…</span><kbd>{{ ehMac ? '⌘' : 'Ctrl' }} K</kbd>
+        </button>
+        <a class="avatar" routerLink="/conta" [title]="auth.estado()?.usuario ?? 'Minha conta'">{{ inicial() }}</a>
+      </header>
+      <main class="conteudo">
+        <router-outlet />
+      </main>
+    </div>
 
     @if (principal(); as p) {
       <button class="flutuante" type="button" (click)="executar(p)">
@@ -84,6 +108,7 @@
     </nav>
   </div>
 
+  @if (buscando()) { <app-paleta (fechar)="buscando.set(false)" /> }
   @if (opcoesAbertas()) {
     <app-folha [titulo]="tituloAtual()" (fechar)="opcoesAbertas.set(false)">
       <ul class="menu-acoes">

@@ -3,7 +3,9 @@ import { Component, input } from '@angular/core';
 /** Todos os ícones do app. Traço de 24×24; espessura e tamanho vêm do CSS de quem usa. */
 export type NomeIcone =
   | 'voltar' | 'avancar' | 'fechar' | 'mais' | 'atualizar' | 'recarregar' | 'buscar' | 'filtro' | 'ajustes' | 'editar'
-  | 'opcoes' | 'menu' | 'carteira' | 'laboratorio' | 'comparar' | 'recibo';
+  | 'opcoes' | 'menu' | 'carteira' | 'laboratorio' | 'comparar' | 'recibo'
+  | 'inicio' | 'movimentacoes' | 'importar' | 'configuracoes' | 'sair' | 'tendencia' | 'percentual' | 'moeda' | 'etiqueta'
+  | 'patrimonio' | 'relogio' | 'ordenar' | 'acima' | 'abaixo';
 
 /**
  * Ícone do app, num só lugar. Uso: <svg appIcone="voltar"></svg>
@@ -30,6 +32,20 @@ export type NomeIcone =
       @case ('carteira') { <svg:path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h13A2.5 2.5 0 0 1 21 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5z" /><svg:path d="M16 12h2" /><svg:path d="M3 9h18" /> }
       @case ('laboratorio') { <svg:path d="M9 3h6" /><svg:path d="M10 3v6L4.6 18.2A1.9 1.9 0 0 0 6.2 21h11.6a1.9 1.9 0 0 0 1.6-2.8L14 9V3" /><svg:path d="M7 15h10" /> }
       @case ('comparar') { <svg:path d="M4 20V10" /><svg:path d="M10 20V4" /><svg:path d="M16 20v-7" /><svg:path d="M22 20H2" /> }
+      @case ('inicio') { <svg:path d="M3 10.5 12 3l9 7.5" /><svg:path d="M5 9.5V20h5v-6h4v6h5V9.5" /> }
+      @case ('movimentacoes') { <svg:path d="M7 4 3 8l4 4" /><svg:path d="M3 8h14" /><svg:path d="m17 12 4 4-4 4" /><svg:path d="M21 16H7" /> }
+      @case ('importar') { <svg:path d="M12 15V3" /><svg:path d="m7 8 5-5 5 5" /><svg:path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" /> }
+      @case ('configuracoes') { <svg:circle cx="12" cy="12" r="3" /><svg:path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /> }
+      @case ('sair') { <svg:path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><svg:path d="m16 17 5-5-5-5" /><svg:path d="M21 12H9" /> }
+      @case ('tendencia') { <svg:path d="m3 17 6-6 4 4 8-8" /><svg:path d="M14 7h7v7" /> }
+      @case ('percentual') { <svg:path d="M19 5 5 19" /><svg:circle cx="6.5" cy="6.5" r="2.5" /><svg:circle cx="17.5" cy="17.5" r="2.5" /> }
+      @case ('moeda') { <svg:circle cx="12" cy="12" r="9" /><svg:path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .9-3 2s1.3 1.7 3 2 3 .9 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5" /><svg:path d="M12 6v2M12 16v2" /> }
+      @case ('etiqueta') { <svg:path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" /><svg:circle cx="7.5" cy="7.5" r="1.5" /> }
+      @case ('patrimonio') { <svg:path d="M3 21h18" /><svg:path d="M5 21V10M9.5 21V10M14.5 21V10M19 21V10" /><svg:path d="M12 3 3 8h18z" /> }
+      @case ('relogio') { <svg:circle cx="12" cy="12" r="9" /><svg:path d="M12 7v5l3 2" /> }
+      @case ('ordenar') { <svg:path d="m8 9 4-4 4 4" /><svg:path d="m16 15-4 4-4-4" /> }
+      @case ('acima') { <svg:path d="m7 14 5-5 5 5" /> }
+      @case ('abaixo') { <svg:path d="m7 10 5 5 5-5" /> }
       @case ('recibo') { <svg:path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><svg:path d="M9 8h6" /><svg:path d="M9 12h6" /> }
     }
   `,

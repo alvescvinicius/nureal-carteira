@@ -3,10 +3,13 @@
 /* ---------- Mobile-first: listas em cartões (celular) e tabelas (computador) ---------- */
 .so-movel, .so-movel-flex, .so-movel-grade { display: none !important; }
 
+/* Esconde só num dos dois layouts (para telas com abas diferentes no celular e no computador) */
+@media (min-width: 861px) { .oculto-desktop { display: none !important; } }
+
 @include celular {
   /* Celular: listas no lugar das tabelas largas */
   .so-movel { display: block !important; }
   .so-movel-flex { display: flex !important; }
   .so-movel-grade { display: grid !important; }
-  .so-desktop { display: none !important; }
+  .so-desktop, .oculto-movel { display: none !important; }
 }

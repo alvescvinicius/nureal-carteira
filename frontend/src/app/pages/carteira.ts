@@ -10,25 +10,44 @@ import { FolhaComponent } from '../ui/folha.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
 import { RentabilidadeComponent } from '../shared/rentabilidade.component';
 import { FORMATOS, sinalClasse } from '../core/formatos';
+import { IconeComponent } from '../ui/icone.component';
+import { AlocacaoComponent, FatiaAlocacao } from '../features/carteira/alocacao.component';
+import { EvolucaoPatrimonioComponent } from '../features/carteira/evolucao-patrimonio.component';
 
 type Coluna = keyof PosicaoPeriodo;
 
 @Component({
   selector: 'app-carteira',
-  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, RentabilidadeComponent, ...FORMATOS],
+  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, RentabilidadeComponent, IconeComponent, AlocacaoComponent, EvolucaoPatrimonioComponent, ...FORMATOS],
+  host: { '(document:click)': 'popAberto.set(null)', '(document:keydown.escape)': 'popAberto.set(null)' },
   template: `
-    <header class="page-header so-desktop">
-      <div><h1>Carteira</h1><p class="suave">Posições abertas com preço médio, cotação e resultado.</p></div>
-      <div class="acoes"><button class="btn" type="button" (click)="atualizarCotacoes()" [disabled]="atualizando()">{{ atualizando() ? 'Atualizando…' : 'Atualizar cotações' }}</button></div>
+    <header class="page-header cabecalho-tela so-desktop">
+      <div><h1>Carteira</h1><p class="suave">Visão consolidada do patrimônio@if (res.value(); as r) { · {{ r.periodo.rotulo }}@if (r.periodo.inicio) { ({{ r.periodo.inicio | dataBr }} a {{ r.periodo.fim ? (r.periodo.fim | dataBr) : 'hoje' }}) } }</p></div>
+      <div class="acoes so-desktop">
+        <button class="btn btn-primario" type="button" (click)="atualizarCotacoes()" [disabled]="atualizando()">
+          <svg appIcone="atualizar" class="ico" [class.girando]="atualizando()"></svg>{{ atualizando() ? 'Atualizando…' : 'Atualizar cotações' }}
+        </button>
+        <div class="pop-ancora">
+          <button class="btn btn-quadrado" type="button" aria-label="Mais opções" (click)="$event.stopPropagation(); popAberto.set(popAberto() === 'topo' ? null : 'topo')"><svg appIcone="opcoes" class="ico pontos"></svg></button>
+          @if (popAberto() === 'topo') {
+            <div class="pop" role="menu">
+              <button type="button" (click)="folha.set('numeros')">Como ler os números</button>
+              <button type="button" (click)="folha.set('removidos')">Ativos removidos <small>{{ removidos().length }}</small></button>
+              @if (res.value()?.avisos?.length) { <button type="button" (click)="folha.set('avisos')">Avisos do histórico <small>{{ res.value()!.avisos.length }}</small></button> }
+              <a routerLink="/importar">Importar extrato da B3</a>
+            </div>
+          }
+        </div>
+      </div>
     </header>
 
     <app-segmentos class="so-movel" rotulo="Período" [opcoes]="periodosCurtos" [(valor)]="periodo" />
-    <app-segmentos class="so-desktop" rotulo="Período" [opcoes]="periodos" [(valor)]="periodo" />
     <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
 
     @if (res.value(); as r) {
       @if (resumo(); as s) {
-        <section class="destaque">
+        <!-- Celular: um número grande e a faixa de apoio -->
+        <section class="destaque so-movel">
           <div class="rotulo">Patrimônio{{ rotuloClasse() }}</div>
           <div class="valor">{{ s.mercado | brl }}</div>
           <div class="variacao"><span [class]="cls(doPeriodo(s))">{{ doPeriodo(s) | brl: true }}@if (s.rent !== null) { · {{ s.rent | pct: true }} }</span> <span class="suave">{{ periodo() === 'total' ? 'sobre o custo' : r.periodo.rotulo.toLowerCase() }}</span></div>
@@ -38,22 +57,79 @@ type Coluna = keyof PosicaoPeriodo;
             <div><span>Custo</span><b>{{ s.custo | brl }}</b></div>
           </div>
         </section>
+        <!-- Computador: cinco indicadores lado a lado -->
+        <section class="indicadores so-desktop">
+          <div class="indicador escuro">
+            <span class="indicador-icone"><svg appIcone="patrimonio"></svg></span>
+            <span class="rotulo">Patrimônio{{ rotuloClasse() }}</span>
+            <b class="valor">{{ s.mercado | brl }}</b>
+            <span class="sub">{{ abertas() | plural: 'ativo em carteira' : 'ativos em carteira' }}</span>
+          </div>
+          <div class="indicador">
+            <span class="indicador-icone"><svg appIcone="tendencia"></svg></span>
+            <span class="rotulo">Resultado</span>
+            <b class="valor" [class]="cls(doPeriodo(s))">{{ doPeriodo(s) | brl: true }}</b>
+            <span class="sub">{{ periodo() === 'total' ? 'não realizado, sobre o custo' : r.periodo.rotulo }}</span>
+          </div>
+          <div class="indicador">
+            <span class="indicador-icone"><svg appIcone="percentual"></svg></span>
+            <span class="rotulo">Rentabilidade</span>
+            <b class="valor" [class]="cls(s.rent)">{{ s.rent === null ? '—' : (s.rent | pct: true) }}</b>
+            <span class="sub">Vendas no período: <span [class]="cls(s.realizado)">{{ s.realizado | brl: true }}</span></span>
+          </div>
+          <div class="indicador">
+            <span class="indicador-icone"><svg appIcone="moeda"></svg></span>
+            <span class="rotulo">Proventos</span>
+            <b class="valor">{{ s.proventos | brl }}</b>
+            <span class="sub">{{ periodo() === 'total' ? 'recebidos desde o início' : 'recebidos no período' }}</span>
+          </div>
+          <div class="indicador">
+            <span class="indicador-icone"><svg appIcone="etiqueta"></svg></span>
+            <span class="rotulo">Custo</span>
+            <b class="valor">{{ s.custo | brl }}</b>
+            <span class="sub">investido nas posições abertas</span>
+          </div>
+        </section>
         @if (periodo() !== 'total' && r.semHistorico.length) {
           <p class="pequeno suave">Resultado do período sem {{ r.semHistorico.length | plural: 'ativo' : 'ativos' }} que não têm histórico de cotação.</p>
         }
       }
 
       <app-segmentos class="so-movel" rotulo="Mostrar" [opcoes]="visoes" [(valor)]="visao" />
+      <!-- Computador: abas da carteira e o período à direita -->
+      <div class="barra-abas so-desktop">
+        <nav class="abas-linha" role="tablist">
+          @for (a of abasDesktop; track a.id) {
+            <button type="button" role="tab" [class.ativa]="aba() === a.id" [attr.aria-selected]="aba() === a.id" (click)="aba.set(a.id)">{{ a.rotulo }}</button>
+          }
+        </nav>
+        <app-segmentos class="segmentos-compactos" rotulo="Período" [opcoes]="periodosCurtos" [(valor)]="periodo" />
+      </div>
 
-      <section class="card" [class.so-desktop]="visao() !== 'ativos'">
-        <div class="form-linha so-desktop" style="margin-bottom: 12px">
-          <div class="chips">
-            <button class="chip" [class.ativo]="tipo() === 'TODOS'" (click)="tipo.set('TODOS')">Todos</button>
-            @for (t of tiposPresentes(); track t) { <button class="chip" [class.ativo]="tipo() === t" (click)="tipo.set(t)">{{ nomeTipo[t] }}</button> }
+      <div class="grid painel-resumo" [class.oculto-desktop]="aba() !== 'resumo'" [class.oculto-movel]="visao() === 'ativos'">
+        <section class="card painel" [class.oculto-movel]="visao() !== 'rentabilidade'">
+          <app-evolucao-patrimonio [inicio]="r.periodo.inicio" [fim]="r.periodo.fim" [rotulo]="periodo() === 'total' ? 'desde o início' : r.periodo.rotulo.toLowerCase()" />
+        </section>
+        @if (alocacao().length) {
+          <section class="card painel" [class.oculto-movel]="visao() !== 'classes'">
+            <app-alocacao [classes]="alocacao()" [marcada]="classeMarcada()" (escolher)="filtrarClasse($event)" />
+          </section>
+        }
+      </div>
+
+      <section class="card painel posicoes" [class.oculto-movel]="visao() !== 'ativos'" [class.oculto-desktop]="aba() !== 'resumo' && aba() !== 'posicoes'">
+        <header class="painel-topo so-desktop">
+          <div><h2>Posições <span class="contagem">{{ linhas().length | plural: 'ativo' : 'ativos' }}</span></h2>
+            @if (classeMarcada(); as cm) { <p class="pequeno suave">Só {{ nomeTipo[cm] }} · <button class="btn-link" type="button" (click)="tipo.set('TODOS')">ver todas as classes</button></p> }</div>
+          <div class="ferramentas">
+            <div class="chips chips-compactos">
+              <button class="chip" [class.ativo]="tipo() === 'TODOS'" (click)="tipo.set('TODOS')">Todos</button>
+              @for (t of tiposPresentes(); track t) { <button class="chip" [class.ativo]="tipo() === t" (click)="tipo.set(t)">{{ nomeTipo[t] }}</button> }
+            </div>
+            <label class="busca-tabela"><svg appIcone="buscar"></svg><input type="search" placeholder="Buscar ativo…" #busca [value]="filtro()" (input)="filtro.set(busca.value)" /></label>
+            <label class="check interruptor" title="Mostrar posições encerradas"><input type="checkbox" [checked]="encerradas()" #chk (change)="encerradas.set(chk.checked)" /> Encerradas</label>
           </div>
-          <div class="campo" style="margin-left: auto"><input type="search" placeholder="Buscar ativo…" #busca [value]="filtro()" (input)="filtro.set(busca.value)" /></div>
-          <label class="check" style="margin: 0"><input type="checkbox" [checked]="encerradas()" #chk (change)="encerradas.set(chk.checked)" /> Mostrar posições encerradas</label>
-        </div>
+        </header>
         @if (filtrando()) {
           <div class="titulo-lista so-movel-flex"><span class="pequeno suave">{{ resumoFiltro() }}</span><button class="btn-link pequeno" type="button" (click)="limparFiltro()">Limpar</button></div>
         }
@@ -69,48 +145,65 @@ type Coluna = keyof PosicaoPeriodo;
             }
           </ul>
           <div class="tabela-wrap so-desktop">
-            <table>
+            <table class="tabela-densa">
               <thead>
                 <tr>
                   @for (c of colunas; track c.k) {
-                    <th class="ordena" [class.num]="c.num" (click)="ordenar(c.k)">
-                      {{ c.t }}@if (ordem().col === c.k) { {{ ordem().dir === 1 ? '▲' : '▼' }} }
+                    <th class="ordena" [class.num]="c.num" [class.ordenada]="ordem().col === c.k" (click)="ordenar(c.k)">
+                      <span>{{ c.t }}<svg [appIcone]="ordem().col !== c.k ? 'ordenar' : ordem().dir === 1 ? 'acima' : 'abaixo'" class="seta"></svg></span>
                     </th>
                   }
-                  <th></th>
+                  <th aria-label="Ações"></th>
                 </tr>
               </thead>
               <tbody>
                 @for (p of linhas(); track p.ticker) {
-                  <tr>
+                  <tr [class.inativa]="p.quantidadePeriodo <= 0">
                     <td class="cel-ativo">
-                      <a [routerLink]="['/carteira', p.ticker]"><strong>{{ p.ticker }}</strong></a>
-                      <span class="badge t-{{ p.tipo }}" style="margin-left: 6px">{{ nomeTipo[p.tipo] }}</span>
-                      @if (p.nome) { <div class="pequeno suave nome" [title]="p.nome">{{ p.nome }}</div> }
+                      <a class="ativo-id" [routerLink]="['/carteira', p.ticker]">
+                        <span class="sigla t-{{ p.tipo }}">{{ p.ticker.slice(0, 2) }}</span>
+                        <span class="ativo-texto"><b>{{ p.ticker }}</b>@if (p.nome) { <small class="nome" [title]="p.nome">{{ p.nome }}</small> }</span>
+                      </a>
                     </td>
+                    <td><span class="badge t-{{ p.tipo }}">{{ nomeTipo[p.tipo] }}</span></td>
                     <td class="num">{{ ehRendaFixa(p) || !p.quantidadePeriodo ? '—' : (p.quantidadePeriodo | qtd) }}</td>
                     <td class="num">{{ ehRendaFixa(p) ? '—' : (p.precoMedio | brl) }}</td>
                     <td class="num">
                       @if (p.quantidade > 0 && !ehRendaFixa(p)) {
-                        <input class="cot" type="number" step="0.01" min="0" #c [value]="p.cotacao ?? ''" placeholder="—"
+                        <input class="cot" type="number" step="0.01" min="0" #c [value]="p.cotacao ?? ''" placeholder="—" title="Edite e tecle Enter para salvar"
                           (change)="salvarCotacao(p.ticker, c.value)" />
                       } @else { — }
                     </td>
-                    <td class="num">{{ p.custoPeriodo | brl }}</td>
-                    <td class="num">{{ p.valorPeriodo | brl }}@if (p.precoAproximado) { <span class="aprox" title="Sem histórico de cotação para este período: usado o último preço de negociação. Clique em Atualizar cotações.">≈</span> }</td>
+                    <td class="num forte">{{ p.valorPeriodo | brl }}@if (p.precoAproximado) { <span class="aprox" title="Sem histórico de cotação para este período: usado o último preço de negociação. Clique em Atualizar cotações.">≈</span> }</td>
                     <td class="num" [class]="cls(p.resultadoPeriodo)">@if (p.resultadoIndisponivel) { <span class="suave" title="Sem cotação do início do período. Clique em Atualizar cotações (brapi) para buscar o histórico.">sem histórico</span> } @else { {{ p.resultadoPeriodo | brl: true }} }</td>
-                    <td class="num" [class]="cls(p.rentabilidadePeriodo)">{{ p.resultadoIndisponivel ? '—' : (p.quantidadePeriodo > 0 || p.valorInicio > 0) && !ehRendaFixa(p) ? (p.rentabilidadePeriodo | pct: true) : '—' }}</td>
+                    <td class="num">
+                      @if (p.resultadoIndisponivel || !((p.quantidadePeriodo > 0 || p.valorInicio > 0) && !ehRendaFixa(p))) { <span class="suave">—</span> }
+                      @else { <span class="variacao-pilula" [class]="cls(p.rentabilidadePeriodo)">{{ p.rentabilidadePeriodo | pct: true }}</span> }
+                    </td>
                     <td class="num" [class]="cls(p.realizadoPeriodo)">{{ p.realizadoPeriodo | brl: true }}</td>
                     <td class="num">{{ p.proventosPeriodo | brl }}</td>
-                    <td class="num">{{ p.participacaoPeriodo !== undefined && p.quantidadePeriodo > 0 ? (p.participacaoPeriodo | pct) : '—' }}</td>
-                    <td class="num"><button class="btn btn-perigo pequeno" type="button" title="Remover da carteira" (click)="remover(p.ticker)">Remover</button></td>
+                    <td class="num">
+                      @if (p.participacaoPeriodo !== undefined && p.quantidadePeriodo > 0) {
+                        <span class="peso"><span>{{ p.participacaoPeriodo | pct }}</span><i><b [style.width.%]="pesoRelativo(p.participacaoPeriodo)"></b></i></span>
+                      } @else { — }
+                    </td>
+                    <td class="cel-menu">
+                      <div class="pop-ancora">
+                        <button class="btn-icone pequeno-icone" type="button" [attr.aria-label]="'Opções de ' + p.ticker" (click)="$event.stopPropagation(); popAberto.set(popAberto() === p.ticker ? null : p.ticker)"><svg appIcone="menu" class="pontos"></svg></button>
+                        @if (popAberto() === p.ticker) {
+                          <div class="pop" role="menu">
+                            <a [routerLink]="['/carteira', p.ticker]">Ver detalhes do ativo</a>
+                            <button type="button" class="perigo" (click)="remover(p.ticker)">Remover da carteira</button>
+                          </div>
+                        }
+                      </div>
+                    </td>
                   </tr>
                 }
               </tbody>
-              <tfoot>
+              <tfoot class="total-escuro">
                 <tr>
-                  <td>Total ({{ linhas().length }})</td><td></td><td></td><td></td>
-                  <td class="num">{{ totais().custo | brl }}</td>
+                  <td colspan="2">Total · {{ linhas().length | plural: 'ativo' : 'ativos' }}</td><td></td><td class="num total-custo" title="Custo">custo {{ totais().custo | brl }}</td><td></td>
                   <td class="num">{{ totais().mercado | brl }}</td>
                   <td class="num" [class]="cls(totais().resultado)">{{ totais().resultado | brl: true }}</td>
                   <td class="num" [class]="cls(totais().rent)">{{ totais().rent === null ? '—' : (totais().rent | pct: true) }}</td>
@@ -140,8 +233,8 @@ type Coluna = keyof PosicaoPeriodo;
       </section>
 
       @if (porClasse().length) {
-        <section class="card" [class.so-desktop]="visao() !== 'classes'">
-          <h2 class="so-desktop">Por classe de ativo</h2>
+        <section class="card painel" [class.oculto-movel]="visao() !== 'classes'" [class.oculto-desktop]="aba() !== 'alocacao'">
+          <h2 class="so-desktop">Resultado por classe de ativo</h2>
           <ul class="lista-classes so-movel">
             @for (c of porClasse(); track c.tipo) {
               <li>
@@ -156,7 +249,7 @@ type Coluna = keyof PosicaoPeriodo;
               </li>
             }
           </ul>
-          <div class="tabela-wrap so-desktop"><table>
+          <div class="tabela-wrap so-desktop"><table class="tabela-densa">
             <thead><tr>
               <th>Classe</th><th class="num">Valor de mercado</th><th class="num">Custo</th><th class="num">Resultado</th><th class="num">%</th>
               <th class="num">Realizado</th><th class="num">Proventos</th><th class="num">% cart.</th>
@@ -164,18 +257,18 @@ type Coluna = keyof PosicaoPeriodo;
             <tbody>
               @for (c of porClasse(); track c.tipo) {
                 <tr>
-                  <td><button class="btn-link" type="button" (click)="tipo.set(c.tipo)"><span class="badge t-{{ c.tipo }}">{{ nomeTipo[c.tipo] }}</span></button> <span class="pequeno suave">{{ c.ativos | plural: 'ativo' : 'ativos' }}</span></td>
-                  <td class="num">{{ c.mercado | brl }}</td><td class="num">{{ c.custo | brl }}</td>
+                  <td><button class="btn-link" type="button" (click)="filtrarClasse(c.tipo)"><span class="badge t-{{ c.tipo }}">{{ nomeTipo[c.tipo] }}</span></button> <span class="pequeno suave">{{ c.ativos | plural: 'ativo' : 'ativos' }}</span></td>
+                  <td class="num forte">{{ c.mercado | brl }}</td><td class="num">{{ c.custo | brl }}</td>
                   <td class="num" [class]="cls(c.resultado)">{{ c.resultado | brl: true }}</td>
-                  <td class="num" [class]="cls(c.rent)">{{ c.rent === null ? '—' : (c.rent | pct: true) }}</td>
+                  <td class="num"><span class="variacao-pilula" [class]="cls(c.rent)">{{ c.rent === null ? '—' : (c.rent | pct: true) }}</span></td>
                   <td class="num" [class]="cls(c.realizado)">{{ c.realizado | brl: true }}</td>
                   <td class="num">{{ c.proventos | brl }}</td>
-                  <td class="num">{{ c.peso | pct }}</td>
+                  <td class="num"><span class="peso"><span>{{ c.peso | pct }}</span><i><b [style.width.%]="(c.peso ?? 0) * 100"></b></i></span></td>
                 </tr>
               }
             </tbody>
             @if (resumo(); as s) {
-              <tfoot><tr>
+              <tfoot class="total-escuro"><tr>
                 <td>Total</td><td class="num">{{ s.mercado | brl }}</td><td class="num">{{ s.custo | brl }}</td>
                 <td class="num" [class]="cls(s.resultado)">{{ s.resultado | brl: true }}</td>
                 <td class="num" [class]="cls(s.rent)">{{ s.rent === null ? '—' : (s.rent | pct: true) }}</td>
@@ -190,12 +283,7 @@ type Coluna = keyof PosicaoPeriodo;
         <section class="card sem-nada so-movel">Mostrando só {{ resumoFiltro() }}.<br /><button class="btn" type="button" (click)="limparFiltro()">Ver todas as classes</button></section>
       }
 
-      @if (tipo() === 'TODOS' || visao() === 'rentabilidade') { <div [class.so-desktop]="visao() !== 'rentabilidade'"><app-rentabilidade serie="real" /></div> }
-
-      <div class="acoes so-desktop">
-        @if (removidos().length) { <button class="btn btn-mini" type="button" (click)="folha.set('removidos')">{{ removidos().length | plural: 'ativo' : 'ativos' }} removido(s)</button> }
-        @if (r.avisos.length) { <button class="btn btn-mini" type="button" (click)="folha.set('avisos')">{{ r.avisos.length | plural: 'aviso' : 'avisos' }} de histórico</button> }
-      </div>
+      <div [class.oculto-movel]="visao() !== 'rentabilidade'" [class.oculto-desktop]="aba() !== 'rentabilidade'"><app-rentabilidade serie="real" /></div>
 
       @if (folha() === 'filtro') {
         <app-folha titulo="Filtrar ativos" (fechar)="folha.set(null)">
@@ -253,6 +341,13 @@ export class CarteiraPage {
     { id: 'ativos', rotulo: 'Ativos' }, { id: 'classes', rotulo: 'Classes' }, { id: 'rentabilidade', rotulo: 'Rentabilidade' },
   ];
   protected readonly visao = signal<'ativos' | 'classes' | 'rentabilidade'>('ativos');
+  /** Abas do computador. */
+  protected readonly abasDesktop: Opcao<'resumo' | 'posicoes' | 'alocacao' | 'rentabilidade'>[] = [
+    { id: 'resumo', rotulo: 'Resumo' }, { id: 'posicoes', rotulo: 'Posições' }, { id: 'alocacao', rotulo: 'Alocação' }, { id: 'rentabilidade', rotulo: 'Rentabilidade' },
+  ];
+  protected readonly aba = signal<'resumo' | 'posicoes' | 'alocacao' | 'rentabilidade'>('resumo');
+  /** Menu suspenso aberto: 'topo' ou o código do ativo da linha. */
+  protected readonly popAberto = signal<string | null>(null);
   protected readonly folha = signal<'filtro' | 'removidos' | 'avisos' | 'numeros' | null>(null);
   private readonly tela = inject(TelaService);
   protected readonly filtrando = computed(() => this.tipo() !== 'TODOS' || !!this.filtro().trim() || this.encerradas());
@@ -285,11 +380,11 @@ export class CarteiraPage {
 
   protected readonly colunas: { k: Coluna; t: string; num: boolean }[] = [
     { k: 'ticker', t: 'Ativo', num: false },
+    { k: 'tipo', t: 'Classe', num: false },
     { k: 'quantidadePeriodo', t: 'Qtd', num: true },
     { k: 'precoMedio', t: 'Preço médio', num: true },
     { k: 'cotacao', t: 'Cotação', num: true },
-    { k: 'custoPeriodo', t: 'Custo', num: true },
-    { k: 'valorPeriodo', t: 'Valor de mercado', num: true },
+    { k: 'valorPeriodo', t: 'Valor', num: true },
     { k: 'resultadoPeriodo', t: 'Resultado', num: true },
     { k: 'rentabilidadePeriodo', t: '%', num: true },
     { k: 'realizadoPeriodo', t: 'Realizado', num: true },
@@ -360,6 +455,29 @@ export class CarteiraPage {
     const t = this.tipo();
     return [...r.posicoes, ...r.encerradas].filter((p) => this.noPeriodo(p) && (t === 'TODOS' || p.tipo === t));
   });
+
+  /** Rosca de alocação: sempre a carteira inteira (o filtro de classe só a destaca). */
+  protected readonly alocacao = computed<FatiaAlocacao[]>(() => {
+    const r = this.res.value();
+    if (!r) return [];
+    const abertas = r.posicoes.filter((p) => this.noPeriodo(p) && p.quantidadePeriodo > 0);
+    return TIPOS_ATIVO.map((tipo) => {
+      const l = abertas.filter((p) => p.tipo === tipo);
+      return { tipo, valor: l.reduce((s, p) => s + p.valorPeriodo, 0), ativos: l.length };
+    }).filter((c) => c.ativos > 0);
+  });
+  protected readonly classeMarcada = computed(() => { const t = this.tipo(); return t === 'TODOS' ? null : t; });
+  protected readonly abertas = computed(() => this.baseResumo().filter((p) => p.quantidadePeriodo > 0).length);
+  /** Maior peso da tabela = barra cheia. */
+  private readonly maiorPeso = computed(() => Math.max(0.0001, ...this.linhas().map((p) => (p.quantidadePeriodo > 0 ? (p.participacaoPeriodo ?? 0) : 0))));
+  protected pesoRelativo(v: number | undefined) {
+    return ((v ?? 0) / this.maiorPeso()) * 100;
+  }
+  /** Clicar numa classe (rosca ou tabela): filtra e mostra as posições dela; clicar de novo desfaz. */
+  protected filtrarClasse(t: TipoAtivo) {
+    this.tipo.set(this.tipo() === t ? 'TODOS' : t);
+    if (this.aba() === 'alocacao') this.aba.set('posicoes');
+  }
 
   protected readonly rotuloClasse = computed(() => {
     const t = this.tipo();

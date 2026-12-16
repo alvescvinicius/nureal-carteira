@@ -129,7 +129,7 @@ export class CatalogoPage {
     '--cor-destaque', '--cor-escuro', '--cor-positivo', '--cor-negativo', '--cor-alerta', '--cor-alerta-suave',
   ];
   protected readonly tipos = ['--texto-12', '--texto-13', '--texto-14', '--texto-16', '--texto-24', '--texto-32'];
-  protected readonly icones: NomeIcone[] = ['voltar', 'avancar', 'fechar', 'mais', 'atualizar', 'recarregar', 'buscar', 'filtro', 'ajustes', 'editar', 'opcoes', 'menu', 'carteira', 'laboratorio', 'comparar', 'recibo'];
+  protected readonly icones: NomeIcone[] = ['voltar', 'avancar', 'fechar', 'mais', 'atualizar', 'recarregar', 'buscar', 'filtro', 'ajustes', 'editar', 'opcoes', 'menu', 'carteira', 'laboratorio', 'comparar', 'recibo', 'inicio', 'movimentacoes', 'importar', 'configuracoes', 'sair', 'tendencia', 'percentual', 'moeda', 'etiqueta', 'patrimonio', 'relogio', 'ordenar', 'acima', 'abaixo'];
   protected readonly faixa: ItemFaixa[] = [
     { rotulo: 'Vendas', valor: 0, formato: 'brl-sinal' },
     { rotulo: 'Proventos', valor: 912.3 },

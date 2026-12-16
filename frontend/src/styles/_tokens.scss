@@ -78,30 +78,35 @@
   --ciano-700: #0b6179;
 
   /* ---------- 2. Semânticos ---------- */
-  /* Fundo: base clara com gradiente verde e amarelo da marca, fixo atrás de tudo */
-  --cor-fundo: #f2f6ef;
-  --fundo-gradiente:
-    radial-gradient(70rem 45rem at -10% -10%, rgba(var(--verde-rgb), 0.26), transparent 60%),
-    radial-gradient(55rem 40rem at 110% 0%, rgba(var(--amarelo-rgb), 0.26), transparent 60%),
-    radial-gradient(60rem 50rem at 70% 110%, rgba(var(--verde-rgb), 0.18), transparent 60%),
-    linear-gradient(160deg, #f5f9f2 0%, #eef5ec 55%, #f9f7ec 100%);
+  /* Fundo: cinza claro e liso, como num terminal financeiro; os cartões brancos se destacam sobre ele */
+  --cor-fundo: #f3f5f2;
+  --fundo-gradiente: linear-gradient(180deg, #f5f7f4 0%, #f1f3ef 100%);
 
-  /* Vidro: superfícies translúcidas sobre o gradiente */
-  --cor-vidro: rgba(var(--cinza-0-rgb), 0.62); /* cartões */
-  --cor-vidro-forte: rgba(var(--cinza-0-rgb), 0.8); /* barras, menu e painéis, com desfoque */
-  --cor-vidro-borda: rgba(var(--cinza-0-rgb), 0.78);
-  --vidro-desfoque: saturate(170%) blur(20px);
+  /* Cartões: brancos e sólidos, com borda fina (os nomes "vidro" ficaram do tema anterior) */
+  --cor-vidro: var(--cinza-0); /* cartões */
+  --cor-vidro-forte: var(--cinza-0); /* painéis */
+  --cor-vidro-borda: #e3e7e1;
+  --vidro-desfoque: saturate(160%) blur(16px); /* só nas barras do celular */
+
+  /* Menu lateral verde escuro */
+  --lateral-fundo: linear-gradient(180deg, #0d3d1d 0%, #0a2f17 55%, #082611 100%);
+  --lateral-texto: rgba(var(--cinza-0-rgb), 0.74);
+  --lateral-texto-forte: var(--cinza-0);
+  --lateral-rotulo: rgba(var(--cinza-0-rgb), 0.42);
+  --lateral-hover: rgba(var(--cinza-0-rgb), 0.07);
+  --lateral-ativo: linear-gradient(135deg, #1aa632 0%, #138a28 100%);
+  --lateral-borda: rgba(var(--cinza-0-rgb), 0.08);
 
   /* Superfícies e texto */
-  --cor-superficie: rgba(var(--cinza-0-rgb), 0.78); /* campos, botões, chips */
+  --cor-superficie: var(--cinza-0); /* campos, botões, chips */
   --cor-superficie-solida: var(--cinza-0); /* onde nada pode aparecer por trás (cabeçalho fixo de tabela) */
   --cor-superficie-suave: var(--cinza-25);
   --cor-hover: rgba(var(--cinza-950-rgb), 0.045);
-  --cor-hover-linha: rgba(var(--cinza-0-rgb), 0.55);
+  --cor-hover-linha: #f6f9f5;
   --cor-trilho: rgba(var(--cinza-950-rgb), 0.06); /* fundo de seletores (segmentos, mês) */
   --cor-trilho-barra: rgba(var(--cinza-950-rgb), 0.07); /* fundo de barras de progresso */
-  --cor-borda: rgba(var(--cinza-950-rgb), 0.08);
-  --cor-borda-forte: rgba(var(--cinza-950-rgb), 0.14);
+  --cor-borda: #eaede7;
+  --cor-borda-forte: #d9ddd5;
   --cor-borda-hover: var(--cinza-400);
   --cor-texto: var(--cinza-950);
   --cor-texto-medio: var(--cinza-750);
@@ -114,8 +119,8 @@
   /* Superfície escura (destaques em preto Nureal, com gradiente para o verde) */
   --cor-escuro: var(--nureal-preto);
   --gradiente-escuro:
-    radial-gradient(28rem 16rem at 100% 0%, rgba(var(--amarelo-rgb), 0.16), transparent 60%),
-    linear-gradient(135deg, #0b0b0b 0%, #0f2416 55%, #14532d 100%);
+    radial-gradient(22rem 12rem at 100% 0%, rgba(var(--verde-rgb), 0.35), transparent 70%),
+    linear-gradient(135deg, #0f4a22 0%, #0b3519 100%);
   --cor-sobre-escuro: var(--cinza-0);
   --cor-sobre-escuro-suave: rgba(var(--cinza-0-rgb), 0.66);
   --cor-sobre-escuro-borda: rgba(var(--cinza-0-rgb), 0.14);
@@ -163,11 +168,20 @@
   --cor-renda-fixa-fundo: var(--ciano-50);
   --cor-renda-fixa-texto: var(--ciano-700);
 
+  /* Cor de cada classe nos gráficos (rosca de alocação) e nas siglas dos ativos */
+  --classe-ACAO: #2f6fdf;
+  --classe-FII: #169b2b;
+  --classe-ETF: #e0a800;
+  --classe-BDR: #8b5cf6;
+  --classe-TESOURO: #0891b2;
+  --classe-RENDA_FIXA: #0d9488;
+  --classe-OUTRO: #8a8f87;
+
   /* Camadas translúcidas da moldura do celular */
-  --cor-topo-vidro: rgba(var(--cinza-50-rgb), 0.7);
-  --cor-topo-vidro-borda: rgba(var(--cinza-0-rgb), 0.6);
-  --cor-abas-vidro: rgba(var(--cinza-50-rgb), 0.72);
-  --cor-barra-vidro: rgba(var(--cinza-0-rgb), 0.72);
+  --cor-topo-vidro: rgba(var(--cinza-0-rgb), 0.9);
+  --cor-topo-vidro-borda: var(--cor-borda);
+  --cor-abas-vidro: rgba(var(--cinza-50-rgb), 0.9);
+  --cor-barra-vidro: rgba(var(--cinza-0-rgb), 0.92);
   --cor-veu: rgba(var(--preto-rgb), 0.32);
   --cor-veu-painel: rgba(var(--preto-rgb), 0.4);
 
@@ -231,14 +245,14 @@
   /* Raio */
   --raio-p: 10px; /* campos, itens pequenos */
   --raio-m: 12px; /* botões de ícone, seletores */
-  --raio: 16px; /* cartões */
+  --raio: 14px; /* cartões */
   --raio-g: 20px; /* destaque, painéis */
   --raio-pilula: 999px;
 
   /* Elevação */
   --sombra-0: none;
-  --sombra: inset 0 1px 0 rgba(var(--cinza-0-rgb), 0.7), 0 1px 2px rgba(var(--cinza-950-rgb), 0.04), 0 8px 28px rgba(var(--cinza-950-rgb), 0.06);
-  --sombra-elevada: inset 0 1px 0 rgba(var(--cinza-0-rgb), 0.7), 0 2px 4px rgba(var(--cinza-950-rgb), 0.05), 0 14px 36px rgba(var(--cinza-950-rgb), 0.1);
+  --sombra: 0 1px 2px rgba(var(--cinza-950-rgb), 0.04), 0 2px 8px rgba(var(--cinza-950-rgb), 0.03);
+  --sombra-elevada: 0 2px 4px rgba(var(--cinza-950-rgb), 0.05), 0 10px 28px rgba(var(--cinza-950-rgb), 0.09);
   --sombra-acao: 0 4px 14px rgba(var(--verde-700-rgb), 0.28);
   --sombra-segmento: 0 1px 3px rgba(var(--cinza-950-rgb), 0.14);
   --sombra-flutuante: 0 6px 20px rgba(var(--verde-700-rgb), 0.34);
@@ -253,5 +267,7 @@
 
   /* Medidas da moldura */
   --barra-inferior: 64px;
+  --lateral: 248px;
+  --topo: 60px;
   color-scheme: light;
 }

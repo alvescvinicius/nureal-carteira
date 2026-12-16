@@ -8,10 +8,15 @@ import { AcaoTela, TelaService } from './core/tela.service';
 import { FolhaComponent } from './ui/folha.component';
 import { RecadoComponent } from './ui/recado.component';
 import { IconeComponent } from './ui/icone.component';
+import { API, StatusCotacoes } from './core/api.service';
+import { recurso } from './core/atualizacao';
+import { GRUPOS_MENU, ITENS_MENU, ondeEstou } from './shell/navegacao';
+import { PaletaComponent } from './shell/paleta.component';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, FolhaComponent, RecadoComponent, IconeComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, FolhaComponent, RecadoComponent, IconeComponent, PaletaComponent],
+  host: { '(document:keydown)': 'atalhoTeclado($event)' },
   templateUrl: './app.html',
 })
 export class App {
@@ -23,15 +28,11 @@ export class App {
   protected readonly opcoes = computed(() => this.tela.config().menu?.() ?? []);
   protected readonly principal = computed(() => this.tela.config().principal?.() ?? null);
   protected readonly opcoesAbertas = signal(false);
-  /** atalho: já está na barra inferior do celular (no menu "Mais" só aparece o resto). */
-  protected readonly menu = [
-    { rota: '/carteira', rotulo: 'Carteira', atalho: true },
-    { rota: '/laboratorio', rotulo: 'Laboratório', atalho: true },
-    { rota: '/comparador', rotulo: 'Comparador', atalho: true },
-    { rota: '/ir', rotulo: 'Imposto de renda', atalho: true },
-    { rota: '/movimentacoes', rotulo: 'Movimentações', atalho: false },
-    { rota: '/importar', rotulo: 'Importar B3', atalho: false },
-  ];
+  protected readonly grupos = GRUPOS_MENU;
+  private readonly menu = ITENS_MENU;
+  /** Busca rápida (Ctrl+K). */
+  protected readonly buscando = signal(false);
+  protected readonly ehMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
   /** Menu lateral aberto (celular). Fecha a cada navegação. */
   protected readonly menuAberto = signal(false);
@@ -51,6 +52,28 @@ export class App {
   );
   /** Tela de login sem menu. */
   protected readonly semMoldura = computed(() => this.url().startsWith('/login'));
+  /** Rodapé do menu: quando as cotações foram atualizadas pela última vez. */
+  private readonly statusCot = recurso<StatusCotacoes>(() => (this.semMoldura() ? undefined : `${API}/cotacoes/status`));
+  protected readonly cotacoesEm = computed(() => {
+    const s = this.statusCot.value();
+    if (!s) return null;
+    if (!s.tokenConfigurado) return { texto: 'Cotações manuais', ok: false };
+    if (!s.ultimaAtualizacaoBrapi) return { texto: 'Cotações ainda não buscadas', ok: false };
+    const d = new Date(s.ultimaAtualizacaoBrapi);
+    const hoje = new Date().toDateString() === d.toDateString();
+    const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    return { texto: hoje ? `Atualizadas hoje às ${hora}` : `Atualizadas em ${d.toLocaleDateString('pt-BR')} ${hora}`, ok: hoje };
+  });
+  /** Trilha do topo (computador): grupo › tela › detalhe. */
+  protected readonly trilha = computed(() => {
+    const u = this.url().split('?')[0];
+    const onde = ondeEstou(u);
+    if (!onde) return [{ rotulo: this.tituloAtual(), rota: null as string | null }];
+    const partes: { rotulo: string; rota: string | null }[] = [{ rotulo: onde.grupo.rotulo, rota: null }, { rotulo: onde.item.rotulo, rota: onde.item.rota }];
+    if (u !== onde.item.rota) partes.push({ rotulo: this.tituloAtual(), rota: null });
+    return partes;
+  });
+  protected readonly inicial = computed(() => (this.auth.estado()?.usuario ?? 'N').trim().charAt(0).toUpperCase());
   protected readonly tituloAtual = computed(() => {
     const daTela = this.tela.config().titulo?.();
     if (daTela) return daTela;
@@ -68,6 +91,16 @@ export class App {
     if (/^\/carteira\/./.test(u)) return { rota: '/carteira', rotulo: 'Carteira' };
     return null;
   });
+
+  protected atalhoTeclado(e: KeyboardEvent) {
+    if (this.semMoldura()) return;
+    const k = e.key.toLowerCase();
+    const digitando = e.target instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable);
+    if ((k === 'k' && (e.ctrlKey || e.metaKey)) || (k === '/' && !digitando && !document.querySelector('dialog[open]'))) {
+      e.preventDefault();
+      this.buscando.set(true);
+    }
+  }
 
   protected executar(a: AcaoTela) {
     this.opcoesAbertas.set(false);

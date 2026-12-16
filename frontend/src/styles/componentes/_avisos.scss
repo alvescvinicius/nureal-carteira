@@ -61,3 +61,6 @@ details.aviso[open] > summary { margin-bottom: 8px; }
   .recado { bottom: calc(var(--barra-inferior) + 14px + env(safe-area-inset-bottom)); width: calc(100vw - 28px); max-width: 480px; }
   .tem-flutuante ~ .recado { bottom: calc(var(--barra-inferior) + 78px + env(safe-area-inset-bottom)); }
 }
+/* Sigla do ativo (quadradinho com as duas primeiras letras) na cor da classe */
+.sigla.t-ACAO { background: var(--cor-acao-bolsa-fundo); color: var(--cor-acao-bolsa-texto); }
+.sigla { background: var(--cor-neutro-suave); color: var(--cor-neutro-texto); }
