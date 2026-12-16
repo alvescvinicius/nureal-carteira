@@ -14,6 +14,7 @@ import { hojeISO, round2 } from '../domain/util';
 import { env } from '../config/env';
 import { carregarContexto } from './carteira.service';
 import { atualizarCdi, atualizarHistoricoBrapi } from './cotacoes.service';
+import { esperarNoMaximo, FilaUnica, umaPorVez } from './fila';
 import { listarCdi } from './rendaFixa.service';
 import * as repo from './repositorio';
 
@@ -380,11 +381,13 @@ export async function atualizarDadosMercado(tickers: string[], inicio: string, h
   if (!env.brapiToken) avisos.push('Sem BRAPI_TOKEN no .env: usando apenas as cotações que já estão no banco.');
   else if (lista.length) {
     try {
-      historico = await atualizarHistoricoBrapi(lista, desdeCotacoes, hoje);
-      if (hoje === hojeISO()) registrarBusca(historico.atualizados.map((a) => a.ticker), hoje, desdeCotacoes);
-      if (historico.limitadoPeloPlano) avisos.push('O plano da brapi limitou o histórico (3 meses no gratuito). O backtest começa onde há cotações.');
-      for (const f of historico.falhas) avisos.push(`${f.ticker}: ${f.erro}`);
-      if (historico.interrompidoPor) avisos.push(`Busca de cotações interrompida: ${historico.interrompidoPor}`);
+      historico = await buscarHistorico(() => lista, desdeCotacoes, hoje);
+      if (!historico) avisos.push(AVISO_PAUSA);
+      else {
+        if (historico.limitadoPeloPlano) avisos.push('O plano da brapi limitou o histórico (3 meses no gratuito). O backtest começa onde há cotações.');
+        for (const f of historico.falhas) avisos.push(`${f.ticker}: ${f.erro}`);
+        if (historico.interrompidoPor) avisos.push(`Busca de cotações interrompida: ${historico.interrompidoPor}`);
+      }
     } catch (e) {
       avisos.push(`Cotações: ${(e as Error).message}`);
     }
@@ -983,6 +986,18 @@ export async function manterCdiDosCenarios(hoje = hojeISO()): Promise<boolean> {
   }
 }
 
+/** Quanto uma tela espera por dados da brapi antes de abrir com o que já está no banco. */
+const ESPERA_TELA_MS = 1_500;
+const ESPERA_ATIVO_NOVO_MS = 20_000;
+
+/**
+ * Para as telas: dispara as estratégias pendentes, mas não fica refém da brapi (no limite por minuto, a busca dos
+ * fechamentos leva minutos). Passado o prazo, a tela abre com o último pregão processado e a execução segue sozinha.
+ */
+export async function pendentesSemTravar(): Promise<void> {
+  await esperarNoMaximo(executarPendentes({ intervaloMinimoMs: 60_000 }), ESPERA_TELA_MS);
+}
+
 /** Verifica a cada 15 minutos se fechou um pregão novo (com o backend ligado). */
 export function agendarExecucaoAutomatica() {
   const rodar = () => void executarPendentes();
@@ -991,7 +1006,7 @@ export function agendarExecucaoAutomatica() {
 }
 
 /** Botão "Atualizar e executar": busca cotações/CDI dos ativos envolvidos e roda todas as estratégias. */
-export async function atualizarEExecutar() {
+export const atualizarEExecutar = umaPorVez(async () => {
   const hoje = hojeISO();
   const carteiras = await listarCarteiras();
   const tickers = new Set<string>();
@@ -1009,7 +1024,7 @@ export async function atualizarEExecutar() {
   const dados = await atualizarDadosMercado([...tickers], inicio, hoje, inicioCotacoes(inicio, carteiras.flatMap(ativas)));
   const execucoes = await executarTodas(hoje);
   return { avisos: dados.avisos, execucoes, tickers: tickers.size };
-}
+});
 
 /* ---------- Séries, detalhe e comparação ---------- */
 
@@ -1176,6 +1191,26 @@ function registrarBusca(tickers: string[], hoje: string, desde: string) {
     buscasHistorico.set(t, { dia: hoje, desde: b && b.dia === hoje && b.desde < desde ? b.desde : desde, ate });
   }
 }
+/** Todas as buscas de histórico na brapi, uma de cada vez: telas abertas juntas não multiplicam os pedidos. */
+const filaHistorico = new FilaUnica();
+const PAUSA_LIMITE_MS = 60_000;
+/** Ativo que a brapi não devolveu: não pede de novo a cada abertura de tela. */
+const falhasHistorico = new Map<string, number>();
+const REPETIR_FALHA_MS = 10 * 60_000;
+const AVISO_PAUSA = 'A brapi atingiu o limite de consultas; as cotações que faltam serão buscadas em instantes.';
+
+/** `tickers` é avaliado quando chega a vez na fila: o que outra busca acabou de trazer não é pedido de novo. `null` = em pausa. */
+function buscarHistorico(tickers: () => string[], desde: string, hoje: string) {
+  return filaHistorico.executar(async () => {
+    const r = await atualizarHistoricoBrapi(tickers(), desde, hoje);
+    if (hoje === hojeISO()) registrarBusca(r.atualizados.map((a) => a.ticker), hoje, desde);
+    for (const f of r.falhas) falhasHistorico.set(f.ticker, Date.now());
+    for (const a of r.atualizados) falhasHistorico.delete(a.ticker);
+    if (r.interrompidoPor) filaHistorico.pausar(PAUSA_LIMITE_MS);
+    return r;
+  });
+}
+
 /** Última busca do CDI por data inicial (evita repetir em cada abertura de tela). */
 const buscasCdi = new Map<string, number>();
 
@@ -1197,37 +1232,48 @@ function cdiCobre(obs: ObsCdi[], inicio: string, hoje: string): boolean {
 /**
  * Garante cotações (fechamentos oficiais) dos ativos e o CDI desde `inicio`, buscando o que faltar.
  * Devolve a base recarregada quando algo foi buscado e avisos sobre o que continua faltando.
+ * `esperaMaxMs`: passado o prazo, segue com o que há no banco e a busca termina em segundo plano.
  */
-async function garantirDados(tickers: string[], inicio: string, base: Base, desdeCotacoes = inicio): Promise<{ base: Base; avisos: string[] }> {
-  const avisos: string[] = [];
-  let buscou = false;
-
-  const faltam = [...new Set(tickers.filter(Boolean))].filter((t) => {
+async function garantirDados(tickers: string[], inicio: string, base: Base, desdeCotacoes = inicio, esperaMaxMs?: number): Promise<{ base: Base; avisos: string[] }> {
+  const hoje = base.hoje;
+  const faltam = () => [...new Set(tickers.filter(Boolean))].filter((t) => {
+    if (Date.now() - (falhasHistorico.get(t.toUpperCase()) ?? 0) < REPETIR_FALHA_MS) return false;
     const b = buscasHistorico.get(t);
     // Busca de novo quando fechou um pregão depois da última busca (a de antes pode ter gravado um preço do meio do dia)
-    return !(b && b.dia === base.hoje && b.desde <= desdeCotacoes && b.ate >= ultimoPregaoFechado());
+    return !(b && b.dia === hoje && b.desde <= desdeCotacoes && b.ate >= ultimoPregaoFechado());
   });
-  if (faltam.length && env.brapiToken) {
-    try {
-      const r = await atualizarHistoricoBrapi(faltam, desdeCotacoes, base.hoje);
-      registrarBusca(r.atualizados.map((a) => a.ticker), base.hoje, desdeCotacoes);
-      avisos.push(...r.falhas.map((f) => `${f.ticker}: ${f.erro}`));
-      if (r.interrompidoPor) avisos.push(`Busca de cotações interrompida: ${r.interrompidoPor}`);
-      buscou ||= r.atualizados.length > 0;
-    } catch (e) {
-      avisos.push((e as Error).message);
+  const cdiObs = base.cdiObs;
+  const buscar = async () => {
+    const avisos: string[] = [];
+    let buscou = false;
+    if (env.brapiToken && faltam().length) {
+      try {
+        const r = await buscarHistorico(faltam, desdeCotacoes, hoje);
+        if (!r) avisos.push(AVISO_PAUSA);
+        else {
+          avisos.push(...r.falhas.map((f) => `${f.ticker}: ${f.erro}`));
+          if (r.interrompidoPor) avisos.push(`Busca de cotações interrompida: ${r.interrompidoPor}`);
+        }
+        buscou = true; // outra busca da fila pode ter trazido os dados enquanto esta esperava
+      } catch (e) {
+        avisos.push((e as Error).message);
+      }
     }
-  }
+    if (!cdiCobre(cdiObs, inicio, hoje) && Date.now() - (buscasCdi.get(inicio) ?? 0) > 30 * 60_000) {
+      buscasCdi.set(inicio, Date.now());
+      try {
+        await atualizarCdi(inicio, hoje);
+        buscou = true;
+      } catch (e) {
+        avisos.push(`CDI: não foi possível buscar no Banco Central nem na brapi (${(e as Error).message}).`);
+      }
+    }
+    return { avisos, buscou };
+  };
 
-  if (!cdiCobre(base.cdiObs, inicio, base.hoje) && Date.now() - (buscasCdi.get(inicio) ?? 0) > 30 * 60_000) {
-    buscasCdi.set(inicio, Date.now());
-    try {
-      await atualizarCdi(inicio, base.hoje);
-      buscou = true;
-    } catch (e) {
-      avisos.push(`CDI: não foi possível buscar no Banco Central nem na brapi (${(e as Error).message}).`);
-    }
-  }
+  const r = esperaMaxMs !== undefined ? await esperarNoMaximo(buscar(), esperaMaxMs) : await buscar();
+  const avisos = r?.avisos ?? ['Cotações sendo atualizadas em segundo plano: os números podem mudar em instantes.'];
+  const buscou = r?.buscou ?? false;
 
   if (buscou) base = await carregarBase();
   const p0 = base.cdiObs[0]?.data;
@@ -1270,7 +1316,9 @@ export async function comparar(p: PedidoComparacao) {
     if (p.carteiras.includes('real')) inicios.push((await cotasReal(base, p.incluirRendaFixa))[0]?.data ?? '');
     de = inicios.filter(Boolean).sort()[0] ?? null;
   }
-  const g = await garantirDados(ativos.map((a) => a.codigo), de ?? umAno, base);
+  // Ativo recém-escolhido, sem nenhum preço no banco, não tem linha para mostrar: aí vale esperar um pouco mais
+  const semPreco = ativos.some((a) => !base.precos.primeiraData(a.codigo));
+  const g = await garantirDados(ativos.map((a) => a.codigo), de ?? umAno, base, undefined, semPreco ? ESPERA_ATIVO_NOVO_MS : ESPERA_TELA_MS);
   avisos.push(...g.avisos);
   base = g.base;
 
@@ -1331,7 +1379,7 @@ export async function rentabilidade(serie: IdComparacao) {
     const ops = await listarOps(cv.id);
     tickers = [...reproduzir(ops, criarIndiceCdi(base.cdiObs, cv.caixaPctCdi), base.hoje).livro.posicoes.keys()];
   }
-  const r = await garantirDados(tickers, umAno, base);
+  const r = await garantirDados(tickers, umAno, base, undefined, ESPERA_TELA_MS);
   base = r.base;
 
   const cotas = serie === 'real' ? await cotasReal(base, true) : await cotasVirtual(cv!, base);
@@ -1638,9 +1686,11 @@ export function backtestAnual(): Promise<BacktestAnual[]> {
     const out: BacktestAnual[] = [];
     const pregao = ultimoPregaoFechado();
     for (const cv of await listarCarteiras()) {
+      // Na chave: recalcula quando chegam cotações que faltavam (não guarda o dia todo um resultado com dados incompletos)
+      const buscados = [...buscasHistorico.values()].filter((b) => b.ate >= pregao).length;
       const lista = ativas(cv);
       const ops = await listarOps(cv.id);
-      const chave = JSON.stringify([pregao, lista.map((e) => [e.versaoId, e.parametros]), ops.length, ops.at(-1)?.id ?? 0, cv.caixaPctCdi, cv.custoOperacaoPct, cv.carenciaVendaDias]);
+      const chave = JSON.stringify([pregao, buscados, lista.map((e) => [e.versaoId, e.parametros]), ops.length, ops.at(-1)?.id ?? 0, cv.caixaPctCdi, cv.custoOperacaoPct, cv.carenciaVendaDias]);
       const salvo = cacheBacktestAnual.get(cv.id);
       if (salvo?.chave === chave) {
         out.push(salvo.r);

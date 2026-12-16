@@ -70,7 +70,7 @@ laboratorioRoutes.get('/carteiras/backtest-anual', async (_req, res) => {
 });
 
 laboratorioRoutes.get('/carteiras', async (_req, res) => {
-  await lab.executarPendentes(); // estratégias em dia antes de mostrar (só trabalha se fechou pregão novo)
+  await lab.pendentesSemTravar(); // estratégias em dia antes de mostrar (só trabalha se fechou pregão novo)
   res.json(await lab.resumoCarteiras());
 });
 
@@ -102,7 +102,7 @@ laboratorioRoutes.post('/carteiras', async (req, res) => {
 });
 
 laboratorioRoutes.get('/carteiras/:id', async (req, res) => {
-  await lab.executarPendentes();
+  await lab.pendentesSemTravar();
   res.json(await lab.detalheCarteira(validar(id, req.params.id)));
 });
 
@@ -304,19 +304,19 @@ laboratorioRoutes.get('/comparar', async (req, res) => {
   );
   const ids = q.ids.split(',').map((s) => s.trim()).filter(Boolean).map((s) => (s === 'real' ? 'real' : validar(id, s))) as lab.IdComparacao[];
   const ativos = q.ativos.split(',').map((s) => s.trim().toUpperCase()).filter((s) => /^[A-Z0-9^]{2,12}$/.test(s));
-  await lab.executarPendentes(); // todas as telas com as estratégias no mesmo ponto
+  await lab.pendentesSemTravar(); // todas as telas com as estratégias no mesmo ponto
   res.json(await lab.comparar({ carteiras: ids, ativos, cdiPct: q.cdi, de: q.de ?? null, incluirRendaFixa: q.rendaFixa === 'true' }));
 });
 
 /** Rentabilidade por período, mês a mês e por ativo. `:serie` = real ou id do cenário. */
 laboratorioRoutes.get('/rentabilidade/:serie', async (req, res) => {
   const s = String(req.params.serie);
-  await lab.executarPendentes();
+  await lab.pendentesSemTravar();
   res.json(await lab.rentabilidade(s === 'real' ? 'real' : validar(id, s)));
 });
 
 laboratorioRoutes.get('/ranking', async (req, res) => {
   const { janela, de } = validar(z.object({ janela: z.enum(['mes', '3m', '6m', '12m', 'ano', 'total']).default('total'), de: data.optional() }), req.query);
-  await lab.executarPendentes();
+  await lab.pendentesSemTravar();
   res.json(await lab.ranking(janela, de));
 });
