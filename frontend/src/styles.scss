@@ -439,6 +439,35 @@ details.card.recolhivel[open] > summary { margin-bottom: 14px; }
   .page-header > .acoes > .btn { flex: 1 1 auto; }
   .page-header > .btn { width: 100%; }
   .page-header > .chips { width: calc(100% + 28px); margin: 0 -14px; padding: 0 14px 2px; }
+  /* Tabelas viram cartões: cada linha é um cartão, cada célula mostra o rótulo da coluna */
+  .tabela-wrap:has(> table.empilhada) { overflow: visible; margin: 0; padding: 0; }
+  table.empilhada, table.empilhada tbody, table.empilhada tfoot { display: block; width: 100%; }
+  table.empilhada thead { display: none; }
+  table.empilhada tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; padding: 14px 0; border-bottom: 1px solid var(--borda); }
+  table.empilhada tbody tr:last-child { border-bottom: none; }
+  table.empilhada tbody tr:hover td { background: none; }
+  table.empilhada td {
+    display: block; padding: 0 !important; border: none !important; text-align: left !important; white-space: normal;
+    position: static !important; box-shadow: none !important; max-width: none !important; background: none !important; min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  table.empilhada td::before {
+    content: attr(data-label); display: block; font-size: 11px; font-weight: 600; color: var(--suave);
+    text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 2px;
+  }
+  table.empilhada td[data-label='']::before, table.empilhada td:first-child::before { display: none; }
+  table.empilhada td:first-child { grid-column: 1 / -1; font-size: 15px; }
+  table.empilhada td[colspan], table.empilhada td:has(> .btn), table.empilhada td:has(> button), table.empilhada td:has(> .acoes) {
+    grid-column: 1 / -1;
+  }
+  table.empilhada td:has(> .btn), table.empilhada td:has(> button) { display: flex; flex-wrap: wrap; gap: 8px; }
+  table.empilhada td:has(> .btn) > .btn, table.empilhada td:has(> button) > button { flex: 1 1 auto; min-height: 38px; }
+  table.empilhada td:empty { display: none; }
+  table.empilhada td .nome { max-width: none; white-space: normal; }
+  table.empilhada td input.cot { width: 100%; }
+  table.empilhada tfoot tr { background: var(--bg); border-radius: var(--raio-p); padding: 12px; margin-top: 8px; border: none; }
+  table.empilhada tr.grupo { padding: 8px 0 0; border: none; }
+  table.empilhada tr.inativa { opacity: 0.6; }
   /* tabelas técnicas que continuam: 1ª coluna fixa ao rolar para o lado */
   .tabela-wrap th:first-child, .tabela-wrap td:first-child { position: sticky; left: 0; z-index: 1; background: var(--card); box-shadow: 1px 0 0 var(--borda); }
   .tabela-wrap thead th:first-child { z-index: 2; }

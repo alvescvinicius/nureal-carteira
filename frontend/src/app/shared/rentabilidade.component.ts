@@ -20,7 +20,7 @@ const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'O
     @if (res.value(); as r) {
       <section class="card">
         <h2>Rentabilidade por período @if (res.isLoading()) { <span class="pequeno suave">atualizando…</span> }</h2>
-        <div class="tabela-wrap"><table>
+        <div class="tabela-wrap"><table class="tabela-grade">
           <thead><tr><th></th>@for (j of r.janelas; track j.id) { <th class="num">{{ j.rotulo }}</th> }</tr></thead>
           <tbody>
             <tr>
@@ -62,7 +62,7 @@ const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'O
       @if (r.mensal.length) {
         <section class="card">
           <h2>Mês a mês</h2>
-          <div class="tabela-wrap"><table class="mm">
+          <div class="tabela-wrap"><table class="tabela-grade mm">
             <thead><tr><th>Ano</th><th></th>@for (m of meses; track m) { <th class="num">{{ m }}</th> }<th class="num">No ano</th><th class="num">Acumulado</th></tr></thead>
             <tbody>
               @for (a of r.mensal; track a.ano) {
