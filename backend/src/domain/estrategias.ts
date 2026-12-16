@@ -38,6 +38,8 @@ export interface ContextoDecisao {
   temPregao(t: string): boolean;
   /** Último fechamento até `data` (para olhar para trás; nunca para frente). */
   precoEm(t: string, data: string): number | null;
+  /** Os últimos `n` fechamentos até hoje, do mais antigo ao mais novo. */
+  fechamentos(t: string, n: number): number[];
   /** Rendimento do CDI (100%) entre `de` (exclusivo) e hoje: 0,031 = 3,1%. */
   rendimentoCdi(de: string): number;
 }
@@ -89,6 +91,8 @@ export interface DefinicaoEstrategia<P = unknown> {
   padrao: P;
   campos: Campo[];
   tickers(p: P): string[];
+  /** Pregões de cotação de que ela precisa ANTES do primeiro dia para já poder decidir. */
+  aquecimento?(p: P): number;
   decidir(ctx: ContextoDecisao, p: P, mem: Memoria): Ordem[];
   explicar(p: P): Explicacao;
 }
@@ -812,7 +816,133 @@ const aportes: DefinicaoEstrategia<ParamsAportes> = {
   },
 };
 
-export const ESTRATEGIAS: DefinicaoEstrategia<any>[] = [buyAndHold, rebalanceamento, compraEmQuedas, vendaEscalonada, realizarAcimaCdi, seguirTendencia, aportes]; // eslint-disable-line @typescript-eslint/no-explicit-any
+/* ---------- Força do movimento ---------- */
+
+export interface MedidaForca {
+  /** Variação no período: -0,062 = caiu 6,2%. */
+  variacao: number;
+  /** Variação média por pregão. */
+  velocidade: number;
+  /** Quantas vezes o movimento foi maior que o normal do ativo (negativo = queda). */
+  forca: number;
+}
+
+const MIN_RETORNOS_FORCA = 10;
+
+/**
+ * Variação dos últimos `janela` pregões e a força dela: variação ÷ (desvio padrão dos retornos diários × √janela).
+ * O desvio vem dos `base` pregões ANTERIORES ao movimento; se o próprio movimento entrasse na régua, ele a esticaria
+ * e pareceria mais fraco do que foi. Sem histórico suficiente (ou com preço parado), não mede.
+ */
+export function medirForca(fechamentos: number[], janela: number, base: number): MedidaForca | null {
+  const i0 = fechamentos.length - 1 - janela;
+  if (i0 < MIN_RETORNOS_FORCA) return null;
+  const retornos: number[] = [];
+  for (let i = Math.max(1, i0 - base + 1); i <= i0; i++) retornos.push(fechamentos[i] / fechamentos[i - 1] - 1);
+  if (retornos.length < MIN_RETORNOS_FORCA) return null;
+  const media = retornos.reduce((s, r) => s + r, 0) / retornos.length;
+  const desvio = Math.sqrt(retornos.reduce((s, r) => s + (r - media) ** 2, 0) / (retornos.length - 1));
+  if (!(desvio > 1e-5)) return null;
+  const variacao = fechamentos[fechamentos.length - 1] / fechamentos[i0] - 1;
+  return { variacao, velocidade: variacao / janela, forca: variacao / (desvio * Math.sqrt(janela)) };
+}
+
+type ParamsForca = {
+  ativos: string[]; janela: number; variacao: number; forca: number; base: number; percentualDoCaixa: number; percentualVenda: number; intervalo: number;
+};
+
+const forcaDoMovimento: DefinicaoEstrategia<ParamsForca> = {
+  tipo: 'FORCA_MOVIMENTO',
+  nome: 'Força da queda e da alta',
+  descricao:
+    'Mede a variação do ativo em N pregões e a força dela: quantas vezes o movimento foi maior que a oscilação normal ' +
+    'daquele ativo. Compra quando a queda é grande E forte; realiza parte quando a alta é grande E forte.',
+  schema: z.object({
+    ativos: z.array(ticker).refine((l) => new Set(l).size === l.length, 'Ativo repetido.'),
+    janela: z.number().int().min(1).max(126),
+    variacao: z.number().min(0).max(90),
+    forca: z.number().gt(0).max(10),
+    base: z.number().int().min(MIN_RETORNOS_FORCA).max(252),
+    percentualDoCaixa: z.number().min(0).max(100),
+    percentualVenda: z.number().min(0).max(100),
+    intervalo: z.number().int().min(1).max(252),
+  }).refine((p) => p.percentualDoCaixa > 0 || p.percentualVenda > 0, { message: 'Informe quanto comprar na queda e/ou quanto vender na alta.', path: ['percentualDoCaixa'] }),
+  padrao: { ativos: [], janela: 5, variacao: 3, forca: 2, base: 20, percentualDoCaixa: 25, percentualVenda: 25, intervalo: 5 },
+  campos: [
+    { chave: 'ativos', rotulo: 'Ativos', tipo: 'ativos', ajuda: 'Vazio = todos os ativos que estiverem na carteira.' },
+    { chave: 'janela', rotulo: 'Medir o movimento em', tipo: 'numero', sufixo: 'pregões', ajuda: '5 ≈ 1 semana, 21 ≈ 1 mês.', efeito: 'Menor = pega movimentos rápidos; maior = movimentos que se formam aos poucos.', sugestoes: [3, 5, 10, 21] },
+    { chave: 'variacao', rotulo: 'Queda ou alta mínima', tipo: 'numero', sufixo: '%', efeito: 'Maior = só age em movimentos grandes.', sugestoes: [2, 3, 5, 8] },
+    {
+      chave: 'forca', rotulo: 'Força mínima', tipo: 'numero', sufixo: 'x o normal',
+      ajuda: '1 = movimento comum para o ativo; 2 = forte; 3 = raro.', efeito: 'Maior = menos operações, só em movimentos fora do comum.', sugestoes: [1, 1.5, 2, 2.5, 3],
+    },
+    { chave: 'base', rotulo: 'Oscilação normal medida em', tipo: 'numero', sufixo: 'pregões antes do movimento', efeito: 'Maior = régua mais estável; menor = se adapta mais rápido ao momento do ativo.', sugestoes: [20, 40, 60] },
+    { chave: 'percentualDoCaixa', rotulo: 'Na queda forte, comprar com', tipo: 'numero', sufixo: '% do caixa', ajuda: '0 = não compra.', efeito: 'Maior = gasta o caixa mais rápido.', sugestoes: [10, 25, 50] },
+    { chave: 'percentualVenda', rotulo: 'Na alta forte, vender', tipo: 'numero', sufixo: '% da posição', ajuda: '0 = não vende.', efeito: 'Maior = realiza mais e fica com menos do ativo na alta.', sugestoes: [10, 25, 50] },
+    { chave: 'intervalo', rotulo: 'Intervalo mínimo entre operações', tipo: 'numero', sufixo: 'pregões', ajuda: 'Por ativo. Evita agir várias vezes no mesmo movimento.', sugestoes: [3, 5, 10, 21] },
+  ],
+  tickers: (p) => p.ativos,
+  aquecimento: (p) => p.janela + p.base + 5, // folga para feriados
+  explicar(p) {
+    const raiz = Math.sqrt(p.janela);
+    const normal = raiz; // ativo que oscila 1% por dia
+    const preciso = Math.max(p.variacao, p.forca * normal);
+    const pregoes = `${n(p.janela)} ${p.janela === 1 ? 'pregão' : 'pregões'}`;
+    return {
+      regras: [
+        `Para ${listaAtivos(p.ativos)}: mede quanto o preço variou em ${pregoes}.`,
+        `Mede a força: essa variação dividida pela oscilação normal do ativo em ${pregoes} (calculada nos ${n(p.base)} pregões antes do movimento). Negativa na queda, positiva na alta.`,
+        p.percentualDoCaixa > 0
+          ? `Caiu ${n(p.variacao)}% ou mais E a força foi -${n(p.forca)} ou menor: compra com ${n(p.percentualDoCaixa)}% do caixa.`
+          : 'Quedas fortes: não compra.',
+        p.percentualVenda > 0
+          ? `Subiu ${n(p.variacao)}% ou mais E a força foi +${n(p.forca)} ou maior: vende ${n(p.percentualVenda)}% da posição.`
+          : 'Altas fortes: não vende.',
+        `Depois de operar, espera ${n(p.intervalo)} ${p.intervalo === 1 ? 'pregão' : 'pregões'} para operar de novo o mesmo ativo.`,
+      ],
+      exemplo: [
+        `Ativo que oscila 1% por dia: o normal em ${pregoes} é ~${n(normal, 1)}%. Só age a partir de ${n(preciso, 1)}% de queda ou alta.`,
+        `Ativo que oscila 2% por dia: o normal é ~${n(2 * normal, 1)}%. Só age a partir de ${n(Math.max(p.variacao, 2 * p.forca * normal), 1)}%: a mesma queda vale menos num ativo mais agitado.`,
+      ],
+      atencao: [
+        ...(p.percentualDoCaixa > 0 ? ['Para comprar precisa haver caixa (aporte, vendas ou outra estratégia).'] : []),
+        'Queda forte não quer dizer fundo: o preço pode continuar caindo depois da compra.',
+        'A força usa só os fechamentos; o volume negociado não entra na conta.',
+      ],
+    };
+  },
+  decidir(ctx, p, mem) {
+    const ultima = ((mem.ultima ??= {}) as Record<string, string>);
+    const ordens: Ordem[] = [];
+    let caixa = ctx.caixa;
+    for (const t of p.ativos.length ? p.ativos : ctx.tickersEmCarteira()) {
+      if (!ctx.temPregao(t)) continue;
+      if (ultima[t] && pregoesEntre(ultima[t], ctx.data) < p.intervalo) continue;
+      const m = medirForca(ctx.fechamentos(t, p.janela + p.base + 1), p.janela, p.base);
+      if (!m || Math.abs(m.variacao) * 100 < p.variacao || Math.abs(m.forca) < p.forca) continue;
+      const preco = ctx.preco(t)!;
+      const queda = m.variacao < 0;
+      const medida =
+        `${t}: ${queda ? 'queda' : 'alta'} de ${n(Math.abs(m.variacao) * 100, 1)}% em ${p.janela} ${p.janela === 1 ? 'pregão' : 'pregões'} ` +
+        `(${n(Math.abs(m.velocidade) * 100, 1)}% por pregão), força ${queda ? '-' : '+'}${n(Math.abs(m.forca), 1)}`;
+      if (queda) {
+        const quantidade = qtdPorValor((caixa * p.percentualDoCaixa) / 100, preco);
+        if (quantidade < 1) continue;
+        ordens.push({ tipo: 'COMPRA', ticker: t, quantidade, motivo: medida });
+        caixa -= quantidade * preco;
+      } else {
+        const q = ctx.quantidade(t);
+        const quantidade = p.percentualVenda >= 100 ? q : Math.floor((q * p.percentualVenda) / 100);
+        if (!(quantidade > 0)) continue;
+        ordens.push({ tipo: 'VENDA', ticker: t, quantidade, motivo: medida });
+      }
+      ultima[t] = ctx.data;
+    }
+    return ordens;
+  },
+};
+
+export const ESTRATEGIAS: DefinicaoEstrategia<any>[] = [buyAndHold, rebalanceamento, compraEmQuedas, forcaDoMovimento, vendaEscalonada, realizarAcimaCdi, seguirTendencia, aportes]; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export function definicao(tipo: string): DefinicaoEstrategia<unknown> {
   const d = ESTRATEGIAS.find((e) => e.tipo === tipo);
@@ -932,6 +1062,7 @@ export function executarEstrategias(a: {
         preco: (t) => a.precos.em(t, d),
         temPregao: (t) => a.precos.exato(t, d) !== null,
         precoEm: (t, x) => a.precos.em(t, x <= d ? x : d),
+        fechamentos: (t, k) => a.precos.ultimos(t, d, k),
         rendimentoCdi: (de) => cdiRef.fator(de, d) - 1,
       };
       e.mem.pendentes.push(...e.definicao.decidir(ctx, e.params, e.mem.estado));
@@ -988,7 +1119,7 @@ export interface Combinacao {
  * Acima de `maximo`, escolhe uma amostra espalhada e determinística (sempre a mesma).
  */
 /** Parâmetros que trazem dinheiro novo: não entram na busca (o otimizador compara estratégias com o mesmo capital). */
-const NAO_OTIMIZAR = new Set(['aportePorCompra', 'valorMensal', 'extraValor', 'valorEntrada']);
+const NAO_OTIMIZAR = new Set(['aportePorCompra', 'valorMensal', 'extraValor', 'valorEntrada', /* ajuste fino da força */ 'base', 'intervalo']);
 
 export function gerarCombinacoes(d: DefinicaoEstrategia<unknown>, base: Record<string, unknown>, maximo = 400): Combinacao[] {
   const variar = d.campos.filter((c) => c.tipo === 'numero' && c.sugestoes && c.sugestoes.length > 1 && !NAO_OTIMIZAR.has(c.chave));

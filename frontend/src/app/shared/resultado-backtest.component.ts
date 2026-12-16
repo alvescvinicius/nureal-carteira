@@ -180,6 +180,7 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
                 <span class="t">{{ nomeOp[o.tipo] ?? o.tipo }} {{ o.ticker }}</span><span class="v">{{ o.valor | brl }}</span>
                 <span class="s">{{ o.data | dataBr }} · {{ o.estrategia }}</span>
                 <span class="x" [class]="cls(o.lucro)">@if (o.lucro !== null) { {{ o.lucro | brl: true }} } @else if (o.quantidade) { {{ o.quantidade | qtd }} × {{ o.preco | brl }} }</span>
+                @if (o.motivo) { <span class="linha-toda suave pequeno">{{ o.motivo }}</span> }
               </div></li>
             } @empty { <li class="sem-nada">As regras não dispararam no período.</li> }
           </ul>
@@ -370,9 +371,10 @@ export class ResultadoBacktestComponent {
   protected readonly nomePartida = NOME_PARTIDA;
 
   constructor() {
+    // Continua na mesma seção a cada nova simulação; só sai dela se deixar de existir
     effect(() => {
-      this.r();
-      untracked(() => this.aba.set('resumo'));
+      const abas = this.abas();
+      if (!abas.some((a) => a.id === untracked(this.aba))) this.aba.set('resumo');
     });
   }
 

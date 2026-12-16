@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  auditarSimulacao, decomporResultado, evolucaoAtivos, calcularCotas, calcularMetricas, criarIndiceCdi, diasUteis, diaUtilAnterior, OperacaoVirtual, rebasear, reproduzir,
+  auditarSimulacao, caixaParaCompra, decomporResultado, evolucaoAtivos, calcularCotas, calcularMetricas, criarIndiceCdi, diasUteis, diaUtilAnterior, OperacaoVirtual, rebasear, reproduzir,
   serieIndiceCdi, seriePreco, serieVirtual, TabelaPrecos,
 } from '../src/domain/laboratorio';
-import { executarEstrategia, executarEstrategias, definicao, gerarCombinacoes, pregoesAntes } from '../src/domain/estrategias';
+import { executarEstrategia, executarEstrategias, definicao, gerarCombinacoes, medirForca, pregoesAntes } from '../src/domain/estrategias';
 import { planoClone, serieReal } from '../src/domain/serieReal';
 import { Ativo, Movimentacao } from '../src/domain/types';
 
@@ -29,6 +29,22 @@ describe('índice do CDI', () => {
     expect(i100.fator('2026-01-02', '2026-01-05')).toBeCloseTo(1.0005, 12);
     expect(criarIndiceCdi(obs, 50).fator('2026-01-01', '2026-01-02')).toBeCloseTo(1.00025, 12);
     expect(criarIndiceCdi(obs, 0).fator('2026-01-01', '2026-01-05')).toBe(1);
+  });
+});
+
+describe('caixa para compra', () => {
+  it('sem nada depois, é todo o caixa do dia', () => {
+    expect(caixaParaCompra([aporte('2026-01-02', 1000), compra('2026-01-03', 'X', 10, 30.5)], semCdi, '2026-01-05')).toEqual({ caixa: 695, disponivel: 695 });
+  });
+  it('reserva o que as operações seguintes já gastam e não conta aporte futuro', () => {
+    const ops = [aporte('2026-01-02', 1000), compra('2026-01-10', 'X', 10, 60), aporte('2026-01-20', 5000)];
+    const r = caixaParaCompra(ops, semCdi, '2026-01-05');
+    expect(r.caixa).toBe(1000);
+    expect(r.disponivel).toBeCloseTo(400, 1);
+    expect(reproduzir([...ops, compra('2026-01-05', 'Y', 1, r.disponivel)], semCdi).erro).toBeNull();
+  });
+  it('é zero antes do primeiro aporte', () => {
+    expect(caixaParaCompra([aporte('2026-01-02', 1000)], semCdi, '2026-01-01')).toEqual({ caixa: 0, disponivel: 0 });
   });
 });
 
@@ -124,6 +140,20 @@ describe('carteira real', () => {
     expect(cotas.map((c) => Math.round(c.valor))).toEqual([1000, 1100, 550, 605]);
     expect(cotas[2].cota).toBeCloseTo(110);
     expect(cotas[3].cota / cotas[2].cota).toBeCloseTo(1.1);
+  });
+
+  it('papel convertido em outro (incorporação) sai da série: só o novo continua contando', () => {
+    const p = precos({ JBSS3: [['2026-01-05', 10], ['2026-01-06', 10], ['2026-01-07', 10], ['2026-01-08', 10]], JBSS32: [['2026-01-07', 20], ['2026-01-08', 20]] });
+    const m = (data: string, categoria: Movimentacao['categoria'], ticker: string, quantidade: number, preco: number | null, descricaoOriginal = ''): Movimentacao =>
+      ({ data, categoria, ticker, quantidade, preco, valor: preco && quantidade * preco, taxas: 0, descricaoOriginal, entradaSaida: categoria === 'VENDA' ? 'DEBITO' : 'CREDITO' });
+    const movs = [
+      m('2026-01-05', 'COMPRA', 'JBSS3', 24, 10),
+      m('2026-01-07', 'OUTRO', 'J8BS11', 12, null, 'Incorporação'), m('2026-01-07', 'OUTRO', 'JBSS32', 12, null, 'Atualização'),
+      m('2026-01-08', 'VENDA', 'JBSS32', 6, 20),
+    ];
+    const serie = serieReal({ movimentacoes: movs, ativos: new Map(), precos: p, cdi: [], rendaFixa: null, fim: '2026-01-08' });
+    expect(serie.map((x) => x.valor)).toEqual([240, 240, 240, 120]);
+    expect(calcularCotas(serie).at(-1)!.cota).toBeCloseTo(100);
   });
 
   it('resgate de título cuja aplicação não está nos extratos não gera rentabilidade falsa', () => {
@@ -382,6 +412,74 @@ describe('sair na queda do pico, voltar na subida do fundo', () => {
   });
 });
 
+describe('força da queda e da alta', () => {
+  /** Preços que sobem e descem `osc` por dia (oscilação conhecida) e depois seguem os retornos de `fim`. */
+  const serie = (osc: number, fim: number[], normais = 24) => {
+    const l = [100];
+    for (let i = 0; i < normais; i++) l.push(l[l.length - 1] * (1 + (i % 2 ? -osc : osc)));
+    for (const r of fim) l.push(l[l.length - 1] * (1 + r));
+    return l;
+  };
+  const params = { ativos: ['X'], janela: 5, variacao: 3, forca: 2, base: 20, percentualDoCaixa: 50, percentualVenda: 25, intervalo: 5 };
+  const rodar = (precosX: number[], extra: object = {}, ops?: OperacaoVirtual[]) => {
+    const dias = diasUteis('2026-03-02', '2026-12-31').slice(0, precosX.length);
+    return executarEstrategias({
+      estrategias: [{ id: 1, definicao: definicao('FORCA_MOVIMENTO'), parametros: { ...params, ...extra }, memoria: null, desde: dias[0] }],
+      operacoes: ops ?? [aporte(dias[0], 20000), compra(dias[0], 'X', 100, 100)], cdi: semCdi, precos: precos({ X: dias.map((d, i) => [d, precosX[i]] as [string, number]) }),
+      inicio: dias[0], processadoAte: null, ate: dias[dias.length - 1], custoOperacaoPct: 0,
+    }).novas.map((o) => ({ ...o, pregao: dias.indexOf(o.data) }));
+  };
+  const queda = [-0.02, -0.02, -0.02, -0.02, -0.02];
+
+  it('força = variação ÷ (desvio dos retornos diários × √pregões), com o desvio de ANTES do movimento', () => {
+    const l = serie(0.01, queda);
+    const m = medirForca(l, 5, 20)!;
+    const desvio = 0.01 * Math.sqrt(20 / 19); // 20 retornos de ±1%, desvio amostral
+    expect(m.variacao).toBeCloseTo(0.98 ** 5 - 1, 10);
+    expect(m.velocidade).toBeCloseTo(m.variacao / 5, 12);
+    expect(m.forca).toBeCloseTo(m.variacao / (desvio * Math.sqrt(5)), 8);
+    expect(m.forca).toBeLessThan(-4);
+    // A mesma queda num ativo 4x mais agitado é 4x mais fraca
+    expect(medirForca(serie(0.04, queda), 5, 20)!.forca).toBeCloseTo(m.forca / 4, 6);
+  });
+
+  it('não mede sem histórico suficiente nem com preço parado', () => {
+    expect(medirForca(serie(0.01, queda, 6), 5, 20)).toBeNull();
+    expect(medirForca(serie(0, queda), 5, 20)).toBeNull();
+  });
+
+  it('queda grande e forte: compra no pregão seguinte e mostra a medida no motivo', () => {
+    const r = rodar(serie(0.01, [...queda, 0, 0]));
+    expect(r[0]).toMatchObject({ tipo: 'COMPRA', ticker: 'X' });
+    expect(r[0].motivo).toMatch(/^X: queda de \d+(,\d)?% em 5 pregões \(\d+(,\d)?% por pregão\), força -\d(,\d)?$/);
+    expect(r).toHaveLength(1); // o intervalo impede agir de novo no mesmo movimento
+  });
+
+  it('a mesma queda num ativo agitado não é forte: não faz nada', () => {
+    expect(rodar(serie(0.04, [...queda, 0, 0]))).toEqual([]);
+  });
+
+  it('movimento forte mas pequeno fica abaixo da variação mínima: não faz nada', () => {
+    const l = serie(0.001, [-0.004, -0.004, 0, 0, 0, 0]);
+    expect(Math.abs(medirForca(l.slice(0, -1), 5, 20)!.forca)).toBeGreaterThan(2);
+    expect(rodar(l)).toEqual([]);
+  });
+
+  it('alta grande e forte: vende a fração da posição; 0% desliga o lado', () => {
+    const l = serie(0.01, [0.02, 0.02, 0.02, 0.02, 0.02, 0]);
+    const r = rodar(l);
+    expect(r[0]).toMatchObject({ tipo: 'VENDA', quantidade: 25 });
+    expect(r[0].motivo).toContain('força +');
+    expect(rodar(l, { percentualVenda: 0 })).toEqual([]);
+    expect(definicao('FORCA_MOVIMENTO').schema.safeParse({ ...params, percentualVenda: 0, percentualDoCaixa: 0 }).success).toBe(false);
+  });
+
+  it('não olha o futuro: o que vem depois não muda o que já foi feito', () => {
+    const a = serie(0.01, [...queda, 0]);
+    expect(rodar([...a, 150, 160, 40]).filter((o) => o.pregao < a.length)).toEqual(rodar(a));
+  });
+});
+
 describe('prova dos números', () => {
   it('capital + resultado de cada ativo + rendimento do caixa = patrimônio final da série diária', () => {
     const dias = diasUteis('2026-01-05', '2026-02-27');
@@ -406,7 +504,8 @@ describe('prova dos números', () => {
     // a evolução por ativo termina no mesmo resultado da decomposição
     const ev = evolucaoAtivos(ops, cdi, tab, '2026-02-27', 10);
     expect(ev.datas.at(-1)).toBe('2026-02-27');
-    expect(ev.datas.length).toBeLessThanOrEqual(11);
+    expect(ev.datas.length).toBeLessThanOrEqual(11 + 5); // amostra + dia-base de cada período
+    expect(ev.datas).toContain('2026-01-30'); // "no mês" parte do último fechamento de janeiro, mesmo amostrando
     for (const x of d.porAtivo) expect(ev.ativos.find((a) => a.ticker === x.ticker)!.resultado.at(-1)).toBeCloseTo(x.resultado, 1);
     const soma = ev.ativos.reduce((s2, a) => s2 + a.valor.at(-1)!, 0) + ev.caixa.at(-1)!;
     expect(soma).toBeCloseTo(serie[serie.length - 1].valor, 1);

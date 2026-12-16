@@ -59,6 +59,15 @@ input.cot { width: 96px; padding: 5px 9px; }
   button.ativo { background: var(--cor-superficie); color: var(--cor-texto); box-shadow: var(--sombra-segmento); }
   button:focus-visible { outline: 2px solid var(--cor-acao); } }
 app-segmentos, app-mes { display: block; margin-bottom: 12px; }
+.form-linha > .inteiro { flex: 1 1 100% !important; margin-bottom: 0; }
+/* Compra por valor: atalhos do caixa e a conta pronta */
+.atalhos-valor { display: flex; gap: 8px;
+  button { flex: 1 1 0; min-height: 40px; border: 1px solid var(--cor-borda-forte); border-radius: 10px; background: var(--cor-superficie); font: inherit; font-size: 14px; font-weight: 600; color: var(--cor-texto); cursor: pointer; transition: background 0.15s, color 0.15s, border-color 0.15s; }
+  button.ativo { border-color: var(--cor-acao); background: var(--cor-acao-suave); color: var(--cor-acao-forte); }
+  button:focus-visible { outline: 2px solid var(--cor-acao); }
+  button:disabled { opacity: 0.4; cursor: default; } }
+.conta-compra { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--cor-hover); font-size: 14px; font-variant-numeric: tabular-nums;
+  b { font-size: 16px; } small { display: block; margin-top: 2px; font-size: 12px; color: var(--cor-texto-suave); } }
 .passo-mes { display: flex; align-items: center; justify-content: space-between; border-radius: 12px; background: var(--cor-trilho); strong { font-size: 14px; } }
 
 @include celular {

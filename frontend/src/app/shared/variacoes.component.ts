@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { msgErro } from '../core/api.service';
 import { Campo, ConfigBacktest, LaboratorioService } from '../core/laboratorio';
 import { fmtPct, FORMATOS, sinalClasse } from '../core/formatos';
@@ -105,9 +105,29 @@ export class VariacoesComponent {
     return `${x >= 0 ? '+' : ''}${(x * 100).toFixed(2).replace('.', ',')} p.p.`;
   }
 
+  /** Tudo o que define as simulações, menos o valor do próprio parâmetro: se mudar, a tabela deixa de valer. */
+  private readonly chave = computed(() => {
+    const { [this.campo().chave]: _, ...outros } = this.parametros();
+    const cfg = this.config();
+    const { [String(this.versaoId())]: _p, ...demais } = cfg?.parametros ?? {};
+    return JSON.stringify([cfg && { ...cfg, parametros: demais }, outros]);
+  });
+  private pedido = 0;
+  constructor() {
+    effect(() => {
+      this.chave();
+      untracked(() => {
+        this.pedido++;
+        this.linhas.set([]);
+        this.rodando.set(false);
+      });
+    });
+  }
+
   async rodar() {
     const cfg = this.config();
     if (!cfg) return;
+    const n = ++this.pedido;
     if (!this.texto()) this.texto.set(this.padrao().join(', '));
     this.rodando.set(true);
     this.erro.set(null);
@@ -117,6 +137,7 @@ export class VariacoesComponent {
       for (const v of this.valores()) {
         const params = { ...this.parametros(), [this.campo().chave]: v };
         const r = await this.lab.backtest({ ...cfg, parametros: { ...(cfg.parametros ?? {}), [String(this.versaoId())]: params } });
+        if (n !== this.pedido) return;
         const m = r.comEstrategias.metricas;
         out.push({
           valor: v, resultado: m?.rentabilidade ?? 0, semEstrategias: r.semEstrategias.metricas?.rentabilidade ?? 0,
@@ -126,9 +147,9 @@ export class VariacoesComponent {
         this.linhas.set([...out]);
       }
     } catch (e) {
-      this.erro.set(msgErro(e));
+      if (n === this.pedido) this.erro.set(msgErro(e));
     } finally {
-      this.rodando.set(false);
+      if (n === this.pedido) this.rodando.set(false);
     }
   }
 

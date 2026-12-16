@@ -200,6 +200,15 @@ export interface Proposta {
   }[];
 }
 
+/** Para comprar por valor: caixa utilizável na data, cotação (se houver) e custo do cenário. */
+export interface LimiteCompra {
+  caixa: number;
+  disponivel: number;
+  custoOperacaoPct: number;
+  preco: number | null;
+  dataPreco: string | null;
+}
+
 export interface Execucao {
   novas: number;
   processadoAte: string | null;
@@ -249,8 +258,8 @@ export class LaboratorioService {
   operar(id: number, d: { data?: string; tipo: TipoOpVirtual; ticker?: string | null; quantidade?: number; preco?: number; valor?: number; motivo?: string | null }) {
     return firstValueFrom(this.http.post<OperacaoVirtual>(`${LAB}/carteiras/${id}/operacoes`, d));
   }
-  excluirOperacao(id: number, opId: number) {
-    return firstValueFrom(this.http.delete<void>(`${LAB}/carteiras/${id}/operacoes/${opId}`));
+  excluirOperacao(id: number, opId: number, refazer = false) {
+    return firstValueFrom(this.http.delete<void>(`${LAB}/carteiras/${id}/operacoes/${opId}`, { params: refazer ? { refazer: 'true' } : {} }));
   }
   executar(id: number) {
     return firstValueFrom(this.http.post<Execucao>(`${LAB}/carteiras/${id}/executar`, {}));
@@ -305,6 +314,7 @@ export const NOME_ESTRATEGIA: Record<string, string> = {
   BUY_AND_HOLD: 'Buy and Hold',
   REBALANCEAMENTO: 'Rebalanceamento',
   COMPRA_EM_QUEDAS: 'Compra em quedas',
+  FORCA_MOVIMENTO: 'Força da queda e da alta',
   VENDA_ESCALONADA: 'Venda escalonada',
 };
 

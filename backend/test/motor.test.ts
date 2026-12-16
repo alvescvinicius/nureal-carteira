@@ -275,10 +275,12 @@ describe('importação B3', () => {
 describe('períodos', () => {
   it('resolve mês atual, anterior, 3 meses, ano e total', async () => {
     const { resolverPeriodo, noPeriodo } = await import('../src/domain/periodo');
+    const { janelasRentabilidade } = await import('../src/domain/laboratorio');
     expect(resolverPeriodo('mes', '2026-11-16')).toMatchObject({ inicio: '2026-11-01', fim: null });
     expect(resolverPeriodo('mes_anterior', '2026-11-16')).toMatchObject({ inicio: '2026-10-01', fim: '2026-10-31' });
-    expect(resolverPeriodo('3m', '2026-11-16').inicio).toBe('2026-09-01');
-    expect(resolverPeriodo('3m', '2026-01-10').inicio).toBe('2025-11-01'); // vira o ano
+    expect(resolverPeriodo('3m', '2026-11-16').inicio).toBe('2026-08-17'); // base: fechamento de 16/08, igual ao Comparador
+    expect(janelasRentabilidade('2026-11-16').find((j) => j.id === '3m')!.base).toBe('2026-08-16');
+    expect(resolverPeriodo('3m', '2026-01-10').inicio).toBe('2025-10-11'); // vira o ano
     expect(resolverPeriodo('mes_anterior', '2026-01-10')).toMatchObject({ inicio: '2025-12-01', fim: '2025-12-31' });
     expect(resolverPeriodo('ano', '2026-11-16').inicio).toBe('2026-01-01');
     expect(resolverPeriodo('total', '2026-11-16').inicio).toBeNull();

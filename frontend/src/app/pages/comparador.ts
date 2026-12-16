@@ -5,7 +5,7 @@ import { ApiService } from '../core/api.service';
 import { CarteiraResp } from '../core/models';
 import { API } from '../core/api.service';
 import { CenarioResumo, Comparacao, LAB, Metricas, Ranking, SerieComparada } from '../core/laboratorio';
-import { baseDoPeriodo, diaDePregao, NOME_PERIODO, Opcao, PERIODO_PADRAO, PERIODOS_TELA, PeriodoTela } from '../core/periodo';
+import { baseDoPeriodo, diaUtil, NOME_PERIODO, Opcao, PERIODO_PADRAO, PERIODOS_TELA, PeriodoTela } from '../core/periodo';
 import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../ui/estado.component';
 import { FolhaComponent } from '../ui/folha.component';
@@ -62,10 +62,10 @@ function lerPreferencias(): Partial<Preferencias> {
         <h2>Rentabilidade desde {{ v.desde | dataBr }}</h2>
         <ul class="lista">
           @for (s of ordenadas(); track s.serie.id) {
-            <li><button class="item" type="button" (click)="detalhe.set(s.serie)">
+            <li><button class="item" type="button" (click)="idDetalhe.set(s.serie.id)">
               <span class="t"><i class="ponto" [style.background]="cor(s.i)"></i>{{ s.serie.nome }}</span><span class="v" [class]="cls(s.serie.metricas?.rentabilidade)">{{ s.serie.metricas?.rentabilidade | pct: true }}</span>
               @if (s.serie.metricas; as m) {
-                <span class="s">Maior queda {{ m.drawdownMaximo | pct }}</span><span class="x">@if (s.serie.id !== 'real' && vsReal(m) !== null) { {{ pp(vsReal(m)!) }} contra a real }</span>
+                <span class="s">@if (comecouDepois(s.serie)) { Desde {{ m.inicio | dataBr }} } @else { Maior queda {{ m.drawdownMaximo | pct }} }</span><span class="x">@if (s.serie.id !== 'real' && vsReal(m) !== null) { {{ pp(vsReal(m)!) }} contra a real }</span>
               } @else { <span class="s">Sem dados no período</span> }
             </button></li>
           }
@@ -128,7 +128,7 @@ function lerPreferencias(): Partial<Preferencias> {
       </app-folha>
     }
     @if (detalhe(); as s) {
-      <app-folha [titulo]="s.nome" (fechar)="detalhe.set(null)">
+      <app-folha [titulo]="s.nome" (fechar)="idDetalhe.set(null)">
         @if (s.metricas; as m) {
           <dl class="pares">
             <div><dt>Rentabilidade</dt><dd [class]="cls(m.rentabilidade)">{{ m.rentabilidade | pct: true }}</dd></div>
@@ -164,7 +164,8 @@ export class ComparadorPage {
   protected readonly periodos = PERIODOS_TELA;
   private readonly tela = inject(TelaService);
   protected readonly folha = signal<'escolher' | 'avisos' | 'numeros' | null>(null);
-  protected readonly detalhe = signal<SerieComparada | null>(null);
+  protected readonly idDetalhe = signal<string | null>(null);
+  protected readonly detalhe = computed(() => this.cmp.value()?.series.find((s) => s.id === this.idDetalhe()) ?? null);
   protected readonly resumoEscolha = computed(() => {
     const sel = this.carteirasSel();
     const nomes = [...(sel.has('real') ? ['Minha carteira'] : []), ...this.cenariosAtivos().filter((c) => sel.has(String(c.id))).map((c) => c.nome), ...this.ativos().map((a) => (a === 'IBOV' ? 'Ibovespa' : a)), ...(this.cdiPct() ? ['CDI'] : [])];
@@ -183,7 +184,7 @@ export class ComparadorPage {
   protected readonly ativos = signal<string[]>(this.salvo.ativos ?? ['IBOV']);
   protected readonly cdiPct = signal<number>(this.salvo.cdiPct ?? 100);
   protected readonly periodo = signal<Periodo>(PERIODO_PADRAO); // sempre abre no mês atual
-  protected readonly de = signal<string>(diaDePregao(baseDoPeriodo(PERIODO_PADRAO)));
+  protected readonly de = signal<string>(diaUtil(baseDoPeriodo(PERIODO_PADRAO)));
   protected readonly rendaFixa = signal<boolean>(this.salvo.rendaFixa ?? true);
 
   /** Padrão: carteira real + todos os cenários ativos. */
@@ -241,7 +242,7 @@ export class ComparadorPage {
 
   protected escolherPeriodo(p: PeriodoTela) {
     this.periodo.set(p);
-    this.de.set(diaDePregao(baseDoPeriodo(p)));
+    this.de.set(diaUtil(baseDoPeriodo(p)));
   }
 
   protected escolherData(d: string) {
@@ -269,9 +270,16 @@ export class ComparadorPage {
     return PALETA[pos % PALETA.length];
   }
 
+  protected comecouDepois(s: SerieComparada): boolean {
+    return !!s.inicio && s.inicio > diaUtil(this.cmp.value()?.desde ?? '9999-12-31', 1);
+  }
+  /** Diferença para a carteira real no mesmo intervalo: uma série que começou depois é comparada a partir da data dela. */
   protected vsReal(m: Metricas): number | null {
-    const real = this.cmp.value()?.series.find((s) => s.id === 'real')?.metricas;
-    return real ? m.rentabilidade - real.rentabilidade : null;
+    const real = this.cmp.value()?.series.find((s) => s.id === 'real');
+    const fim = real?.pontos.at(-1);
+    if (!real?.metricas || !fim || real.metricas.inicio > m.inicio) return null;
+    const ini = real.pontos.filter((p) => p.data <= m.inicio).at(-1) ?? real.pontos[0];
+    return m.rentabilidade - (fim.cota / ini.cota - 1);
   }
 
   protected readonly grafico = computed(() => {
@@ -320,11 +328,16 @@ export class ComparadorPage {
   protected readonly ordens: Opcao<Ordem>[] = [
     { id: 'rentabilidade', rotulo: 'Rentabilidade' }, { id: 'retornoRisco', rotulo: 'Retorno/risco' }, { id: 'drawdownMaximo', rotulo: 'Menor queda' }, { id: 'volatilidadeAnual', rotulo: 'Menor oscilação' },
   ];
-  /** Segue o período da tela; com data livre, mostra desde o início. */
-  private readonly janela = computed<PeriodoTela>(() => (this.periodo() === 'data' ? 'tudo' : (this.periodo() as PeriodoTela)));
-  protected readonly nomeRanking = computed(() => NOME_PERIODO[this.janela()].replace(/^./, (c) => c.toUpperCase()));
+  /** Segue o período da tela, inclusive a data livre. */
+  protected readonly nomeRanking = computed(() => {
+    const p = this.periodo();
+    return p === 'data' ? `Desde ${this.de().split('-').reverse().join('/')}` : NOME_PERIODO[p].replace(/^./, (c) => c.toUpperCase());
+  });
   protected readonly ordem = signal<Ordem>('rentabilidade');
-  protected readonly rank = recurso<Ranking>(() => `${LAB}/ranking?janela=${this.janela() === 'tudo' ? 'total' : this.janela()}`);
+  protected readonly rank = recurso<Ranking>(() => {
+    const p = this.periodo();
+    return `${LAB}/ranking?${p === 'data' ? `de=${this.de()}` : `janela=${p === 'tudo' ? 'total' : p}`}`;
+  });
   protected readonly linhasRanking = computed(() => {
     const o = this.ordem();
     const val = (m: Metricas | null) => {

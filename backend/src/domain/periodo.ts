@@ -13,9 +13,9 @@ export interface Periodo {
 const iso = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
 
 /**
- * Intervalos em meses-calendário (não "últimos 30/90 dias"):
+ * Intervalos (o resultado conta a partir do fechamento da véspera de `inicio`):
  *  mes = do dia 1 do mês atual até hoje; mes_anterior = o mês passado inteiro;
- *  3m = dia 1 de dois meses atrás até hoje (mês atual + 2 anteriores); ano = 1º de janeiro até hoje.
+ *  3m = últimos 3 meses até hoje, com a mesma base do Comparador, dos cenários e da Rentabilidade; ano = 1º de janeiro até hoje.
  */
 export function resolverPeriodo(id: PeriodoId, hoje: string): Periodo {
   const y = Number(hoje.slice(0, 4));
@@ -23,7 +23,7 @@ export function resolverPeriodo(id: PeriodoId, hoje: string): Periodo {
   switch (id) {
     case 'mes': return { id, inicio: iso(y, m, 1), fim: null, rotulo: 'Mês atual' };
     case 'mes_anterior': return { id, inicio: iso(y, m - 1, 1), fim: iso(y, m, 0), rotulo: 'Mês anterior' };
-    case '3m': return { id, inicio: iso(y, m - 2, 1), fim: null, rotulo: 'Últimos 3 meses' };
+    case '3m': return { id, inicio: iso(y, m - 3, Number(hoje.slice(8, 10)) + 1), fim: null, rotulo: 'Últimos 3 meses' };
     case 'ano': return { id, inicio: iso(y, 0, 1), fim: null, rotulo: `Ano ${y}` };
     default: return { id: 'total', inicio: null, fim: null, rotulo: 'Total' };
   }

@@ -32,11 +32,10 @@ export function baseDoPeriodo(p: PeriodoTela, hoje = hojeISO()): string {
   return iso(new Date(Date.UTC(a, m - 1 - { '3m': 3, '6m': 6, '12m': 12 }[p], d)));
 }
 
-/** Último dia de pregão até a data (fim de semana volta para sexta; 31/12 não tem pregão). */
-export function diaDePregao(data: string): string {
+/** A própria data ou, no fim de semana, a sexta anterior (`sentido` 1 = a segunda seguinte). */
+export function diaUtil(data: string, sentido: 1 | -1 = -1): string {
   if (!data) return '';
   const d = new Date(`${data}T12:00:00Z`);
-  if (data.endsWith('-12-31')) d.setUTCDate(30);
-  while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() - 1);
+  while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() + sentido);
   return iso(d);
 }

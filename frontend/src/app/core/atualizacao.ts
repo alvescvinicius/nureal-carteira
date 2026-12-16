@@ -1,7 +1,8 @@
 import { API } from './api.service';
-import { HttpClient, HttpInterceptorFn, HttpResourceRef, HttpResourceRequest, httpResource, HttpResponse } from '@angular/common/http';
-import { DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { HttpClient, HttpErrorResponse, HttpInterceptorFn, HttpParams, HttpResourceRequest, httpResource, HttpResponse } from '@angular/common/http';
+import { computed, DestroyRef, effect, inject, Injectable, linkedSignal, Signal, signal, untracked } from '@angular/core';
 import { tap } from 'rxjs';
+import { hojeISO } from './formatos';
 
 /**
  * Mantém todas as telas abertas em dia com o banco.
@@ -9,7 +10,8 @@ import { tap } from 'rxjs';
  *  - Toda leitura da API é criada com `recurso()` (em vez de `httpResource()`), que a registra aqui.
  *  - Qualquer gravação bem-sucedida na API (POST/PUT/PATCH/DELETE) recarrega todas as leituras registradas:
  *    importar, excluir importação, mudar cotação, operar num cenário… tudo o que está na tela se atualiza.
- *  - Voltar para a aba do navegador também recarrega (dados podem ter mudado em outra aba).
+ *  - Voltar para a aba do navegador também recarrega (dados podem ter mudado em outra aba). Se o dia virou com o app
+ *    aberto, a página é recarregada inteira: "hoje" e "mês atual" mudam em todas as telas.
  *
  *  - Cotações: ao abrir o app, a cada 15 min e ao voltar à aba, pede ao servidor para atualizar as cotações velhas
  *    (o servidor decide o que está velho e não repete chamadas à brapi). Se algo mudou, recarrega as telas.
@@ -23,11 +25,13 @@ export class AtualizacaoService {
   readonly versao = signal(0);
   private agendado = false;
   private readonly http = inject(HttpClient);
+  private readonly dia = hojeISO();
 
   constructor() {
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
+          if (hojeISO() !== this.dia && !document.querySelector('dialog[open]')) return location.reload();
           this.recarregarTudo();
           this.atualizarCotacoes();
         }
@@ -65,16 +69,53 @@ export class AtualizacaoService {
   }
 }
 
-/** Igual a `httpResource`, mas recarrega sozinho quando os dados mudam. */
-export function recurso<T>(req: () => string | HttpResourceRequest | undefined): HttpResourceRef<T | undefined> {
+/** Leitura da API. `value()` nunca lança erro: enquanto não há resposta para o pedido atual, é `undefined`. */
+export interface Recurso<T> {
+  readonly value: Signal<T | undefined>;
+  readonly error: Signal<Error | undefined>;
+  readonly isLoading: Signal<boolean>;
+  hasValue(): boolean;
+  reload(): boolean;
+}
+
+/**
+ * Leitura da API que se recarrega sozinha quando os dados mudam. Em relação a `httpResource`:
+ *  - com erro, `value()` não lança exceção (uma exceção no template congela a tela inteira com os números antigos);
+ *  - a resposta anterior só continua na tela enquanto a `chave` for a mesma. Sem `chave`, ela é o próprio pedido:
+ *    trocar o período nunca deixa números do período antigo sob o título do novo;
+ *  - uma recarga pedida no meio do primeiro carregamento não se perde: é feita logo depois dele.
+ */
+export function recurso<T>(req: () => string | HttpResourceRequest | undefined, chave?: () => unknown): Recurso<T> {
   const r = httpResource<T>(() => {
     const x = req();
     return typeof x === 'string' ? { url: x } : x;
   });
+  const atual = computed(() => JSON.stringify((chave ?? req)() ?? null, (_k, v) => (v instanceof HttpParams ? v.toString() : v)));
+  const valor = linkedSignal<{ chave: string; v: T | undefined }, { chave: string; v: T | undefined }>({
+    source: () => ({ chave: atual(), v: r.hasValue() ? (r.value() as T) : undefined }),
+    computation: (novo, antes) => (novo.v === undefined && antes?.value.chave === novo.chave ? antes.value : novo),
+  });
+  let pendente = false;
+  effect(() => {
+    if (r.status() === 'loading' || !pendente) return;
+    pendente = false;
+    untracked(() => r.reload());
+  });
+  const ref: Recurso<T> = {
+    value: computed(() => valor().v),
+    error: r.error,
+    isLoading: r.isLoading,
+    hasValue: () => valor().v !== undefined,
+    reload: () => {
+      const ok = r.reload();
+      if (!ok && untracked(r.status) === 'loading') pendente = true; // o pedido em andamento pode ter saído antes da gravação
+      return ok;
+    },
+  };
   const svc = inject(AtualizacaoService);
-  svc.registrar(r);
-  inject(DestroyRef).onDestroy(() => svc.remover(r));
-  return r;
+  svc.registrar(ref);
+  inject(DestroyRef).onDestroy(() => svc.remover(ref));
+  return ref;
 }
 
 /** Depois de qualquer gravação na API (exceto prévias), recarrega todas as telas abertas. */
@@ -87,5 +128,11 @@ export const recarregarAposGravacao: HttpInterceptorFn = (req, next) => {
     !req.url.endsWith('/laboratorio/otimizar'); // simulações em memória
   if (!grava) return next(req);
   const svc = inject(AtualizacaoService);
-  return next(req).pipe(tap((ev) => ev instanceof HttpResponse && svc.recarregarTudo()));
+  return next(req).pipe(
+    tap({
+      next: (ev) => ev instanceof HttpResponse && svc.recarregarTudo(),
+      // Falha no servidor ou na rede: parte pode ter sido gravada. Recusas (4xx) não gravam nada.
+      error: (e) => !(e instanceof HttpErrorResponse && e.status >= 400 && e.status < 500) && svc.recarregarTudo(),
+    }),
+  );
 };
