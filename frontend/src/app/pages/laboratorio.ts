@@ -2,211 +2,163 @@ import { recurso } from '../core/atualizacao';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { msgErro } from '../core/api.service';
-import { CenarioResumo, Estrategia, LAB, LaboratorioService, resumoParametros, TipoEstrategia } from '../core/laboratorio';
+import { CenarioResumo, Estrategia, LAB, LaboratorioService, Ranking, TipoEstrategia } from '../core/laboratorio';
+import { NOME_PERIODO, Opcao, PERIODO_PADRAO, PERIODOS_TELA, PeriodoTela } from '../core/periodo';
+import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../shared/estado.component';
+import { FolhaComponent } from '../shared/folha.component';
+import { SegmentosComponent } from '../shared/segmentos.component';
 import { FORMATOS, hojeISO, sinalClasse } from '../shared/formatos';
 import { ParametrosComponent } from '../shared/parametros.component';
 import { ExplicacaoComponent } from '../shared/explicacao.component';
 
 @Component({
   selector: 'app-laboratorio',
-  imports: [RouterLink, EstadoComponent, ParametrosComponent, ExplicacaoComponent, ...FORMATOS],
+  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, ParametrosComponent, ExplicacaoComponent, ...FORMATOS],
   template: `
-    <header class="page-header">
-      <div>
-        <h1>Laboratório</h1>
-        <p class="suave">Carteiras virtuais que acompanham as cotações reais. Opere à mão ou associe uma estratégia; nada aqui mexe na sua carteira real.
-          As estratégias rodam sozinhas a cada pregão fechado.</p>
-      </div>
+    <header class="page-header so-desktop">
+      <div><h1>Laboratório</h1><p class="suave">Carteiras virtuais com cotações reais. Nada aqui mexe na sua carteira.</p></div>
       <div class="acoes">
-        <a class="btn so-desktop" routerLink="/comparador">Comparar com a carteira real</a>
-        <button class="btn btn-primario" type="button" (click)="atualizarTudo()" [disabled]="ocupado()">{{ ocupado() ? 'Atualizando…' : 'Atualizar cotações e executar' }}</button>
+        <button class="btn" type="button" (click)="atualizarTudo()" [disabled]="ocupado()">{{ ocupado() ? 'Atualizando…' : 'Atualizar' }}</button>
+        @if (visao() === 'cenarios') { <button class="btn btn-primario" type="button" (click)="abrirCenario()">Novo cenário</button> }
+        @else { <button class="btn btn-primario" type="button" (click)="novaEstrategia()">Nova estratégia</button> }
       </div>
     </header>
-    @if (automatica.value()?.ultima; as u) {
-      @if (u.novas) {
-        <div class="aviso aviso-ok">Estratégias rodaram sozinhas até {{ u.ate | dataBr }}: {{ u.novas }} operação(ões) nova(s) —
-          @for (c of u.cenarios; track c.id; let ult = $last) { @if (c.novas) { <a [routerLink]="['/laboratorio', c.id]">{{ c.nome }}</a> ({{ c.novas }}){{ ult ? '' : ' · ' }} } }</div>
-      }
-    }
-    @if (msg(); as m) { <div class="aviso" [class]="m.tipo">{{ m.texto }}@for (a of m.lista; track $index) { <div class="pequeno">• {{ a }}</div> }</div> }
 
-    <section class="card">
-      <div class="page-header" style="margin-bottom: 8px">
-        <h2 style="margin: 0">Cenários</h2>
-        <label class="check pequeno"><input type="checkbox" [checked]="verArquivados()" (change)="verArquivados.set(!verArquivados())" /> Mostrar arquivados</label>
-      </div>
-      <app-estado [carregando]="cenarios.isLoading()" [erro]="cenarios.error()" />
-      @if (lista().length) {
-        <ul class="lista-cenarios so-movel">
-          @for (c of lista(); track c.id) {
-            <li [class.inativa]="c.arquivada">
-              <a class="cenario-item" [routerLink]="['/laboratorio', c.id]">
-                <div class="linha-dupla">
-                  <strong>{{ c.nome }}</strong>
-                  <strong class="num" [class]="cls(c.metricas?.rentabilidade)">{{ c.metricas?.rentabilidade | pct: true }}</strong>
+    <app-segmentos rotulo="Mostrar" [opcoes]="visoes" [(valor)]="visao" />
+
+    @if (visao() === 'cenarios') {
+      <app-estado [carregando]="cenarios.isLoading() && !cenarios.value()" [erro]="cenarios.error()" />
+      @if (cenarios.value()) {
+        @if (lista().length) {
+          <app-segmentos [opcoes]="periodos" [(valor)]="periodo" />
+          <section class="cartoes">
+            @for (c of lista(); track c.id) {
+              <a class="card cenario" [class.inativa]="c.arquivada" [routerLink]="['/laboratorio', c.id]">
+                <div class="linha-dupla"><strong class="nome-cenario">{{ c.nome }}</strong><strong class="grande" [class]="cls(noPeriodo(c)?.rentabilidade)">{{ noPeriodo(c)?.rentabilidade | pct: true }}</strong></div>
+                <div class="linha-dupla pequeno suave"><span>{{ c.arquivada ? 'Arquivado' : ativasDe(c).length ? (ativasDe(c).length | plural: 'estratégia' : 'estratégias') : 'Operado à mão' }}</span><span>{{ nomePeriodo[periodo()] }}</span></div>
+                <div class="faixa">
+                  <div><span>Patrimônio</span><b>{{ c.patrimonio | brl }}</b></div>
+                  <div><span>CDI</span><b>{{ noPeriodo(c)?.cdiPeriodo | pct: true }}</b></div>
+                  <div><span>Maior queda</span><b>{{ noPeriodo(c)?.drawdownMaximo | pct }}</b></div>
                 </div>
-                <div class="linha-dupla pequeno suave">
-                  <span>@if (ativasDe(c).length) { @for (e of ativasDe(c); track e.id; let ult = $last) { {{ e.nome }}{{ ult ? '' : ', ' }} } } @else { Manual }</span>
-                  <span class="num">{{ c.patrimonio | brl }}</span>
-                </div>
-                <div class="metricas-mini pequeno">
-                  <span><em>CDI</em> {{ c.metricas?.percentualCdi | pct }}</span>
-                  <span><em>Queda máx.</em> <span class="neg">{{ c.metricas?.drawdownMaximo | pct }}</span></span>
-                  <span><em>Ops</em> {{ c.operacoes }}</span>
-                  <span><em>Desde</em> {{ c.dataInicio | dataBr }}</span>
-                </div>
-                @if (c.pendentes) { <div class="pequeno aprox" style="margin-top: 4px">{{ c.pendentes }} ordem(ns) pendente(s)</div> }
+                @if (c.pendentes) { <div class="pequeno aprox" style="margin: 8px 0 0">{{ c.pendentes | plural: 'ordem' : 'ordens' }} para o próximo pregão</div> }
               </a>
-            </li>
-          }
-        </ul>
-        <div class="tabela-wrap so-desktop">
-          <table>
-            <thead>
-              <tr>
-                <th>Cenário</th><th>Estratégia</th><th>Início</th><th class="num">Patrimônio</th><th class="num">Caixa</th>
-                <th class="num">Rentabilidade</th><th class="num">% do CDI</th><th class="num">Maior queda</th><th class="num">Operações</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (c of lista(); track c.id) {
-                <tr [class.inativa]="c.arquivada">
-                  <td><a [routerLink]="['/laboratorio', c.id]"><strong>{{ c.nome }}</strong></a>
-                    <div class="pequeno suave">{{ c.origem === 'CLONE' ? 'Clone da carteira real' : 'Carteira zerada' }} · caixa a {{ c.caixaPctCdi }}% do CDI</div></td>
-                  <td>@if (ativasDe(c).length) {
-                      @for (e of ativasDe(c); track e.id) { <div>{{ e.nome }}</div> }
-                      <div class="pequeno suave">@if (c.processadoAte) { avaliadas até {{ c.processadoAte | dataBr }} } @else { ainda não avaliadas }@if (c.pendentes) { · {{ c.pendentes }} ordem(ns) pendente(s) }</div>
-                    } @else { <span class="suave">Manual</span> }</td>
-                  <td>{{ c.dataInicio | dataBr }}</td>
-                  <td class="num">{{ c.patrimonio | brl }}</td>
-                  <td class="num">{{ c.caixa | brl }}</td>
-                  <td class="num" [class]="cls(c.metricas?.rentabilidade)">{{ c.metricas?.rentabilidade | pct: true }}</td>
-                  <td class="num">{{ c.metricas?.percentualCdi | pct }}</td>
-                  <td class="num neg">{{ c.metricas?.drawdownMaximo | pct }}</td>
-                  <td class="num">{{ c.operacoes }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      } @else if (!cenarios.isLoading()) {
-        <p class="vazio">Nenhum cenário ainda. Crie o primeiro abaixo: clone a sua carteira real ou comece com um capital fictício.</p>
-      }
-    </section>
-
-    <details class="card recolhivel" [open]="!lista().length">
-      <summary><h2>Novo cenário</h2></summary>
-      <div class="form-linha">
-        <div class="campo"><label for="c-nome">Nome</label><input id="c-nome" type="text" style="width: 220px" placeholder="ex.: Escalonada WRLD11" [value]="nc().nome" #n (input)="setNc('nome', n.value)" /></div>
-        <div class="campo"><label for="c-origem">Começar com</label>
-          <select id="c-origem" #o (change)="setNc('origem', o.value)">
-            <option value="ZERADA" [selected]="nc().origem === 'ZERADA'">Capital fictício</option>
-            <option value="CLONE" [selected]="nc().origem === 'CLONE'">Cópia da carteira real</option>
-          </select>
-        </div>
-        <div class="campo"><label for="c-data">Data de início</label><input id="c-data" type="date" [max]="hoje" [value]="nc().dataInicio" #d (input)="setNc('dataInicio', d.value)" /></div>
-        @if (nc().origem === 'ZERADA') {
-          <div class="campo"><label for="c-cap">Capital inicial (R$)</label><input id="c-cap" type="number" min="0" step="1000" style="width: 140px" [value]="nc().capital" #c (input)="setNc('capital', c.value)" /></div>
-        } @else {
-          <div class="campo"><label for="c-extra">Caixa extra (R$)</label><input id="c-extra" type="number" min="0" step="1000" style="width: 130px" [value]="nc().extra" #x (input)="setNc('extra', x.value)" /></div>
-          <div class="campo"><label for="c-rf">&nbsp;</label><label class="check"><input id="c-rf" type="checkbox" [checked]="nc().rf" (change)="setNc('rf', !nc().rf)" /> Incluir renda fixa (vira caixa)</label></div>
-        }
-        <div class="campo"><label for="c-cdi">Caixa rende (% do CDI)</label><input id="c-cdi" type="number" min="0" step="1" style="width: 100px" [value]="nc().cdi" #k (input)="setNc('cdi', k.value)" /></div>
-        <div class="campo"><label for="c-custo">Custo por operação (%)</label><input id="c-custo" type="number" min="0" step="0.01" style="width: 100px" [value]="nc().custo" #t (input)="setNc('custo', t.value)" /></div>
-      </div>
-      <div class="campo" style="margin-top: 10px">
-        <label>Estratégias <span class="suave">(nenhuma = operar à mão; várias = dividem o mesmo caixa)</span></label>
-        <div class="chips">
-          @for (s of estrategias.value() ?? []; track s.id) {
-            @if (s.atual; as v) {
-              <button class="chip" type="button" [class.ativo]="estrategiasNc().includes(v.id)" (click)="alternarEstrategiaNc(v.id)">{{ s.nome }}</button>
             }
+          </section>
+        } @else {
+          <section class="card sem-nada">Crie uma carteira virtual para testar estratégias sem mexer na sua.<br /><button class="btn btn-primario" type="button" (click)="abrirCenario()">Criar cenário</button></section>
+        }
+      }
+    } @else {
+      <section class="card">
+        <ul class="lista quebra">
+          @for (s of estrategias.value() ?? []; track s.id) {
+            <li><button class="item" type="button" (click)="editar(s)">
+              <span class="t">{{ s.nome }}</span><span class="x">{{ usos(s) ? (usos(s) === 1 ? 'em 1 cenário' : 'em ' + usos(s) + ' cenários') : 'sem uso' }}</span>
+              <span class="s" style="grid-column: 1 / -1">{{ tipoDe(s.tipo)?.nome ?? s.tipo }}</span>
+            </button></li>
+          } @empty { <li class="sem-nada">Nenhuma estratégia ainda.<br /><button class="btn btn-primario" type="button" (click)="novaEstrategia()">Criar estratégia</button></li> }
+        </ul>
+      </section>
+    }
+
+    @if (folha() === 'cenario') {
+      <app-folha titulo="Novo cenário" (fechar)="folha.set(null)">
+        <div class="campo"><label for="c-nome">Nome</label><input id="c-nome" type="text" placeholder="ex.: Escalonada WRLD11" [value]="nc().nome" #n (input)="setNc('nome', n.value)" /></div>
+        <div class="campo"><label>Começar com</label><app-segmentos rotulo="Começar com" style="margin: 0" [opcoes]="origens" [valor]="$any(nc().origem)" (valorChange)="setNc('origem', $event)" /></div>
+        <div class="form-linha">
+          @if (nc().origem === 'ZERADA') {
+            <div class="campo"><label for="c-cap">Capital inicial (R$)</label><input id="c-cap" type="number" inputmode="decimal" min="0" step="1000" [value]="nc().capital" #c (input)="setNc('capital', c.value)" /></div>
+          } @else {
+            <div class="campo"><label for="c-extra">Caixa extra (R$)</label><input id="c-extra" type="number" inputmode="decimal" min="0" step="1000" [value]="nc().extra" #x (input)="setNc('extra', x.value)" /></div>
           }
-          <button class="chip" type="button" (click)="irParaNovaEstrategia()">+ Nova estratégia</button>
+          <div class="campo"><label for="c-data">Data de início</label><input id="c-data" type="date" [max]="hoje" [value]="nc().dataInicio" #d (input)="setNc('dataInicio', d.value)" /></div>
         </div>
-        @if ((estrategias.value() ?? []).length < 2) {
-          <span class="pequeno suave">Para usar mais de uma, crie outras estratégias em "+ Nova estratégia": a nova já fica marcada aqui.</span>
-        }
-      </div>
-      <p class="pequeno suave" style="margin-top: 8px">
-        @if (nc().origem === 'CLONE') { O cenário copia as posições da carteira real na data escolhida, pelo preço de mercado daquele dia; a renda fixa entra como caixa. }
-        @else { O capital entra como aporte na data de início e fica em caixa até ser investido. }
-        Data no passado + estratégia = <strong>backtest</strong>; depois disso o mesmo cenário segue sendo <strong>acompanhado</strong> a cada pregão.
-        A estratégia decide com o fechamento do dia e executa no fechamento do pregão seguinte.
-      </p>
-      @if (erroNc(); as e) { <div class="aviso aviso-erro">{{ e }}</div> }
-      <button class="btn btn-primario" type="button" (click)="criarCenario()" [disabled]="ocupado()">{{ ocupado() ? 'Criando…' : 'Criar cenário' }}</button>
-    </details>
-
-    <section class="card">
-      <h2>Estratégias</h2>
-      <details class="nota pequeno suave"><summary>Como ler</summary>Uma estratégia é um conjunto de regras com parâmetros. Ao editar, a mudança vale para todos os cenários e simulações que a usam; por padrão os cenários são refeitos desde o começo com os parâmetros novos.</details>
-      @if (estrategias.value()?.length) {
-        <div class="tabela-wrap">
-          <table>
-            <thead><tr><th>Estratégia</th><th>Tipo</th><th>Parâmetros</th><th class="num">Cenários</th><th></th></tr></thead>
-            <tbody>
-              @for (s of estrategias.value() ?? []; track s.id) {
-                <tr>
-                  <td><strong>{{ s.nome }}</strong>@if (s.descricao) { <div class="pequeno suave">{{ s.descricao }}</div> }</td>
-                  <td>{{ tipoDe(s.tipo)?.nome ?? s.tipo }}</td>
-                  <td class="pequeno">{{ s.atual ? resumo(s.tipo, s.atual.parametros) : '' }}</td>
-                  <td class="num">{{ usos(s) }}</td>
-                  <td class="num" style="white-space: nowrap">
-                    <button class="btn btn-mini" type="button" (click)="editar(s)">Editar</button>
-                    <button class="btn btn-mini btn-perigo" type="button" (click)="excluirEstrategia(s)" [disabled]="usos(s) > 0">Excluir</button>
-                  </td>
-                </tr>
+        @if (nc().origem === 'CLONE') { <label class="check" style="margin-top: 12px"><input type="checkbox" [checked]="nc().rf" (change)="setNc('rf', !nc().rf)" /> Incluir a renda fixa como caixa</label> }
+        <div class="campo" style="margin-top: 14px"><label>Estratégias (nenhuma = operar à mão)</label>
+          <ul class="lista">
+            @for (s of estrategias.value() ?? []; track s.id) {
+              @if (s.atual; as v) {
+                <li><label class="item" style="grid-template-columns: auto minmax(0, 1fr); min-height: 46px"><input type="checkbox" [checked]="estrategiasNc().includes(v.id)" (change)="alternarEstrategiaNc(v.id)" /><span class="t">{{ s.nome }}</span></label></li>
               }
-            </tbody>
-          </table>
+            }
+          </ul>
         </div>
-      }
-
-      <h3 style="margin-top: 16px" id="nova-estrategia">{{ edicao() ? 'Editar "' + edicao()!.nome + '"' : 'Nova estratégia' }}</h3>
-      <div class="form-linha" style="margin-bottom: 10px">
-        <div class="campo"><label for="e-nome">Nome</label><input id="e-nome" type="text" style="width: 220px" [value]="ne().nome" #en (input)="setNe('nome', en.value)" /></div>
-        <div class="campo"><label for="e-tipo">Tipo</label>
-          <select id="e-tipo" #et (change)="escolherTipo(et.value)" [disabled]="!!edicao()">
-            @for (t of tipos.value() ?? []; track t.tipo) { <option [value]="t.tipo" [selected]="ne().tipo === t.tipo">{{ t.nome }}</option> }
-          </select>
+        <details class="nota"><summary>Caixa e custos</summary>
+          <div class="form-linha" style="margin-top: 8px">
+            <div class="campo"><label for="c-cdi">Caixa rende (% do CDI)</label><input id="c-cdi" type="number" inputmode="decimal" min="0" step="1" [value]="nc().cdi" #k (input)="setNc('cdi', k.value)" /></div>
+            <div class="campo"><label for="c-custo">Custo por operação (%)</label><input id="c-custo" type="number" inputmode="decimal" min="0" step="0.01" [value]="nc().custo" #t (input)="setNc('custo', t.value)" /></div>
+          </div></details>
+        <p class="pequeno suave" style="margin-top: 10px">Com uma data no passado, as estratégias são aplicadas desde aquele dia e o cenário segue sendo acompanhado a cada pregão.</p>
+        @if (erroNc(); as e) { <div class="aviso aviso-erro" style="margin: 12px 0 0">{{ e }}</div> }
+        <div rodape class="acoes"><button class="btn btn-primario" type="button" (click)="criarCenario()" [disabled]="ocupado()">{{ ocupado() ? 'Criando…' : 'Criar cenário' }}</button></div>
+      </app-folha>
+    }
+    @if (folha() === 'estrategia') {
+      <app-folha [titulo]="edicao() ? 'Editar estratégia' : 'Nova estratégia'" (fechar)="folha.set(null)">
+        <div class="form-linha">
+          <div class="campo" style="flex: 1 1 100%"><label for="e-nome">Nome</label><input id="e-nome" type="text" [value]="ne().nome" #en (input)="setNe('nome', en.value)" /></div>
+          <div class="campo" style="flex: 1 1 100%"><label for="e-tipo">Tipo</label>
+            <select id="e-tipo" #et (change)="escolherTipo(et.value)" [disabled]="!!edicao()">
+              @for (t of tipos.value() ?? []; track t.tipo) { <option [value]="t.tipo" [selected]="ne().tipo === t.tipo">{{ t.nome }}</option> }
+            </select></div>
         </div>
-        <div class="campo" style="flex: 1; min-width: 220px"><label for="e-desc">Descrição (opcional)</label><input id="e-desc" type="text" maxlength="500" style="width: 100%" [value]="ne().descricao" #ed (input)="setNe('descricao', ed.value)" /></div>
-      </div>
-      @if (tipoAtual(); as t) {
-        <p class="pequeno suave">{{ t.descricao }}</p>
-        <app-parametros [campos]="t.campos" [(valor)]="params" />
-        <app-explicacao [tipo]="t.tipo" [parametros]="params()" />
-      }
-      @if (erroNe(); as e) { <div class="aviso aviso-erro" style="margin-top: 10px">{{ e }}</div> }
-      <div class="acoes" style="margin-top: 12px">
-        @if (edicao()) {
-          <select aria-label="Como aplicar" #ap (change)="aplicarDesde.set($any(ap.value))">
-            <option value="inicio" [selected]="aplicarDesde() === 'inicio'">Refazer os cenários desde o começo</option>
-            <option value="hoje" [selected]="aplicarDesde() === 'hoje'">Só daqui para frente</option>
-          </select>
+        @if (tipoAtual(); as t) {
+          <p class="pequeno suave" style="margin-top: 8px">{{ t.descricao }}</p>
+          <app-parametros [campos]="t.campos" [(valor)]="params" />
+          <app-explicacao [tipo]="t.tipo" [parametros]="params()" />
         }
-        <button class="btn btn-primario" type="button" (click)="salvarEstrategia()" [disabled]="salvando()">{{ salvando() ? 'Salvando…' : edicao() ? 'Salvar alterações' : 'Criar estratégia' }}</button>
-        @if (edicao()) { <button class="btn" type="button" (click)="cancelarEdicao()">Cancelar</button> }
-      </div>
-    </section>
+        <div class="campo" style="margin-top: 12px"><label for="e-desc">Descrição (opcional)</label><input id="e-desc" type="text" maxlength="500" [value]="ne().descricao" #ed (input)="setNe('descricao', ed.value)" /></div>
+        @if (edicao(); as s) {
+          @if (usos(s)) {
+            <div class="campo"><label for="e-aplicar">Ao salvar, nos {{ usos(s) | plural: 'cenário' : 'cenários' }} que usam</label>
+              <select id="e-aplicar" #ap (change)="aplicarDesde.set($any(ap.value))">
+                <option value="inicio" [selected]="aplicarDesde() === 'inicio'">Refazer desde o começo</option>
+                <option value="hoje" [selected]="aplicarDesde() === 'hoje'">Valer só daqui para frente</option>
+              </select></div>
+          } @else { <button class="btn btn-perigo" style="width: 100%; margin-top: 14px" type="button" (click)="excluirEstrategia(s)">Excluir estratégia</button> }
+        }
+        @if (erroNe(); as e) { <div class="aviso aviso-erro" style="margin: 12px 0 0">{{ e }}</div> }
+        <div rodape class="acoes"><button class="btn btn-primario" type="button" (click)="salvarEstrategia()" [disabled]="salvando()">{{ salvando() ? 'Salvando…' : edicao() ? 'Salvar' : 'Criar estratégia' }}</button></div>
+      </app-folha>
+    }
   `,
+  styles: `
+    .cartoes { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+    .cenario { display: block; margin: 0; color: inherit; text-decoration: none; font-weight: 400; }
+    .cenario:active { opacity: 0.7; }
+    .cenario.inativa { opacity: 0.55; }
+    .nome-cenario { font-size: 16px; white-space: nowrap; }
+    .grande { font-size: 20px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    .cenario .faixa { margin-top: 12px; }
+    `,
 })
 export class LaboratorioPage {
   private readonly lab = inject(LaboratorioService);
   private readonly router = inject(Router);
   protected readonly cenarios = recurso<CenarioResumo[]>(() => `${LAB}/carteiras`);
-  protected readonly automatica = recurso<{ ultima: { em: string; ate: string; novas: number; cenarios: { id: number; nome: string; novas: number }[] } | null }>(
-    () => `${LAB}/execucao-automatica`,
-  );
   protected readonly estrategias = recurso<Estrategia[]>(() => `${LAB}/estrategias`);
   protected readonly tipos = recurso<TipoEstrategia[]>(() => `${LAB}/estrategias/tipos`);
   protected readonly cls = sinalClasse;
   protected readonly hoje = hojeISO();
   protected readonly verArquivados = signal(false);
   protected readonly ocupado = signal(false);
-  protected readonly msg = signal<{ tipo: string; texto: string; lista: string[] } | null>(null);
+  private readonly tela = inject(TelaService);
+
+  protected readonly visoes: Opcao<'cenarios' | 'estrategias'>[] = [{ id: 'cenarios', rotulo: 'Cenários' }, { id: 'estrategias', rotulo: 'Estratégias' }];
+  protected readonly visao = signal<'cenarios' | 'estrategias'>('cenarios');
+  protected readonly origens: Opcao<'ZERADA' | 'CLONE'>[] = [{ id: 'ZERADA', rotulo: 'Capital fictício' }, { id: 'CLONE', rotulo: 'Cópia da carteira' }];
+  protected readonly folha = signal<'cenario' | 'estrategia' | null>(null);
+
+  /* ---- período dos cartões (padrão: mês atual) ---- */
+  protected readonly periodos = PERIODOS_TELA;
+  protected readonly nomePeriodo = NOME_PERIODO;
+  protected readonly periodo = signal<PeriodoTela>(PERIODO_PADRAO);
+  private readonly ranking = recurso<Ranking>(() => `${LAB}/ranking?janela=${this.periodo() === 'tudo' ? 'total' : this.periodo()}`);
+  protected noPeriodo(c: CenarioResumo) {
+    return this.ranking.value()?.linhas.find((l) => l.id === c.id)?.metricas ?? (this.periodo() === 'tudo' ? c.metricas : null);
+  }
 
   protected readonly lista = computed(() => (this.cenarios.value() ?? []).filter((c) => this.verArquivados() || !c.arquivada));
 
@@ -216,10 +168,14 @@ export class LaboratorioPage {
   protected alternarEstrategiaNc(versaoId: number) {
     this.estrategiasNc.update((l) => (l.includes(versaoId) ? l.filter((x) => x !== versaoId) : [...l, versaoId]));
   }
-  protected irParaNovaEstrategia() {
+  protected abrirCenario() {
+    this.erroNc.set(null);
+    this.folha.set('cenario');
+  }
+  protected novaEstrategia() {
     this.cancelarEdicao();
-    document.getElementById('nova-estrategia')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    setTimeout(() => (document.getElementById('e-nome') as HTMLInputElement | null)?.focus(), 400);
+    this.erroNe.set(null);
+    this.folha.set('estrategia');
   }
   protected ativasDe(c: CenarioResumo) {
     return c.estrategias.filter((e) => e.ativa);
@@ -256,19 +212,15 @@ export class LaboratorioPage {
 
   protected async atualizarTudo() {
     this.ocupado.set(true);
-    this.msg.set(null);
     try {
       const r = await this.lab.atualizarTudo();
       const novas = r.execucoes.reduce((s, e) => s + (e.novas ?? 0), 0);
-      const erros = r.execucoes.filter((e) => e.erro).map((e) => `${e.nome}: ${e.erro}`);
-      this.msg.set({
-        tipo: erros.length || r.avisos.length ? 'aviso-alerta' : 'aviso-ok',
-        texto: `${r.execucoes.length} estratégia(s) avaliada(s), ${novas} operação(ões) nova(s). ${r.tickers} ativo(s) acompanhados.`,
-        lista: [...r.avisos, ...erros],
-      });
+      const problemas = [...r.avisos, ...r.execucoes.filter((e) => e.erro).map((e) => `${e.nome}: ${e.erro}`)];
+      const texto = novas ? `Cotações em dia e ${novas} operação(ões) nova(s).` : 'Cotações em dia, nenhuma operação nova.';
+      this.tela.avisar(problemas.length ? `${texto} ${problemas.join(' ')}` : texto, problemas.length ? 'aviso-alerta' : 'aviso-ok');
       this.cenarios.reload();
     } catch (e) {
-      this.msg.set({ tipo: 'aviso-erro', texto: msgErro(e), lista: [] });
+      this.tela.avisar(msgErro(e), 'aviso-erro');
     } finally {
       this.ocupado.set(false);
     }
@@ -282,6 +234,15 @@ export class LaboratorioPage {
   protected readonly tipoAtual = computed(() => this.tipoDe(this.ne().tipo));
 
   constructor() {
+    this.tela.usar({
+      atualizar: () => this.atualizarTudo(),
+      atalhos: () => [{ rotulo: 'Atualizar cotações e estratégias', icone: 'atualizar', fn: () => this.atualizarTudo(), desabilitada: this.ocupado() }],
+      menu: () =>
+        this.visao() === 'cenarios' && (this.cenarios.value() ?? []).some((c) => c.arquivada)
+          ? [{ rotulo: this.verArquivados() ? 'Esconder arquivados' : 'Mostrar arquivados', fn: () => this.verArquivados.set(!this.verArquivados()) }]
+          : [],
+      principal: () => (this.visao() === 'cenarios' ? { rotulo: 'Cenário', fn: () => this.abrirCenario() } : { rotulo: 'Estratégia', fn: () => this.novaEstrategia() }),
+    });
     // Quando os tipos chegam da API, o formulário começa com os parâmetros padrão do tipo escolhido
     effect(() => {
       const t = this.tipoAtual();
@@ -291,9 +252,6 @@ export class LaboratorioPage {
 
   protected tipoDe(tipo: string) {
     return this.tipos.value()?.find((t) => t.tipo === tipo);
-  }
-  protected resumo(tipo: string, p: Record<string, unknown>) {
-    return resumoParametros(this.tipoDe(tipo), p);
   }
   protected usos(s: Estrategia) {
     return s.versoes.reduce((n, v) => n + v.cenarios, 0);
@@ -311,6 +269,7 @@ export class LaboratorioPage {
     this.ne.set({ nome: s.nome, tipo: s.tipo, descricao: s.descricao ?? '' });
     this.params.set(structuredClone(s.atual?.parametros ?? this.tipoDe(s.tipo)?.padrao ?? {}));
     this.erroNe.set(null);
+    this.folha.set('estrategia');
   }
   protected cancelarEdicao() {
     this.edicao.set(null);
@@ -335,14 +294,13 @@ export class LaboratorioPage {
           : r.reprocessados.length
             ? `Estratégia alterada. ${r.reprocessados.length} cenário(s) refeito(s) desde o começo com os parâmetros novos.`
             : r.cenarios.length ? `Estratégia alterada. Vale daqui para frente em ${r.cenarios.length} cenário(s).` : 'Estratégia alterada.';
-        this.msg.set({ tipo: 'aviso-ok', texto, lista: [] });
-        this.cancelarEdicao();
+        this.tela.avisar(texto);
       } else {
         const nova = await this.lab.criarEstrategia({ nome: f.nome.trim(), tipo: f.tipo, descricao: f.descricao || null, parametros: this.params() });
         this.estrategiasNc.update((l) => [...l, nova.versaoId]); // já fica marcada no "Novo cenário"
-        this.msg.set({ tipo: 'aviso-ok', texto: `Estratégia "${f.nome.trim()}" criada e marcada em "Novo cenário". Crie outras para combinar.`, lista: [] });
-        this.ne.update((x) => ({ ...x, nome: '', descricao: '' }));
+this.tela.avisar(`"${f.nome.trim()}" criada e já marcada para o próximo cenário.`);
       }
+      this.folha.set(null);
       this.estrategias.reload();
     } catch (e) {
       this.erroNe.set(msgErro(e));
@@ -352,9 +310,10 @@ export class LaboratorioPage {
   }
 
   protected async excluirEstrategia(s: Estrategia) {
-    if (!confirm(`Excluir a estratégia "${s.nome}"?`)) return;
+    if (!(await this.tela.confirmar(`Excluir "${s.nome}"?`, 'A estratégia sai da sua lista. Não dá para desfazer.', 'Excluir'))) return;
     try {
       await this.lab.excluirEstrategia(s.id);
+      this.folha.set(null);
       this.estrategias.reload();
     } catch (e) {
       this.erroNe.set(msgErro(e));

@@ -3,27 +3,26 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { API, ApiService, msgErro } from '../core/api.service';
 import { Importacao, ResultadoImportacao } from '../core/models';
+import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../shared/estado.component';
+import { FolhaComponent } from '../shared/folha.component';
 import { FORMATOS, NOME_FORMATO } from '../shared/formatos';
 
 @Component({
   selector: 'app-importar',
-  imports: [RouterLink, EstadoComponent, ...FORMATOS],
+  imports: [RouterLink, EstadoComponent, FolhaComponent, ...FORMATOS],
   template: `
-    <header class="page-header">
-      <div>
-        <h1>Importar planilhas da B3</h1>
-        <p class="suave">Envie os extratos da Área do Investidor. Reenviar arquivos ou períodos sobrepostos é seguro: nada é duplicado.</p>
-      </div>
+    <header class="page-header so-desktop">
+      <div><h1>Importar da B3</h1><p class="suave">Reenviar arquivos ou períodos repetidos é seguro: nada é duplicado.</p></div>
     </header>
 
     <section class="card">
-      <h2>1. Escolha o arquivo</h2>
+      <h2>Extrato da B3</h2>
       <label class="dropzone" [class.sobre]="arrastando()"
         (dragover)="$event.preventDefault(); arrastando.set(true)" (dragleave)="arrastando.set(false)" (drop)="soltar($event)">
         <input type="file" accept=".xlsx,.csv" (change)="escolher(entrada.files?.[0]); entrada.value = ''" #entrada />
-        <strong>{{ arquivo()?.name ?? 'Clique ou arraste o arquivo aqui' }}</strong>
-        <span class="suave">.xlsx ou .csv — Extratos › Negociação ou Movimentação</span>
+        <strong>{{ arquivo()?.name ?? 'Escolher arquivo' }}</strong>
+        <span class="suave">Excel ou CSV, de Negociação ou Movimentação</span>
       </label>
       <details style="margin-top: 10px">
         <summary>Como exportar na B3?</summary>
@@ -41,7 +40,7 @@ import { FORMATOS, NOME_FORMATO } from '../shared/formatos';
 
     @if (previa(); as p) {
       <section class="card">
-        <h2>2. Prévia — nada foi gravado ainda</h2>
+        <h2>Confira antes de gravar</h2>
         <p class="suave">
           <span class="badge">{{ nomeFormato(p.formato) }}</span>
           @if (p.periodo; as per) { · {{ per.inicio | dataBr }} a {{ per.fim | dataBr }} }
@@ -120,43 +119,40 @@ import { FORMATOS, NOME_FORMATO } from '../shared/formatos';
       <app-estado [carregando]="historico.isLoading()" [erro]="historico.error()" />
       @if (historico.value(); as lista) {
         @if (lista.length) {
-          <div class="tabela-wrap">
-            <table>
-              <thead>
-                <tr><th>#</th><th>Arquivo</th><th>Extrato</th><th>Período</th><th class="num">Gravadas</th><th class="num">Duplicadas</th><th class="num">Cobertas</th><th class="num">Ignoradas</th><th>Importado em</th><th></th></tr>
-              </thead>
-              <tbody>
-                @for (i of lista; track i.id) {
-                  <tr>
-                    <td>{{ i.id }}</td>
-                    <td>{{ i.arquivo }}</td>
-                    <td><span class="badge">{{ nomeFormato(i.formato) }}</span></td>
-                    <td>{{ i.periodo_inicio | dataBr }} – {{ i.periodo_fim | dataBr }}</td>
-                    <td class="num">{{ i.linhas_importadas }}</td>
-                    <td class="num">{{ i.linhas_duplicadas }}</td>
-                    <td class="num">{{ i.linhas_outro_formato }}</td>
-                    <td class="num">{{ i.linhas_ignoradas }}</td>
-                    <td>{{ i.criado_em | dataBr }}</td>
-                    <td class="num"><button class="btn btn-mini btn-perigo" (click)="excluir(i)">Excluir</button></td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-          <p class="pequeno suave" style="margin-top: 8px">
-            Excluir uma importação remove as operações que ela trouxe e permite reimportar o arquivo. Se for uma Negociação, as liquidações da Movimentação que ela cobria voltam a valer.
-          </p>
+          <ul class="lista">
+            @for (i of lista; track i.id) {
+              <li><button class="item" type="button" (click)="aberta.set(i)">
+                <span class="t">{{ nomeFormato(i.formato) }}</span><span class="v">{{ i.linhas_importadas }} linhas</span>
+                <span class="s">{{ i.periodo_inicio | dataBr }} a {{ i.periodo_fim | dataBr }}</span><span class="x">em {{ i.criado_em | dataBr }}</span>
+              </button></li>
+            }
+          </ul>
         } @else {
           <p class="vazio">Nenhuma importação ainda.</p>
         }
       }
     </section>
+    @if (aberta(); as i) {
+      <app-folha [titulo]="'Extrato de ' + nomeFormato(i.formato)" (fechar)="aberta.set(null)">
+        <dl class="pares">
+          <div><dt>Arquivo</dt><dd style="overflow-wrap: anywhere">{{ i.arquivo }}</dd></div>
+          <div><dt>Período</dt><dd>{{ i.periodo_inicio | dataBr }} a {{ i.periodo_fim | dataBr }}</dd></div>
+          <div><dt>Gravadas</dt><dd>{{ i.linhas_importadas }}</dd></div>
+          <div><dt>Já existiam</dt><dd>{{ i.linhas_duplicadas }}</dd></div>
+          <div><dt>Cobertas pelo outro extrato</dt><dd>{{ i.linhas_outro_formato }}</dd></div>
+          <div><dt>Ignoradas</dt><dd>{{ i.linhas_ignoradas }}</dd></div>
+        </dl>
+        <button class="btn btn-perigo" style="width: 100%; margin-top: 12px" type="button" (click)="excluir(i)">Excluir importação</button>
+      </app-folha>
+    }
   `,
 })
 export class ImportarPage {
   private readonly api = inject(ApiService);
   protected readonly historico = recurso<Importacao[]>(() => `${API}/importacoes`);
 
+  private readonly tela = inject(TelaService);
+  protected readonly aberta = signal<Importacao | null>(null);
   protected readonly arquivo = signal<File | null>(null);
   protected readonly previa = signal<ResultadoImportacao | null>(null);
   protected readonly resultado = signal<ResultadoImportacao | null>(null);
@@ -221,7 +217,8 @@ export class ImportarPage {
   }
 
   protected async excluir(i: Importacao) {
-    if (!confirm(`Excluir a importação #${i.id} (${i.arquivo}) e as ${i.movimentacoes_atuais} operações que ela trouxe?`)) return;
+    if (!(await this.tela.confirmar('Excluir importação?', `${i.arquivo}: as ${i.movimentacoes_atuais} movimentações que ela trouxe são apagadas. Você pode importar o arquivo de novo depois.`, 'Excluir'))) return;
+    this.aberta.set(null);
     try {
       await this.api.excluirImportacao(i.id);
       this.historico.reload();

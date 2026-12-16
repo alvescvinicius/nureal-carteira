@@ -5,7 +5,11 @@ import { ApiService } from '../core/api.service';
 import { CarteiraResp } from '../core/models';
 import { API } from '../core/api.service';
 import { CenarioResumo, Comparacao, LAB, Metricas, Ranking, SerieComparada } from '../core/laboratorio';
+import { baseDoPeriodo, diaDePregao, NOME_PERIODO, Opcao, PERIODO_PADRAO, PERIODOS_TELA, PeriodoTela } from '../core/periodo';
+import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../shared/estado.component';
+import { FolhaComponent } from '../shared/folha.component';
+import { SegmentosComponent } from '../shared/segmentos.component';
 import { fmtBRL, FORMATOS, hojeISO, sinalClasse } from '../shared/formatos';
 import { CORES, GraficoComponent } from '../shared/grafico.component';
 
@@ -13,18 +17,15 @@ import { CORES, GraficoComponent } from '../shared/grafico.component';
 const COR_REAL = '#111827';
 const PALETA = [...CORES.slice(0, 6), '#65a30d', '#ea580c', '#4f46e5', '#be123c', '#0d9488', '#a16207'];
 const SUGESTOES = ['IBOV', 'BOVA11', 'IVVB11', 'WRLD11', 'NASD11', 'SMAL11', 'DIVO11', 'XFIX11', 'GOLD11', 'HASH11'];
-const NOME_TIPO: Record<SerieComparada['tipo'], string> = { carteira: 'Carteira', cenario: 'Cenário', ativo: 'Ativo', indice: 'Índice' };
 const CHAVE = 'comparador:v1';
 
 type Ordem = 'rentabilidade' | 'retornoRisco' | 'drawdownMaximo' | 'volatilidadeAnual';
-type Periodo = '1m' | '3m' | '6m' | '12m' | 'ano' | 'tudo' | 'data';
+type Periodo = PeriodoTela | 'data';
 
 interface Preferencias {
   carteiras: string[] | null;
   ativos: string[];
   cdiPct: number;
-  periodo: Periodo;
-  de: string;
   rendaFixa: boolean;
 }
 
@@ -38,161 +39,141 @@ function lerPreferencias(): Partial<Preferencias> {
 
 @Component({
   selector: 'app-comparador',
-  imports: [RouterLink, EstadoComponent, GraficoComponent, ...FORMATOS],
+  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, GraficoComponent, ...FORMATOS],
   template: `
-    <header class="page-header">
-      <div>
-        <h1>Comparador</h1>
-        <p class="suave">Sua carteira contra cenários, ativos da B3 e índices, a partir de uma mesma data e em base 100. Rentabilidade só de preço: aportes, retiradas e proventos não contam.</p>
-      </div>
-      <a class="btn so-desktop" routerLink="/laboratorio">Laboratório</a>
+    <header class="page-header so-desktop">
+      <div><h1>Comparador</h1><p class="suave">Sua carteira contra cenários, ativos da B3 e índices, a partir da mesma data.</p></div>
+      <button class="btn btn-primario" type="button" (click)="folha.set('escolher')">Escolher o que comparar</button>
     </header>
 
-    <section class="card">
-      <div class="campo" style="margin-bottom: 12px">
-        <label>Carteiras</label>
-        <div class="chips">
-          <button class="chip" type="button" [class.ativo]="carteirasSel().has('real')" (click)="alternarCarteira('real')">Carteira real</button>
-          @for (c of cenariosAtivos(); track c.id) {
-            <button class="chip" type="button" [class.ativo]="carteirasSel().has('' + c.id)" (click)="alternarCarteira('' + c.id)">{{ c.nome }}</button>
-          }
-          @if (!cenariosAtivos().length) { <span class="pequeno suave">Nenhum cenário ainda — <a routerLink="/laboratorio">crie no Laboratório</a>.</span> }
-        </div>
-      </div>
-
-      <div class="campo" style="margin-bottom: 12px">
-        <label for="cmp-ativo">Ativos e índices</label>
-        <div class="acoes">
-          @for (a of ativos(); track a) {
-            <span class="chip ativo" style="cursor: default">{{ a === 'IBOV' ? 'Ibovespa' : a }}
-              <button type="button" class="btn-link" style="color: #fff; margin-left: 6px" [attr.aria-label]="'Remover ' + a" (click)="removerAtivo(a)">✕</button></span>
-          }
-          <input id="cmp-ativo" type="text" list="cmp-sugestoes" placeholder="ex.: BOVA11, IBOV, PETR4" style="width: 190px; text-transform: uppercase"
-            #novo (keydown.enter)="adicionarAtivo(novo.value); novo.value = ''" />
-          <datalist id="cmp-sugestoes">@for (s of sugestoes(); track s) { <option [value]="s"></option> }</datalist>
-          <button class="btn btn-mini" type="button" (click)="adicionarAtivo(novo.value); novo.value = ''">Adicionar</button>
-        </div>
-        <span class="pequeno suave">Qualquer código da B3 (ação, FII, ETF, BDR) ou IBOV. O histórico que faltar é buscado na brapi.</span>
-      </div>
-
-      <div class="form-linha">
-        <div class="campo">
-          <label>Período</label>
-          <div class="chips">
-            @for (p of periodos; track p.id) { <button class="chip" type="button" [class.ativo]="periodo() === p.id" (click)="escolherPeriodo(p.id)">{{ p.rotulo }}</button> }
-          </div>
-        </div>
-        <div class="campo"><label for="cmp-de">Desde</label><input id="cmp-de" type="date" [max]="hoje" [value]="de()" #d (change)="escolherData(d.value)" /></div>
-        <div class="campo"><label for="cmp-cdi">CDI (% do CDI, 0 = sem)</label><input id="cmp-cdi" type="number" min="0" max="300" step="5" style="width: 110px" [value]="cdiPct()" #c (change)="mudarCdi(c.value)" /></div>
-        <div class="campo"><label for="cmp-rf">&nbsp;</label><label class="check"><input id="cmp-rf" type="checkbox" [checked]="rendaFixa()" (change)="mudar({ rendaFixa: !rendaFixa() })" /> Renda fixa na carteira real</label></div>
-      </div>
-      <p class="pequeno suave" style="margin-top: 6px">"Tudo" começa no primeiro dia em que todas as séries escolhidas têm dados. A seleção fica salva neste navegador.</p>
-    </section>
+    <app-segmentos [opcoes]="periodos" [valor]="$any(periodo())" (valorChange)="escolherPeriodo($event)" />
+    <button class="escolhidos" type="button" (click)="folha.set('escolher')">
+      <span>{{ resumoEscolha() }}@if (periodo() === 'data') { · desde {{ de() | dataBr }} }</span><strong>Mudar</strong>
+    </button>
 
     <app-estado [carregando]="cmp.isLoading() && !cmp.value()" [erro]="cmp.error()" />
     @if (cmp.value(); as v) {
-      @if (v.avisos.length) {
-        <div class="aviso aviso-alerta">@for (a of v.avisos; track $index) { <div>{{ a }}</div> }</div>
-      }
-      @if (grafico(); as cfg) {
-        <section class="card">
-          <h2>Desempenho desde {{ v.desde | dataBr }} @if (cmp.isLoading()) { <span class="pequeno suave">atualizando…</span> }</h2>
-          <app-grafico [config]="cfg" [altura]="360" />
-          <p class="pequeno suave" style="margin-top: 6px">Linhas cheias: carteiras e cenários · tracejadas: ativos · pontilhadas: índices.
-            @if (v.cdiDisponivelAte && v.cdiDisponivelAte < hoje) { CDI disponível até {{ v.cdiDisponivelAte | dataBr }}. }</p>
-        </section>
-      }
+      @if (v.avisos.length) { <button class="sinal" type="button" (click)="folha.set('avisos')">{{ v.avisos.length | plural: 'aviso' : 'avisos' }} sobre os dados</button> }
       <section class="card">
-        <h2>Indicadores no período</h2>
-        <div class="tabela-wrap"><table>
-          <thead><tr>
-            <th>Série</th><th class="num">Rentabilidade</th><th class="num">Ao ano</th><th class="num">% do CDI</th><th class="num">Resultado</th>
-            <th class="num">Maior queda</th><th class="num">Volatilidade</th><th class="num" title="(retorno anual − CDI anual) ÷ volatilidade">Retorno/risco</th>
-            <th class="num" title="Diferença de rentabilidade para a carteira real">vs. carteira real</th>
-          </tr></thead>
-          <tbody>
-            @for (s of v.series; track s.id; let i = $index) {
-              <tr>
-                <td><span class="badge" [style.background]="cor(i)" style="color: #fff">&nbsp;</span> <strong>{{ s.nome }}</strong> <span class="badge">{{ nomeTipo[s.tipo] }}</span>
-                  @if (s.inicio && v.desde && s.inicio > v.desde) { <div class="pequeno suave">dados desde {{ s.inicio | dataBr }}</div> }</td>
-                @if (s.metricas; as m) {
-                  <td class="num" [class]="cls(m.rentabilidade)"><strong>{{ m.rentabilidade | pct: true }}</strong></td>
-                  <td class="num">{{ m.rentabilidadeAnualizada | pct }}</td>
-                  <td class="num">{{ m.percentualCdi | pct }}</td>
-                  <td class="num" [class]="cls(m.resultado)">{{ s.tipo === 'carteira' || s.tipo === 'cenario' ? (m.resultado | brl: true) : '—' }}</td>
-                  <td class="num neg">{{ m.drawdownMaximo | pct }}</td>
-                  <td class="num">{{ m.volatilidadeAnual | pct }}</td>
-                  <td class="num">{{ m.retornoRisco === null ? '—' : m.retornoRisco.toFixed(2) }}</td>
-                  <td class="num" [class]="cls(vsReal(m))">{{ s.id === 'real' || vsReal(m) === null ? '—' : ((vsReal(m)! * 100).toFixed(2).replace('.', ',') + ' p.p.') }}</td>
-                } @else { <td colspan="8" class="suave">Sem dados no período</td> }
-              </tr>
-            }
-          </tbody>
-        </table></div>
-        <p class="pequeno suave" style="margin-top: 8px">
-          Rentabilidade por cotas, só de preço e bruta de IR, igual para todas: <strong>proventos não contam como ganho</strong> (ativos e índices também são comparados só pela cotação).
-          Na carteira real, compras contam como dinheiro entrando e vendas como saindo;
-          @if (rendaFixa()) { a renda fixa lançada à mão entra pelo valor bruto. } @else { a renda fixa lançada à mão está fora. }
-          Maior queda = pior recuo a partir de um pico.
-        </p>
+        @if (grafico(); as cfg) { <app-grafico [config]="cfg" [altura]="260" /> } @else { <p class="vazio">Ainda sem dias suficientes neste período.</p> }
+      </section>
+      <section class="card">
+        <h2>Rentabilidade desde {{ v.desde | dataBr }}</h2>
+        <ul class="lista">
+          @for (s of ordenadas(); track s.serie.id) {
+            <li><button class="item" type="button" (click)="detalhe.set(s.serie)">
+              <span class="t"><i class="ponto" [style.background]="cor(s.i)"></i>{{ s.serie.nome }}</span><span class="v" [class]="cls(s.serie.metricas?.rentabilidade)">{{ s.serie.metricas?.rentabilidade | pct: true }}</span>
+              @if (s.serie.metricas; as m) {
+                <span class="s">Maior queda {{ m.drawdownMaximo | pct }}</span><span class="x">@if (s.serie.id !== 'real' && vsReal(m) !== null) { {{ pp(vsReal(m)!) }} contra a real }</span>
+              } @else { <span class="s">Sem dados no período</span> }
+            </button></li>
+          }
+        </ul>
       </section>
     }
 
     <section class="card">
-      <div class="page-header" style="margin-bottom: 8px">
-        <h2 style="margin: 0">Ranking de estratégias</h2>
-        <div class="chips">
-          @for (j of janelas; track j.id) { <button class="chip" type="button" [class.ativo]="janela() === j.id" (click)="janela.set(j.id)">{{ j.rotulo }}</button> }
-        </div>
-      </div>
-      <app-estado [carregando]="rank.isLoading()" [erro]="rank.error()" />
-      @if (rank.value(); as r) {
-        <div class="tabela-wrap"><table>
-          <thead><tr>
-            <th>#</th><th>Carteira</th><th>Estratégia</th>
-            <th class="num ordena" (click)="ordem.set('rentabilidade')">Rentabilidade {{ ordem() === 'rentabilidade' ? '▼' : '' }}</th>
-            <th class="num ordena" (click)="ordem.set('retornoRisco')">Retorno/risco {{ ordem() === 'retornoRisco' ? '▼' : '' }}</th>
-            <th class="num ordena" (click)="ordem.set('drawdownMaximo')">Maior queda {{ ordem() === 'drawdownMaximo' ? '▼' : '' }}</th>
-            <th class="num ordena" (click)="ordem.set('volatilidadeAnual')">Volatilidade {{ ordem() === 'volatilidadeAnual' ? '▼' : '' }}</th>
-            <th class="num">% do CDI</th>
-          </tr></thead>
-          <tbody>
-            @for (l of linhasRanking(); track l.id; let i = $index) {
-              <tr [class.suave]="!l.cobreJanela">
-                <td>{{ i + 1 }}</td>
-                <td>@if (l.id === 'real') { <strong>{{ l.nome }}</strong> } @else { <a [routerLink]="['/laboratorio', l.id]">{{ l.nome }}</a> }
-                  @if (!l.cobreJanela) { <div class="pequeno">não cobre a janela inteira</div> }</td>
-                <td class="pequeno">{{ l.estrategia ?? '—' }}</td>
-                <td class="num" [class]="cls(l.metricas?.rentabilidade)">{{ l.metricas?.rentabilidade | pct: true }}</td>
-                <td class="num">{{ l.metricas?.retornoRisco === null || l.metricas?.retornoRisco === undefined ? '—' : l.metricas!.retornoRisco!.toFixed(2) }}</td>
-                <td class="num neg">{{ l.metricas?.drawdownMaximo | pct }}</td>
-                <td class="num">{{ l.metricas?.volatilidadeAnual | pct }}</td>
-                <td class="num">{{ l.metricas?.percentualCdi | pct }}</td>
-              </tr>
-            }
-          </tbody>
-        </table></div>
-        <details class="nota pequeno suave" style="margin-top: 8px"><summary>Como ler</summary>
-          Não escolha a vencedora só pelo resultado recente: troque a janela e veja se a estratégia se mantém em períodos de alta e de queda.
-          Retorno/risco = quanto a carteira rendeu acima do CDI para cada unidade de oscilação.
-        </details>
-      }
+      <div class="titulo-lista"><h2>Ranking dos cenários</h2>
+        <select aria-label="Ordenar por" style="width: auto; padding-top: 6px; padding-bottom: 6px" #od (change)="ordem.set($any(od.value))">
+          @for (o of ordens; track o.id) { <option [value]="o.id" [selected]="ordem() === o.id">{{ o.rotulo }}</option> }
+        </select></div>
+      <app-estado [carregando]="rank.isLoading() && !rank.value()" [erro]="rank.error()" />
+      <ol class="lista">
+        @for (l of linhasRanking(); track l.id; let i = $index) {
+          <li><a class="item" [routerLink]="l.id === 'real' ? ['/carteira'] : ['/laboratorio', l.id]">
+            <span class="t">{{ i + 1 }}. {{ l.nome }}</span>
+            <span class="v" [class]="ordem() === 'rentabilidade' ? cls(l.metricas?.rentabilidade) : ''">
+              @switch (ordem()) {
+                @case ('rentabilidade') { {{ l.metricas?.rentabilidade | pct: true }} } @case ('drawdownMaximo') { {{ l.metricas?.drawdownMaximo | pct }} }
+                @case ('volatilidadeAnual') { {{ l.metricas?.volatilidadeAnual | pct }} } @default { {{ l.metricas?.retornoRisco == null ? '—' : l.metricas!.retornoRisco!.toFixed(2).replace('.', ',') }} }
+              }
+            </span>
+            <span class="s" style="grid-column: 1 / -1">{{ l.cobreJanela ? nomeRanking() : 'Começou depois do início do período' }}</span>
+          </a></li>
+        }
+      </ol>
     </section>
+
+    @if (folha() === 'escolher') {
+      <app-folha titulo="O que comparar" (fechar)="folha.set(null)">
+        <ul class="lista">
+          <li><label class="item marcar"><span class="t">Minha carteira</span><input type="checkbox" [checked]="carteirasSel().has('real')" (change)="alternarCarteira('real')" /></label></li>
+          @for (c of cenariosAtivos(); track c.id) {
+            <li><label class="item marcar"><span class="t">{{ c.nome }}</span><input type="checkbox" [checked]="carteirasSel().has('' + c.id)" (change)="alternarCarteira('' + c.id)" /></label></li>
+          }
+        </ul>
+        <div class="campo" style="margin-top: 14px"><label for="cmp-ativo">Ativos e índices da B3</label>
+          <div class="linha-campo"><input id="cmp-ativo" type="text" list="cmp-sugestoes" placeholder="ex.: BOVA11" autocapitalize="characters" autocomplete="off" style="text-transform: uppercase" #novo (keydown.enter)="adicionarAtivo(novo.value); novo.value = ''" />
+            <button class="btn" type="button" (click)="adicionarAtivo(novo.value); novo.value = ''">Incluir</button></div>
+          <datalist id="cmp-sugestoes">@for (s of sugestoes(); track s) { <option [value]="s"></option> }</datalist>
+          <div class="chips">@for (a of ativos(); track a) { <button class="chip ativo" type="button" [attr.aria-label]="'Tirar ' + a" (click)="removerAtivo(a)">{{ a === 'IBOV' ? 'Ibovespa' : a }} ✕</button> }</div>
+        </div>
+        <div class="form-linha" style="margin-top: 14px">
+          <div class="campo"><label for="cmp-cdi">% do CDI (0 = não mostrar)</label><input id="cmp-cdi" type="number" inputmode="numeric" min="0" max="300" step="5" [value]="cdiPct()" #c (change)="mudarCdi(c.value)" /></div>
+          <div class="campo"><label for="cmp-de">Desde outra data</label><input id="cmp-de" type="date" [max]="hoje" [value]="periodo() === 'data' ? de() : ''" #d (change)="escolherData(d.value)" /></div>
+        </div>
+        <label class="check" style="margin-top: 14px"><input type="checkbox" [checked]="rendaFixa()" (change)="mudar({ rendaFixa: !rendaFixa() })" /> Contar a renda fixa na minha carteira</label>
+        <div rodape class="acoes"><button class="btn btn-primario" type="button" (click)="folha.set(null)">Comparar</button></div>
+      </app-folha>
+    }
+    @if (folha() === 'avisos') {
+      <app-folha titulo="Avisos sobre os dados" (fechar)="folha.set(null)"><ul class="lista">@for (a of cmp.value()?.avisos ?? []; track $index) { <li style="padding: 12px 0">{{ a }}</li> }</ul></app-folha>
+    }
+    @if (folha() === 'numeros') {
+      <app-folha titulo="Como ler os números" (fechar)="folha.set(null)">
+        <p>A rentabilidade considera só o preço e vem antes do imposto: aportes, retiradas e proventos não contam como ganho, em nenhuma das séries.</p>
+        <p><strong>Maior queda</strong> é o pior recuo a partir de um pico. <strong>Retorno/risco</strong> é quanto rendeu acima do CDI para cada unidade de oscilação.</p>
+        <p>Não escolha um cenário só pelo resultado recente: mude o período e veja se ele se mantém em altas e quedas.</p>
+      </app-folha>
+    }
+    @if (detalhe(); as s) {
+      <app-folha [titulo]="s.nome" (fechar)="detalhe.set(null)">
+        @if (s.metricas; as m) {
+          <dl class="pares">
+            <div><dt>Rentabilidade</dt><dd [class]="cls(m.rentabilidade)">{{ m.rentabilidade | pct: true }}</dd></div>
+            @if (m.rentabilidadeAnualizada !== null) { <div><dt>Ao ano</dt><dd>{{ m.rentabilidadeAnualizada | pct }}</dd></div> }
+            @if (s.tipo === 'carteira' || s.tipo === 'cenario') { <div><dt>Resultado</dt><dd [class]="cls(m.resultado)">{{ m.resultado | brl: true }}</dd></div> }
+            <div><dt>% do CDI</dt><dd>{{ m.percentualCdi | pct }}</dd></div>
+            <div><dt>Maior queda</dt><dd class="neg">{{ m.drawdownMaximo | pct }}</dd></div>
+            <div><dt>Oscilação ao ano</dt><dd>{{ m.volatilidadeAnual | pct }}</dd></div>
+            @if (m.retornoRisco !== null) { <div><dt>Retorno/risco</dt><dd>{{ m.retornoRisco.toFixed(2).replace('.', ',') }}</dd></div> }
+          </dl>
+        } @else { <p>Sem dados no período.</p> }
+        @if (s.inicio) { <p class="pequeno suave" style="margin-top: 10px">Dados desde {{ s.inicio | dataBr }}.</p> }
+      </app-folha>
+    }
+  `,
+  styles: `
+    .escolhidos { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; margin-bottom: 10px; padding: 0 4px; border: none; background: none; font: inherit; font-size: 13px; color: var(--suave); text-align: left; cursor: pointer; }
+    .escolhidos span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .escolhidos strong { color: var(--nureal-verde-escuro); }
+    .marcar { min-height: 48px; cursor: pointer; }
+    .linha-campo { display: flex; gap: 8px; }
+    .linha-campo input { flex: 1; }
   `,
 })
 export class ComparadorPage {
   private readonly rota = inject(ActivatedRoute);
   protected readonly cls = sinalClasse;
   protected readonly hoje = hojeISO();
-  protected readonly nomeTipo = NOME_TIPO;
   protected readonly cenarios = recurso<CenarioResumo[]>(() => `${LAB}/carteiras`);
   private readonly carteiraReal = recurso<CarteiraResp>(() => `${API}/carteira`);
   protected readonly cenariosAtivos = computed(() => (this.cenarios.value() ?? []).filter((c) => !c.arquivada));
 
-  protected readonly periodos: { id: Periodo; rotulo: string }[] = [
-    { id: '1m', rotulo: '1 mês' }, { id: '3m', rotulo: '3 meses' }, { id: '6m', rotulo: '6 meses' }, { id: '12m', rotulo: '12 meses' },
-    { id: 'ano', rotulo: 'No ano' }, { id: 'tudo', rotulo: 'Tudo' },
-  ];
+  protected readonly periodos = PERIODOS_TELA;
+  private readonly tela = inject(TelaService);
+  protected readonly folha = signal<'escolher' | 'avisos' | 'numeros' | null>(null);
+  protected readonly detalhe = signal<SerieComparada | null>(null);
+  protected readonly resumoEscolha = computed(() => {
+    const sel = this.carteirasSel();
+    const nomes = [...(sel.has('real') ? ['Minha carteira'] : []), ...this.cenariosAtivos().filter((c) => sel.has(String(c.id))).map((c) => c.nome), ...this.ativos().map((a) => (a === 'IBOV' ? 'Ibovespa' : a)), ...(this.cdiPct() ? ['CDI'] : [])];
+    return nomes.join(', ') || 'Nada escolhido';
+  });
+  /** Da maior para a menor rentabilidade; `i` é a posição original (cor da linha no gráfico). */
+  protected readonly ordenadas = computed(() =>
+    (this.cmp.value()?.series ?? []).map((serie, i) => ({ serie, i })).sort((a, b) => (b.serie.metricas?.rentabilidade ?? -Infinity) - (a.serie.metricas?.rentabilidade ?? -Infinity)),
+  );
+  protected readonly pp = (v: number) => `${v > 0 ? '+' : ''}${(v * 100).toFixed(2).replace('.', ',')} p.p.`;
 
   /* ---- preferências (salvas no navegador; ?ids= na URL tem prioridade) ---- */
   private readonly salvo = lerPreferencias();
@@ -200,8 +181,8 @@ export class ComparadorPage {
   private readonly carteirasEscolhidas = signal<string[] | null>(this.idsUrl ? this.idsUrl.split(',') : (this.salvo.carteiras ?? null));
   protected readonly ativos = signal<string[]>(this.salvo.ativos ?? ['IBOV']);
   protected readonly cdiPct = signal<number>(this.salvo.cdiPct ?? 100);
-  protected readonly periodo = signal<Periodo>(this.salvo.periodo ?? 'tudo');
-  protected readonly de = signal<string>(this.salvo.periodo === 'data' ? (this.salvo.de ?? '') : '');
+  protected readonly periodo = signal<Periodo>(PERIODO_PADRAO); // sempre abre no mês atual
+  protected readonly de = signal<string>(diaDePregao(baseDoPeriodo(PERIODO_PADRAO)));
   protected readonly rendaFixa = signal<boolean>(this.salvo.rendaFixa ?? true);
 
   /** Padrão: carteira real + todos os cenários ativos. */
@@ -215,11 +196,13 @@ export class ComparadorPage {
   });
 
   constructor() {
-    if (this.periodo() !== 'data' && this.periodo() !== 'tudo') this.de.set(this.dataDoPeriodo(this.periodo()));
+    this.tela.usar({
+      atalhos: () => [{ rotulo: 'Escolher o que comparar', icone: 'ajustes', fn: () => this.folha.set('escolher') }],
+      menu: () => [{ rotulo: 'Como ler os números', fn: () => this.folha.set('numeros') }],
+    });
     effect(() => {
       const p: Preferencias = {
-        carteiras: this.carteirasEscolhidas(), ativos: this.ativos(), cdiPct: this.cdiPct(),
-        periodo: this.periodo(), de: this.de(), rendaFixa: this.rendaFixa(),
+        carteiras: this.carteirasEscolhidas(), ativos: this.ativos(), cdiPct: this.cdiPct(), rendaFixa: this.rendaFixa(),
       };
       try {
         localStorage.setItem(CHAVE, JSON.stringify(p));
@@ -255,22 +238,15 @@ export class ComparadorPage {
     this.cdiPct.set(n);
   }
 
-  protected escolherPeriodo(p: Periodo) {
+  protected escolherPeriodo(p: PeriodoTela) {
     this.periodo.set(p);
-    this.de.set(p === 'tudo' ? '' : this.dataDoPeriodo(p));
+    this.de.set(diaDePregao(baseDoPeriodo(p)));
   }
 
   protected escolherData(d: string) {
-    this.periodo.set(d ? 'data' : 'tudo');
+    if (!d) return this.escolherPeriodo(PERIODO_PADRAO);
+    this.periodo.set('data');
     this.de.set(d);
-  }
-
-  private dataDoPeriodo(p: Periodo): string {
-    const h = new Date(`${this.hoje}T12:00:00`);
-    if (p === 'ano') return `${this.hoje.slice(0, 4)}-01-01`;
-    const meses = { '1m': 1, '3m': 3, '6m': 6, '12m': 12 }[p as '1m'] ?? 0;
-    h.setMonth(h.getMonth() - meses);
-    return h.toISOString().slice(0, 10);
   }
 
   protected readonly cmp = recurso<Comparacao>(() => {
@@ -309,7 +285,7 @@ export class ComparadorPage {
         datasets: v.series.map((s, i) => {
           const m = new Map(s.pontos.map((p) => [p.data, p.cota]));
           return {
-            label: s.nome, data: datas.map((d) => m.get(d) ?? null), borderColor: this.cor(i), backgroundColor: this.cor(i),
+            label: s.nome, data: datas.map((d) => { const c = m.get(d); return c === undefined ? null : c - 100; }), borderColor: this.cor(i), backgroundColor: this.cor(i),
             borderWidth: s.id === 'real' ? 3 : 2, pointRadius: 0, tension: 0.1, spanGaps: true,
             borderDash: s.tipo === 'ativo' ? [6, 3] : s.tipo === 'indice' ? [2, 3] : [],
           };
@@ -318,30 +294,36 @@ export class ComparadorPage {
       options: {
         interaction: { mode: 'index' as const, intersect: false },
         plugins: {
-          tooltip: {
-            callbacks: {
-              label: (c: { dataset: { label?: string }; parsed: { y: number }; dataIndex: number }) => {
-                const ponto = valores.get(c.dataset.label ?? '')?.get(datas[c.dataIndex]);
-                const serie = v.series.find((s) => s.nome === c.dataset.label);
-                const pct = c.parsed.y - 100;
-                const extra = ponto && (serie?.tipo === 'carteira' || serie?.tipo === 'cenario') ? ' · ' + fmtBRL(ponto.valor) : '';
-                return ` ${c.dataset.label}: ${(pct >= 0 ? '+' : '') + pct.toFixed(2).replace('.', ',')}%${extra}`;
-              },
-            },
-          },
+          tooltip: this.dica(v, datas, valores),
         },
-        scales: { x: { ticks: { maxTicksLimit: 10 } } },
+        scales: { x: { ticks: { maxTicksLimit: 10 } }, y: { ticks: { callback: (x: string | number) => `${Number(x).toFixed(1).replace('.', ',')}%` } } },
+        ...(matchMedia('(max-width: 860px)').matches ? { plugins: { legend: { display: false }, tooltip: this.dica(v, datas, valores) } } : {}),
       },
     };
   });
 
+  private dica(v: Comparacao, datas: string[], valores: Map<string, Map<string, { valor: number }>>) {
+    return {
+      callbacks: {
+        label: (c: { dataset: { label?: string }; parsed: { y: number }; dataIndex: number }) => {
+          const ponto = valores.get(c.dataset.label ?? '')?.get(datas[c.dataIndex]);
+          const serie = v.series.find((s) => s.nome === c.dataset.label);
+          const extra = ponto && (serie?.tipo === 'carteira' || serie?.tipo === 'cenario') ? ' · ' + fmtBRL(ponto.valor) : '';
+          return ` ${c.dataset.label}: ${(c.parsed.y >= 0 ? '+' : '') + c.parsed.y.toFixed(2).replace('.', ',')}%${extra}`;
+        },
+      },
+    };
+  }
+
   /* ---- ranking ---- */
-  protected readonly janelas = [
-    { id: '1m', rotulo: '1 mês' }, { id: '3m', rotulo: '3 meses' }, { id: '6m', rotulo: '6 meses' }, { id: '12m', rotulo: '12 meses' }, { id: 'total', rotulo: 'Tudo' },
+  protected readonly ordens: Opcao<Ordem>[] = [
+    { id: 'rentabilidade', rotulo: 'Rentabilidade' }, { id: 'retornoRisco', rotulo: 'Retorno/risco' }, { id: 'drawdownMaximo', rotulo: 'Menor queda' }, { id: 'volatilidadeAnual', rotulo: 'Menor oscilação' },
   ];
-  protected readonly janela = signal('total');
+  /** Segue o período da tela; com data livre, mostra desde o início. */
+  private readonly janela = computed<PeriodoTela>(() => (this.periodo() === 'data' ? 'tudo' : (this.periodo() as PeriodoTela)));
+  protected readonly nomeRanking = computed(() => NOME_PERIODO[this.janela()].replace(/^./, (c) => c.toUpperCase()));
   protected readonly ordem = signal<Ordem>('rentabilidade');
-  protected readonly rank = recurso<Ranking>(() => `${LAB}/ranking?janela=${this.janela()}`);
+  protected readonly rank = recurso<Ranking>(() => `${LAB}/ranking?janela=${this.janela() === 'tudo' ? 'total' : this.janela()}`);
   protected readonly linhasRanking = computed(() => {
     const o = this.ordem();
     const val = (m: Metricas | null) => {

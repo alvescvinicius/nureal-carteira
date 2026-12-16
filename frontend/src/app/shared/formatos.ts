@@ -59,4 +59,12 @@ export const NOME_FORMATO: Record<string, string> = { negociacao: 'Negociação'
 const compacto = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
 export const fmtCompacto = (v: number) => compacto.format(v);
 
-export const FORMATOS = [BrlPipe, PctPipe, QtdPipe, DataBrPipe];
+/** 1 | plural:'aviso':'avisos' -> '1 aviso' */
+@Pipe({ name: 'plural' })
+export class PluralPipe implements PipeTransform {
+  transform(n: number, um: string, varios: string): string {
+    return `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
+  }
+}
+
+export const FORMATOS = [BrlPipe, PctPipe, QtdPipe, DataBrPipe, PluralPipe];

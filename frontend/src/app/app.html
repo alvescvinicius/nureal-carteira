@@ -1,7 +1,7 @@
 @if (semMoldura()) {
   <router-outlet />
 } @else {
-  <div class="app" [class.menu-aberto]="menuAberto()">
+  <div class="app" [class.menu-aberto]="menuAberto()" [class.tem-flutuante]="principal()">
     <!-- Celular: barra no topo com a marca e o título da tela -->
     <header class="topo-movel">
       @if (voltarPara(); as v) {
@@ -12,7 +12,29 @@
         <a class="marca" routerLink="/carteira" aria-label="Nureal · Carteira"><span class="logo">N<span class="quadrados"><i></i><i></i></span></span></a>
       }
       <span class="titulo-movel">{{ tituloAtual() }}</span>
+      @for (a of atalhos(); track a.rotulo) {
+        <button class="btn-icone" type="button" [attr.aria-label]="a.rotulo" [disabled]="a.desabilitada" (click)="executar(a)">
+          <svg viewBox="0 0 24 24" [class.girando]="a.icone === 'atualizar' && a.desabilitada">
+            @switch (a.icone) {
+              @case ('atualizar') { <path d="M20 11a8 8 0 0 0-14.3-4L3 9.5M3 4v5.5h5.5M4 13a8 8 0 0 0 14.3 4L21 14.5M21 20v-5.5h-5.5" /> }
+              @case ('buscar') { <circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /> }
+              @case ('filtro') { <path d="M4 7h16M7 12h10M10 17h4" /> }
+              @case ('ajustes') { <path d="M4 8h9M17 8h3M4 16h3M11 16h9" /><circle cx="15" cy="8" r="2" /><circle cx="9" cy="16" r="2" /> }
+              @case ('editar') { <path d="M4 20h4L19 9l-4-4L4 16z" /> }
+              @default { <path d="M12 5v14M5 12h14" /> }
+            }
+          </svg>
+        </button>
+      }
+      @if (opcoes().length) {
+        <button class="btn-icone" type="button" aria-label="Mais opções" aria-haspopup="dialog" (click)="opcoesAbertas.set(true)">
+          <svg viewBox="0 0 24 24" class="pontos"><circle cx="12" cy="5" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="12" cy="19" r="1.6" /></svg>
+        </button>
+      }
     </header>
+    <div class="puxar" [class.ativa]="puxada() > 0 || atualizando()" [style.height.px]="atualizando() ? 44 : puxada()" aria-hidden="true">
+      <svg viewBox="0 0 24 24" [class.girando]="atualizando()" [style.transform]="atualizando() ? null : 'rotate(' + puxada() * 4 + 'deg)'"><path d="M20 12a8 8 0 1 1-2.5-5.8" /><path d="M20 3v4.5h-4.5" /></svg>
+    </div>
     <div class="veu" (click)="menuAberto.set(false)"></div>
 
     <aside class="lateral">
@@ -40,21 +62,27 @@
       <router-outlet />
     </main>
 
+    @if (principal(); as p) {
+      <button class="flutuante" type="button" (click)="executar(p)">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg><span>{{ p.rotulo }}</span>
+      </button>
+    }
+
     <!-- Celular: atalhos principais embaixo, ao alcance do polegar -->
     <nav class="barra-inferior" aria-label="Atalhos">
-      <a routerLink="/carteira" routerLinkActive="ativo">
+      <a routerLink="/carteira" routerLinkActive="ativo" (click)="aoTopo('/carteira')">
         <svg viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h13A2.5 2.5 0 0 1 21 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5z" /><path d="M16 12h2" /><path d="M3 9h18" /></svg>
         <span>Carteira</span>
       </a>
-      <a routerLink="/laboratorio" routerLinkActive="ativo">
+      <a routerLink="/laboratorio" routerLinkActive="ativo" (click)="aoTopo('/laboratorio')">
         <svg viewBox="0 0 24 24"><path d="M9 3h6" /><path d="M10 3v6L4.6 18.2A1.9 1.9 0 0 0 6.2 21h11.6a1.9 1.9 0 0 0 1.6-2.8L14 9V3" /><path d="M7 15h10" /></svg>
         <span>Laboratório</span>
       </a>
-      <a routerLink="/comparador" routerLinkActive="ativo">
+      <a routerLink="/comparador" routerLinkActive="ativo" (click)="aoTopo('/comparador')">
         <svg viewBox="0 0 24 24"><path d="M4 20V10" /><path d="M10 20V4" /><path d="M16 20v-7" /><path d="M22 20H2" /></svg>
         <span>Comparar</span>
       </a>
-      <a routerLink="/ir" routerLinkActive="ativo">
+      <a routerLink="/ir" routerLinkActive="ativo" (click)="aoTopo('/ir')">
         <svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6" /><path d="M9 12h6" /></svg>
         <span>IR</span>
       </a>
@@ -64,4 +92,26 @@
       </button>
     </nav>
   </div>
+
+  @if (opcoesAbertas()) {
+    <app-folha [titulo]="tituloAtual()" (fechar)="opcoesAbertas.set(false)">
+      <ul class="menu-acoes">
+        @for (a of opcoes(); track a.rotulo) {
+          <li><button type="button" [class.perigo]="a.perigo" [disabled]="a.desabilitada" (click)="executar(a)">{{ a.rotulo }}@if (a.detalhe) { <small>{{ a.detalhe }}</small> }</button></li>
+        }
+      </ul>
+    </app-folha>
+  }
+}
+@if (tela.confirmacao(); as c) {
+  <app-folha [titulo]="c.titulo" (fechar)="c.responder(false)">
+    @if (c.texto) { <p class="texto-confirmar">{{ c.texto }}</p> }
+    <div rodape class="acoes">
+      <button class="btn" type="button" (click)="c.responder(false)">Cancelar</button>
+      <button class="btn btn-primario" type="button" [class.btn-perigo-cheio]="c.perigo" (click)="c.responder(true)">{{ c.acao }}</button>
+    </div>
+  </app-folha>
+}
+@for (a of tela.aviso() ? [tela.aviso()!] : []; track a.id) {
+  <app-recado [tipo]="a.tipo" [texto]="a.texto" (click)="tela.fecharAviso()" />
 }

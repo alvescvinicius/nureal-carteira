@@ -260,6 +260,6 @@ laboratorioRoutes.get('/rentabilidade/:serie', async (req, res) => {
 });
 
 laboratorioRoutes.get('/ranking', async (req, res) => {
-  const { janela } = validar(z.object({ janela: z.enum(['1m', '3m', '6m', '12m', 'total']).default('total') }), req.query);
+  const { janela } = validar(z.object({ janela: z.enum(['mes', '1m', '3m', '6m', '12m', 'ano', 'total']).default('total') }), req.query);
   res.json(await lab.ranking(janela));
 });

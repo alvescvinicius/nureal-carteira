@@ -1,12 +1,20 @@
 import { recurso } from '../core/atualizacao';
 import { Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { API, ApiService, msgErro } from '../core/api.service';
-import { Categoria, CATEGORIAS, PaginaMovimentacoes } from '../core/models';
+import { Categoria, CATEGORIAS, Movimentacao, PaginaMovimentacoes } from '../core/models';
+import { mesAtual, Opcao } from '../core/periodo';
+import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../shared/estado.component';
+import { FolhaComponent } from '../shared/folha.component';
+import { MesComponent } from '../shared/mes.component';
+import { SegmentosComponent } from '../shared/segmentos.component';
 import { FORMATOS, hojeISO, NOME_FORMATO } from '../shared/formatos';
 
 const LANCAMENTO: Categoria[] = ['COMPRA', 'VENDA', 'DIVIDENDO', 'JCP', 'RENDIMENTO', 'DESDOBRO', 'GRUPAMENTO', 'BONIFICACAO', 'AMORTIZACAO'];
+const NOME_CATEGORIA: Record<string, string> = {
+  JCP: 'JCP', BONIFICACAO: 'Bonificação', AMORTIZACAO: 'Amortização', FRACAO: 'Fração', LEILAO_FRACAO: 'Leilão de fração',
+};
 const DICAS: Partial<Record<Categoria, string>> = {
   COMPRA: 'Quantidade e preço unitário. Use para completar histórico (ex.: uma compra anterior ao extrato, com o preço médio).',
   VENDA: 'Quantidade e preço unitário da venda.',
@@ -21,122 +29,94 @@ const DICAS: Partial<Record<Categoria, string>> = {
 
 @Component({
   selector: 'app-movimentacoes',
-  imports: [RouterLink, EstadoComponent, ...FORMATOS],
+  imports: [EstadoComponent, FolhaComponent, MesComponent, SegmentosComponent, ...FORMATOS],
   template: `
-    <header class="page-header">
-      <div>
-        <h1>Movimentações</h1>
-        <p class="suave">Tudo que foi importado ou lançado manualmente.</p>
-      </div>
-      <button class="btn btn-primario" (click)="formAberto.set(!formAberto())">{{ formAberto() ? 'Fechar' : 'Novo lançamento' }}</button>
+    <header class="page-header so-desktop">
+      <div><h1>Movimentações</h1><p class="suave">Tudo que foi importado ou lançado à mão.</p></div>
+      <div class="acoes"><button class="btn" type="button" (click)="folha.set('filtro')">Filtrar</button><button class="btn btn-primario" type="button" (click)="lancar()">Novo lançamento</button></div>
     </header>
 
-    @if (formAberto()) {
-      <section class="card">
-        <h2>Lançamento manual</h2>
-        <div class="form-linha">
-          <div class="campo"><label for="m-data">Data</label><input id="m-data" type="date" [value]="f().data" #a (input)="set('data', a.value)" /></div>
-          <div class="campo">
-            <label for="m-cat">Categoria</label>
-            <select id="m-cat" #b (change)="set('categoria', b.value)">
-              @for (c of lancamento; track c) { <option [value]="c" [selected]="c === f().categoria">{{ c }}</option> }
-            </select>
-          </div>
-          <div class="campo"><label for="m-tk">Ativo (ticker)</label><input id="m-tk" type="text" style="text-transform: uppercase; width: 130px" [value]="f().ticker" #c (input)="set('ticker', c.value)" /></div>
-          <div class="campo"><label for="m-q">Quantidade</label><input id="m-q" type="number" min="0" step="any" [value]="f().quantidade" #d (input)="set('quantidade', d.value)" /></div>
-          <div class="campo"><label for="m-p">Preço unitário</label><input id="m-p" type="number" min="0" step="any" [value]="f().preco" #e (input)="set('preco', e.value)" /></div>
-          <div class="campo"><label for="m-v">Valor total</label><input id="m-v" type="number" min="0" step="any" [value]="f().valor" #g (input)="set('valor', g.value)" /></div>
-          <div class="campo"><label for="m-t">Taxas</label><input id="m-t" type="number" min="0" step="any" [value]="f().taxas" #h (input)="set('taxas', h.value)" /></div>
-          <div class="campo"><label for="m-a">Alíquota IR % <span class="suave">(renda fixa)</span></label><input id="m-a" type="number" min="0" max="100" step="0.01" placeholder="ex.: 15" [value]="f().aliquota" #i (input)="set('aliquota', i.value)" /></div>
-        </div>
-        <p class="pequeno suave" style="margin-top: 8px">{{ dica() }}</p>
-        @if (erro(); as e) { <div class="aviso aviso-erro">{{ e }}</div> }
-        <button class="btn btn-primario" (click)="salvar()">Salvar lançamento</button>
-      </section>
+    @if (modo() === 'mes') { <app-mes [mes]="mes()" (mesChange)="mes.set($event); limite.set(50)" /> }
+    @if (filtros(); as f) {
+      <div class="titulo-lista"><span class="pequeno suave">{{ f }}</span><button class="btn-link pequeno" type="button" (click)="limpar()">Limpar</button></div>
     }
-
     <section class="card">
-      <div class="form-linha filtros" style="margin-bottom: 12px">
-        <div class="campo"><label for="f-tk">Ativo</label><input id="f-tk" type="search" placeholder="Ticker" style="width: 130px; text-transform: uppercase" #t [value]="ticker()" (change)="ticker.set(t.value); pagina.set(1)" /></div>
-        <div class="campo">
-          <label for="f-cat">Categoria</label>
-          <select id="f-cat" #s (change)="categoria.set(s.value); pagina.set(1)">
-            <option value="">Todas</option>
-            @for (c of categorias; track c) { <option [value]="c" [selected]="c === categoria()">{{ c }}</option> }
-          </select>
-        </div>
-        <div class="campo"><label for="f-ano">Ano</label><input id="f-ano" type="number" placeholder="Todos" style="width: 90px" #y [value]="ano()" (change)="ano.set(y.value); pagina.set(1)" /></div>
-      </div>
-
-      <app-estado [carregando]="res.isLoading()" [erro]="res.error()" />
+      <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
       @if (res.value(); as r) {
         @if (r.itens.length) {
-          <ul class="lista-movs so-movel">
-            @for (m of r.itens; track m.id) {
-              <li [class.inativa]="!m.ativa">
-                <div class="linha-dupla">
-                  <span><span class="badge">{{ m.categoria }}</span> <a [routerLink]="['/carteira', m.ticker]"><strong>{{ m.ticker }}</strong></a></span>
-                  <strong class="num">{{ m.valor | brl }}</strong>
-                </div>
-                <div class="linha-dupla pequeno suave">
-                  <span>{{ m.data | dataBr }} · {{ m.origem === 'manual' ? 'Manual' : nomeFormato[m.origem] }}@if (!m.ativa) { · coberta }</span>
-                  <span class="num">@if (m.quantidade) { {{ m.quantidade | qtd }} × {{ m.preco | brl }} }</span>
-                </div>
-                @if (((m.categoria === 'COMPRA' || m.categoria === 'VENDA') && m.ativa) || m.manual) {
-                  <div class="linha-dupla pequeno" style="margin-top: 6px">
-                    @if ((m.categoria === 'COMPRA' || m.categoria === 'VENDA') && m.ativa) {
-                      <label class="suave">Taxas <input class="cot" type="number" inputmode="decimal" min="0" step="0.01" #txm [value]="m.taxas" (change)="salvarTaxas(m.id, txm.value)" /></label>
-                    } @else { <span></span> }
-                    @if (m.manual) { <button class="btn btn-mini btn-perigo" (click)="excluir(m.id)">Excluir</button> }
-                  </div>
-                }
-              </li>
+          <ul class="lista">
+            @for (g of dias(); track g.data) {
+              <li class="grupo">{{ g.data | dataBr }}</li>
+              @for (m of g.itens; track m.id) {
+                <li [class.inativa]="!m.ativa"><button class="item" type="button" (click)="aberta.set(m)">
+                  <span class="t">{{ m.ticker }}</span><span class="v">{{ m.valor | brl }}</span>
+                  <span class="s">{{ nomeCategoria(m.categoria) }}@if (!m.ativa) { · não conta em dobro }</span><span class="x">@if (m.quantidade && m.preco && !ehUnidade(m.preco)) { {{ m.quantidade | qtd }} × {{ m.preco | brl }} }</span>
+                </button></li>
+              }
             }
           </ul>
-          <div class="tabela-wrap so-desktop">
-            <table>
-              <thead><tr><th>Data</th><th>Categoria</th><th>Ativo</th><th class="num">Qtd</th><th class="num">Preço</th><th class="num">Valor</th><th class="num">Taxas</th><th>Origem</th><th></th></tr></thead>
-              <tbody>
-                @for (m of r.itens; track m.id) {
-                  <tr [class.inativa]="!m.ativa">
-                    <td>{{ m.data | dataBr }}</td>
-                    <td><span class="badge">{{ m.categoria }}</span></td>
-                    <td><a [routerLink]="['/carteira', m.ticker]">{{ m.ticker }}</a></td>
-                    <td class="num">{{ m.quantidade | qtd }}</td>
-                    <td class="num">{{ m.preco | brl }}</td>
-                    <td class="num">{{ m.valor | brl }}</td>
-                    <td class="num">
-                      @if ((m.categoria === 'COMPRA' || m.categoria === 'VENDA') && m.ativa) {
-                        <input class="cot" type="number" min="0" step="0.01" #tx [value]="m.taxas" (change)="salvarTaxas(m.id, tx.value)" title="Corretagem/emolumentos desta operação" />
-                      } @else { {{ m.taxas | brl }} }
-                    </td>
-                    <td>
-                      <span class="badge">{{ m.origem === 'manual' ? 'Manual' : nomeFormato[m.origem] }}</span>
-                      @if (!m.ativa) { <span class="badge badge-aviso" title="Esta liquidação já está coberta pelas operações da Negociação e não entra nos cálculos">coberta</span> }
-                    </td>
-                    <td class="num">@if (m.manual) { <button class="btn btn-mini btn-perigo" (click)="excluir(m.id)">Excluir</button> }</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-          <div class="acoes" style="justify-content: space-between; margin-top: 12px">
-            <span class="suave pequeno">{{ r.total }} movimentação(ões) · página {{ pagina() }} de {{ paginas() }}</span>
-            <span class="acoes">
-              <button class="btn btn-mini" [disabled]="pagina() <= 1" (click)="pagina.set(pagina() - 1)">← Anterior</button>
-              <button class="btn btn-mini" [disabled]="pagina() >= paginas()" (click)="pagina.set(pagina() + 1)">Próxima →</button>
-            </span>
-          </div>
-          <p class="pequeno suave" style="margin-top: 8px">
-            Linhas riscadas ("coberta") são liquidações da Movimentação já representadas pelas operações detalhadas da Negociação.
-            As taxas de corretagem não vêm nos extratos da B3: informe-as aqui para o preço médio ficar exato.
-            Linhas importadas só saem excluindo a importação.
-          </p>
+          @if (r.itens.length < r.total && limite() >= 500) { <p class="pequeno suave" style="margin-top: 10px">Mostrando 500 de {{ r.total }}. Use o filtro para ver as mais antigas.</p> }
+          @else if (r.itens.length < r.total) { <button class="btn" style="width: 100%; margin-top: 12px" type="button" [disabled]="res.isLoading()" (click)="limite.set(limite() + 50)">{{ res.isLoading() ? 'Carregando…' : 'Mostrar mais (' + (r.total - r.itens.length) + ')' }}</button> }
         } @else {
-          <p class="vazio">Nenhuma movimentação encontrada.</p>
+          <div class="sem-nada">Nenhuma movimentação{{ filtros() ? ' com esse filtro' : ' neste mês' }}.<br /><button class="btn" type="button" (click)="limpar(); modo.set('tudo')">Ver todas</button></div>
         }
       }
     </section>
+
+    @if (folha() === 'filtro') {
+      <app-folha titulo="Filtrar movimentações" (fechar)="folha.set(null)">
+        <div class="campo"><label>Período</label><app-segmentos style="margin: 0" [opcoes]="modos" [(valor)]="modo" /></div>
+        @if (modo() === 'ano') {
+          <div class="campo"><label for="f-ano">Ano</label><select id="f-ano" #y (change)="ano.set(+y.value)">@for (a of anos; track a) { <option [value]="a" [selected]="a === ano()">{{ a }}</option> }</select></div>
+        }
+        <div class="campo"><label for="f-tk">Ativo</label><input id="f-tk" type="search" placeholder="Código exato, ex.: WRLD11" autocapitalize="characters" autocomplete="off" style="text-transform: uppercase" #t [value]="ticker()" (change)="ticker.set(t.value)" /></div>
+        <div class="campo"><label for="f-cat">Tipo</label>
+          <select id="f-cat" #s (change)="categoria.set(s.value)"><option value="">Todos</option>
+            @for (c of categorias; track c) { <option [value]="c" [selected]="c === categoria()">{{ nomeCategoria(c) }}</option> }
+          </select></div>
+        <div rodape class="acoes"><button class="btn" type="button" (click)="limpar()">Limpar</button><button class="btn btn-primario" type="button" (click)="folha.set(null)">Ver {{ res.value()?.total ?? '' }}</button></div>
+      </app-folha>
+    }
+    @if (aberta(); as m) {
+      <app-folha [titulo]="nomeCategoria(m.categoria) + ' de ' + m.ticker" (fechar)="aberta.set(null)">
+        <dl class="pares">
+          <div><dt>Data</dt><dd>{{ m.data | dataBr }}</dd></div>
+          <div><dt>Valor</dt><dd>{{ m.valor | brl }}</dd></div>
+          @if (m.quantidade) { <div><dt>Quantidade</dt><dd>{{ m.quantidade | qtd }}</dd></div> }
+          @if (m.preco) { <div><dt>Preço unitário</dt><dd>{{ m.preco | brl }}</dd></div> }
+          @if ((m.categoria === 'COMPRA' || m.categoria === 'VENDA') && m.ativa) {
+            <div><dt><label for="mv-tx">Taxas (R$)</label></dt><dd><input id="mv-tx" class="cot" type="number" inputmode="decimal" min="0" step="0.01" #txm [value]="m.taxas" (change)="salvarTaxas(m.id, txm.value)" /></dd></div>
+          }
+          <div><dt>Origem</dt><dd>{{ m.origem === 'manual' ? 'Lançada à mão' : 'Extrato de ' + nomeFormato[m.origem] }}</dd></div>
+          @if (m.instituicao) { <div><dt>Instituição</dt><dd>{{ m.instituicao }}</dd></div> }
+        </dl>
+        @if (!m.ativa) { <p class="pequeno suave" style="margin-top: 10px">Esta liquidação já aparece detalhada no extrato de Negociação, por isso não entra nos cálculos.</p> }
+        <ul class="menu-acoes" style="margin-top: 8px">
+          <li><button type="button" (click)="verAtivo(m.ticker)">Ver {{ m.ticker }}</button></li>
+          @if (m.manual) { <li><button type="button" class="perigo" (click)="excluir(m.id)">Excluir lançamento</button></li> }
+        </ul>
+      </app-folha>
+    }
+    @if (folha() === 'lancar') {
+      <app-folha titulo="Novo lançamento" (fechar)="folha.set(null)">
+        <div class="form-linha">
+          <div class="campo"><label for="m-cat">Tipo</label>
+            <select id="m-cat" #b (change)="set('categoria', b.value)">@for (c of lancamento; track c) { <option [value]="c" [selected]="c === f().categoria">{{ nomeCategoria(c) }}</option> }</select></div>
+          <div class="campo"><label for="m-tk">Ativo</label><input id="m-tk" type="text" autocapitalize="characters" autocomplete="off" style="text-transform: uppercase" [value]="f().ticker" #c (input)="set('ticker', c.value)" /></div>
+          <div class="campo"><label for="m-data">Data</label><input id="m-data" type="date" [value]="f().data" #a (input)="set('data', a.value)" /></div>
+          <div class="campo"><label for="m-q">Quantidade</label><input id="m-q" type="number" inputmode="decimal" min="0" step="any" [value]="f().quantidade" #d (input)="set('quantidade', d.value)" /></div>
+          @if (f().categoria === 'COMPRA' || f().categoria === 'VENDA') {
+            <div class="campo"><label for="m-p">Preço unitário</label><input id="m-p" type="number" inputmode="decimal" min="0" step="any" [value]="f().preco" #e (input)="set('preco', e.value)" /></div>
+            <div class="campo"><label for="m-t">Taxas</label><input id="m-t" type="number" inputmode="decimal" min="0" step="any" [value]="f().taxas" #h (input)="set('taxas', h.value)" /></div>
+          }
+          <div class="campo"><label for="m-v">Valor total</label><input id="m-v" type="number" inputmode="decimal" min="0" step="any" [value]="f().valor" #g (input)="set('valor', g.value)" /></div>
+          <div class="campo"><label for="m-a">Alíquota de IR (%), só renda fixa</label><input id="m-a" type="number" inputmode="decimal" min="0" max="100" step="0.01" [value]="f().aliquota" #i (input)="set('aliquota', i.value)" /></div>
+        </div>
+        <p class="pequeno suave" style="margin-top: 10px">{{ dica() }}</p>
+        @if (erro(); as e) { <div class="aviso aviso-erro" style="margin: 0">{{ e }}</div> }
+        <div rodape class="acoes"><button class="btn btn-primario" type="button" (click)="salvar()">Salvar</button></div>
+      </app-folha>
+    }
   `,
 })
 export class MovimentacoesPage {
@@ -147,20 +127,67 @@ export class MovimentacoesPage {
 
   protected readonly ticker = signal('');
   protected readonly categoria = signal('');
-  protected readonly ano = signal('');
-  protected readonly pagina = signal(1);
-  private readonly limite = 50;
+  protected readonly limite = signal(50);
+  private readonly tela = inject(TelaService);
+  private readonly router = inject(Router);
+  protected readonly folha = signal<'filtro' | 'lancar' | null>(null);
+  protected readonly aberta = signal<Movimentacao | null>(null);
+
+  /* ---- período (padrão: mês atual) ---- */
+  protected readonly modos: Opcao<'mes' | 'ano' | 'tudo'>[] = [{ id: 'mes', rotulo: 'Mês' }, { id: 'ano', rotulo: 'Ano' }, { id: 'tudo', rotulo: 'Tudo' }];
+  protected readonly modo = signal<'mes' | 'ano' | 'tudo'>('mes');
+  protected readonly mes = signal(mesAtual());
+  protected readonly anos = Array.from({ length: 8 }, (_, i) => Number(mesAtual().slice(0, 4)) - i);
+  protected readonly ano = signal(this.anos[0]);
+
+  protected readonly filtros = computed(() =>
+    [this.modo() === 'ano' && `Ano de ${this.ano()}`, this.modo() === 'tudo' && 'Todo o histórico', this.ticker().trim().toUpperCase(), this.categoria() && this.nomeCategoria(this.categoria())].filter(Boolean).join(' · '),
+  );
+  protected limpar() {
+    this.modo.set('mes');
+    this.mes.set(mesAtual());
+    this.ticker.set('');
+    this.categoria.set('');
+  }
+  protected nomeCategoria(c: string) {
+    return NOME_CATEGORIA[c] ?? c.charAt(0) + c.slice(1).toLowerCase().replace(/_/g, ' ');
+  }
+  /** Renda fixa vem em unidades de centavos: mostrar "57.892 × R$ 0,01" não ajuda ninguém. */
+  protected ehUnidade(preco: number) {
+    return preco < 0.05;
+  }
+  protected readonly dias = computed(() => {
+    const g: { data: string; itens: Movimentacao[] }[] = [];
+    for (const m of this.res.value()?.itens ?? []) {
+      if (g.at(-1)?.data !== m.data) g.push({ data: m.data, itens: [] });
+      g.at(-1)!.itens.push(m);
+    }
+    return g;
+  });
+
+  constructor() {
+    this.tela.usar({
+      atalhos: () => [{ rotulo: 'Filtrar', icone: 'filtro', fn: () => this.folha.set('filtro') }],
+      principal: () => ({ rotulo: 'Lançar', fn: () => this.lancar() }),
+    });
+  }
+  protected lancar() {
+    this.erro.set(null);
+    this.folha.set('lancar');
+  }
+  protected verAtivo(ticker: string) {
+    return this.router.navigate(['/carteira', ticker]);
+  }
 
   protected readonly res = recurso<PaginaMovimentacoes>(() => {
-    const params: Record<string, string | number> = { limite: this.limite, pagina: this.pagina() };
+    const params: Record<string, string | number> = { limite: Math.min(500, this.limite()) };
     if (this.ticker().trim()) params['ticker'] = this.ticker().trim();
     if (this.categoria()) params['categoria'] = this.categoria();
-    if (this.ano()) params['ano'] = this.ano();
+    if (this.modo() === 'mes') params['mes'] = this.mes();
+    if (this.modo() === 'ano') params['ano'] = this.ano();
     return { url: `${API}/movimentacoes`, params };
   });
-  protected readonly paginas = computed(() => Math.max(1, Math.ceil((this.res.value()?.total ?? 0) / this.limite)));
 
-  protected readonly formAberto = signal(false);
   protected readonly erro = signal<string | null>(null);
   protected readonly f = signal({ data: hojeISO(), categoria: 'COMPRA' as Categoria, ticker: '', quantidade: '', preco: '', valor: '', taxas: '', aliquota: '' });
   protected readonly dica = computed(() => DICAS[this.f().categoria] ?? '');
@@ -183,6 +210,8 @@ export class MovimentacoesPage {
         ...(n(f.aliquota) !== null ? { aliquotaIr: n(f.aliquota)! / 100 } : {}),
       });
       this.f.set({ ...f, ticker: '', quantidade: '', preco: '', valor: '', taxas: '', aliquota: '' });
+      this.folha.set(null);
+      this.tela.avisar('Lançamento salvo.');
       this.res.reload();
     } catch (e) {
       this.erro.set(msgErro(e));
@@ -192,19 +221,21 @@ export class MovimentacoesPage {
   protected async salvarTaxas(id: number, v: string) {
     try {
       await this.api.atualizarTaxas(id, Math.max(0, Number(v.replace(',', '.')) || 0));
+      this.tela.avisar('Taxas salvas.');
       this.res.reload();
     } catch (e) {
-      this.erro.set(msgErro(e));
+      this.tela.avisar(msgErro(e), 'aviso-erro');
     }
   }
 
   protected async excluir(id: number) {
-    if (!confirm('Excluir este lançamento manual?')) return;
+    if (!(await this.tela.confirmar('Excluir lançamento?', 'A carteira e o IR são recalculados sem ele.', 'Excluir'))) return;
+    this.aberta.set(null);
     try {
       await this.api.excluirMovimentacao(id);
       this.res.reload();
     } catch (e) {
-      this.erro.set(msgErro(e));
+      this.tela.avisar(msgErro(e), 'aviso-erro');
     }
   }
 }

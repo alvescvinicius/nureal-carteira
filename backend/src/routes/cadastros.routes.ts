@@ -79,6 +79,7 @@ cadastrosRoutes.get('/movimentacoes', async (req, res) => {
       ticker: z.string().optional(),
       categoria: z.enum(CATEGORIAS as [string, ...string[]]).optional(),
       ano: z.coerce.number().int().optional(),
+      mes: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
       limite: z.coerce.number().int().min(1).max(500).default(50),
       pagina: z.coerce.number().int().min(1).default(1),
     }),

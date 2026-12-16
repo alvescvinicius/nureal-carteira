@@ -1,5 +1,7 @@
 import { Component, computed, input, signal } from '@angular/core';
+import { Opcao } from '../core/periodo';
 import { fmtBRL, fmtCompacto, sinalClasse } from './formatos';
+import { SegmentosComponent } from './segmentos.component';
 import { CORES, GraficoComponent } from './grafico.component';
 
 export interface EvolucaoAtivos {
@@ -21,19 +23,15 @@ const dataBr = (d: string) => d.split('-').reverse().join('/');
 /** Evolução de cada ativo no período: resultado acumulado, valor na carteira (empilhado) ou peso. */
 @Component({
   selector: 'app-evolucao-ativos',
-  imports: [GraficoComponent],
+  imports: [GraficoComponent, SegmentosComponent],
   template: `
     @if (dados(); as d) {
       @if (d.datas.length > 1 && d.ativos.length) {
-        <div class="chips" style="margin-bottom: 8px">
-          <button class="chip" type="button" [class.ativo]="modo() === 'resultado'" (click)="modo.set('resultado')">Resultado acumulado (R$)</button>
-          <button class="chip" type="button" [class.ativo]="modo() === 'valor'" (click)="modo.set('valor')">Valor na carteira (R$)</button>
-          <button class="chip" type="button" [class.ativo]="modo() === 'peso'" (click)="modo.set('peso')">Peso na carteira (%)</button>
-        </div>
+        <app-segmentos rotulo="Mostrar" [opcoes]="modos" [(valor)]="modo" />
         @if (config(); as cfg) { <app-grafico [config]="cfg" [altura]="altura()" /> }
         <p class="pequeno suave" style="margin-top: 6px">
           @switch (modo()) {
-            @case ('resultado') { Quanto cada ativo já rendeu desde a entrada: valor de hoje + vendas − compras − custos. Clique na legenda para esconder ou mostrar um ativo. }
+            @case ('resultado') { Quanto cada ativo já rendeu desde a entrada: valor de hoje + vendas − compras − custos. Toque na legenda para esconder ou mostrar um ativo. }
             @case ('valor') { Quanto havia em cada ativo e em caixa a cada dia (empilhado = patrimônio). }
             @case ('peso') { Participação de cada ativo e do caixa no patrimônio a cada dia. }
           }
@@ -48,6 +46,7 @@ export class EvolucaoAtivosComponent {
   readonly dados = input<EvolucaoAtivos | null | undefined>(null);
   readonly altura = input(300);
   protected readonly modo = signal<Modo>('resultado');
+  protected readonly modos: Opcao<Modo>[] = [{ id: 'resultado', rotulo: 'Resultado' }, { id: 'valor', rotulo: 'Valor' }, { id: 'peso', rotulo: 'Peso' }];
 
   protected readonly config = computed(() => {
     const d = this.dados();
@@ -185,7 +184,7 @@ export interface OperacaoNoGrafico {
           }
         </div>
         @if (config(); as cfg) { <app-grafico [config]="cfg" [altura]="altura()" /> }
-        <p class="pequeno suave" style="margin-top: 6px">▲ compra · ▼ venda, no preço em que foi feita. Passe o mouse num marcador para ver o motivo.</p>
+        <p class="pequeno suave" style="margin-top: 6px">▲ compra · ▼ venda, no preço em que foi feita. Toque num marcador para ver o motivo.</p>
       }
     }
   `,

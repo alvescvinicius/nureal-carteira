@@ -1,153 +1,100 @@
 import { recurso } from '../core/atualizacao';
 import { Component, computed, inject, input, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { API, ApiService, msgErro } from '../core/api.service';
 import { DetalheAtivo, NOME_TIPO, TipoAtivo, TIPOS_ATIVO } from '../core/models';
+import { Opcao } from '../core/periodo';
+import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../shared/estado.component';
+import { FolhaComponent } from '../shared/folha.component';
+import { SegmentosComponent } from '../shared/segmentos.component';
 import { fmtBRL, FORMATOS, sinalClasse } from '../shared/formatos';
 import { CORES, GraficoComponent } from '../shared/grafico.component';
 
 @Component({
   selector: 'app-ativo',
-  imports: [RouterLink, GraficoComponent, EstadoComponent, ...FORMATOS],
+  imports: [RouterLink, GraficoComponent, EstadoComponent, FolhaComponent, SegmentosComponent, ...FORMATOS],
   template: `
-    <p class="pequeno so-desktop"><a routerLink="/carteira">← Carteira</a></p>
-    <app-estado [carregando]="res.isLoading()" [erro]="res.error()" />
-    @if (mensagem(); as m) { <div class="aviso aviso-erro">{{ m }}</div> }
-
+    <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
     @if (res.value(); as d) {
-      <header class="page-header mostrar-titulo">
-        <div>
-          <h1>{{ d.posicao.ticker }} <span class="badge t-{{ d.posicao.tipo }}">{{ nomeTipo[d.posicao.tipo] }}</span></h1>
-          <p class="suave">{{ d.posicao.nome || 'Sem nome cadastrado' }}</p>
-        </div>
+      <header class="page-header so-desktop">
+        <div><p class="pequeno"><a routerLink="/carteira">← Carteira</a></p><h1>{{ d.posicao.ticker }}</h1></div>
+        <div class="acoes"><button class="btn" type="button" (click)="folha.set('ajustes')">Cotação e tipo</button><button class="btn btn-perigo" type="button" (click)="remover()">Remover</button></div>
       </header>
-      <details class="card recolhivel ajustes-ativo">
-        <summary><h2>Tipo, cotação e IR</h2></summary>
-        <div class="form-linha">
-          <div class="campo">
-            <label for="tipo">Tipo do ativo</label>
-            <select id="tipo" #sel (change)="mudarTipo(sel.value)">
-              @for (t of tipos; track t) { <option [value]="t" [selected]="t === d.posicao.tipo">{{ nomeTipo[t] }}</option> }
-            </select>
-          </div>
-          @if (d.posicao.quantidade > 0 && d.posicao.tipo !== 'RENDA_FIXA' && d.posicao.tipo !== 'TESOURO') {
-            <div class="campo">
-              <label for="cot">Cotação atual (R$)</label>
-              <input id="cot" type="number" step="0.01" min="0" #c [value]="d.posicao.cotacao ?? ''" (change)="salvarCotacao(c.value)" />
-              <button class="btn" type="button" style="margin-top: 6px" (click)="buscarCotacao()" [disabled]="buscando()">
-                {{ buscando() ? 'Buscando…' : 'Buscar na brapi' }}
-              </button>
-            </div>
+      <p class="pequeno suave">{{ nomeTipo[d.posicao.tipo] }}@if (d.posicao.nome) { · {{ d.posicao.nome }} }</p>
+      <section class="destaque">
+        <div class="rotulo">{{ d.posicao.quantidade > 0 ? 'Valor hoje' : 'Posição encerrada' }}</div>
+        <div class="valor">{{ d.posicao.valorMercado | brl }}</div>
+        <div class="variacao"><span [class]="cls(d.posicao.lucroNaoRealizado)">{{ d.posicao.lucroNaoRealizado | brl: true }} · {{ d.posicao.rentabilidadeNaoRealizada | pct: true }}</span> <span class="suave">sobre o custo</span></div>
+        <div class="faixa">
+          @if (d.posicao.tipo === 'RENDA_FIXA' || d.posicao.tipo === 'TESOURO') {
+            <div><span>Custo</span><b>{{ d.posicao.custo | brl }}</b></div>
+          } @else {
+            <div><span>Quantidade</span><b>{{ d.posicao.quantidade | qtd }}</b></div>
+            <div><span>Preço médio</span><b>{{ d.posicao.precoMedio | brl }}</b></div>
+            <div><span>Cotação</span><b>{{ d.posicao.cotacao | brl }}</b></div>
           }
         </div>
-      <div class="form-linha" style="margin-top: 12px; margin-bottom: 12px">
-        @if (aliquotaEditavel(d.posicao.tipo)) {
-          <div class="campo">
-            <label for="aliq">Alíquota de IR (%)</label>
-            <input id="aliq" type="number" min="0" max="100" step="0.01" #al [value]="d.ativo?.aliquotaIr != null ? d.ativo!.aliquotaIr! * 100 : ''" placeholder="ex.: 17,5" (change)="salvarAliquota(al.value)" />
-          </div>
-          <p class="pequeno suave" style="max-width: 520px">Renda fixa: informe a alíquota que incide sobre o rendimento deste título (tabela regressiva, 0% para LCI/LCA isentas etc.). Ela é aplicada ao lucro dos resgates na simulação e no IR.</p>
-        } @else {
-          <p class="pequeno suave">Alíquota de IR sobre o lucro na venda: <strong>{{ d.posicao.aliquotaIr | pct }}</strong> (definida pelo tipo do ativo).</p>
-        }
-      </div>
-      @if (d.posicao.quantidade > 0) {
-        <p class="pequeno suave" style="margin-top: -6px">
-          Se vendesse tudo na cotação atual: IR estimado de <strong>{{ d.posicao.irEstimadoNaoRealizado | brl }}</strong>
-          e resultado líquido de <strong [class]="cls(d.posicao.lucroLiquidoNaoRealizado)">{{ d.posicao.lucroLiquidoNaoRealizado | brl: true }}</strong>
-          (sem considerar isenção de R$ 20 mil nem prejuízos a compensar).
-        </p>
-      }
-      <p class="pequeno suave" style="margin: 0">O tipo define a alíquota de IR (ação, ETF e BDR: 15%; FII: 20%). Corrija aqui se a classificação automática errou.</p>
-      </details>
+      </section>
+      @if (d.avisos.length) { <button class="sinal" type="button" (click)="folha.set('avisos')">{{ d.avisos.length | plural: 'aviso' : 'avisos' }} sobre o histórico</button> }
 
-      @if (d.avisos.length) {
-        <div class="aviso aviso-alerta">
-          @for (a of d.avisos; track $index) { <div>{{ a }}</div> }
-        </div>
-      }
-
-      <section class="grid kpis">
-        <div class="card kpi"><div class="rotulo">Quantidade</div><div class="valor">{{ d.posicao.quantidade | qtd }}</div><div class="sub">Preço médio {{ d.posicao.precoMedio | brl }}</div></div>
-        <div class="card kpi"><div class="rotulo">Valor de mercado</div><div class="valor">{{ d.posicao.valorMercado | brl }}</div><div class="sub">Custo {{ d.posicao.custo | brl }}</div></div>
-        <div class="card kpi">
-          <div class="rotulo">Resultado não realizado</div>
-          <div class="valor" [class]="cls(d.posicao.lucroNaoRealizado)">{{ d.posicao.lucroNaoRealizado | brl: true }}</div>
-          <div class="sub">{{ d.posicao.rentabilidadeNaoRealizada | pct: true }}</div>
-        </div>
-        <div class="card kpi"><div class="rotulo">Lucro realizado</div><div class="valor" [class]="cls(d.posicao.lucroRealizado)">{{ d.posicao.lucroRealizado | brl: true }}</div></div>
-        <div class="card kpi"><div class="rotulo">Proventos</div><div class="valor">{{ d.posicao.proventos | brl }}</div></div>
-        <div class="card kpi"><div class="rotulo">Resultado (preço)</div><div class="valor" [class]="cls(d.posicao.resultadoTotal)">{{ d.posicao.resultadoTotal | brl: true }}</div><div class="sub">Não realizado + realizado, sem proventos</div></div>
+      <section class="card">
+        <dl class="pares">
+          <div><dt>Lucro já realizado</dt><dd [class]="cls(d.posicao.lucroRealizado)">{{ d.posicao.lucroRealizado | brl: true }}</dd></div>
+          <div><dt>Proventos recebidos</dt><dd>{{ d.posicao.proventos | brl }}</dd></div>
+          @if (d.posicao.quantidade > 0) { <div><dt>Se vender tudo, após o IR</dt><dd [class]="cls(d.posicao.lucroLiquidoNaoRealizado)">{{ d.posicao.lucroLiquidoNaoRealizado | brl: true }}</dd></div> }
+        </dl>
       </section>
 
       @if (grafico(); as cfg) {
-        <section class="card">
-          <h2>Preço médio e quantidade ao longo do tempo</h2>
-          <app-grafico [config]="cfg" [altura]="260" />
-        </section>
+        <section class="card"><h2>Preço médio e quantidade</h2><app-grafico [config]="cfg" [altura]="220" /></section>
       }
 
-      <section class="grid duas">
-        <div class="card">
-          <h2>Vendas realizadas ({{ d.vendas.length }})</h2>
-          @if (d.vendas.length) {
-            <div class="tabela-wrap rolagem">
-              <table>
-                <thead><tr><th>Data</th><th class="num">Qtd</th><th class="num">Preço</th><th class="num">PM</th><th class="num">Lucro</th></tr></thead>
-                <tbody>
-                  @for (v of d.vendas; track $index) {
-                    <tr>
-                      <td>{{ v.data | dataBr }}@if (v.dayTrade) { <span class="badge badge-aviso" style="margin-left: 4px">DT</span> }</td>
-                      <td class="num">{{ v.quantidade | qtd }}</td>
-                      <td class="num">{{ v.precoVenda | brl }}</td>
-                      <td class="num">{{ v.precoMedio | brl }}</td>
-                      <td class="num" [class]="cls(v.lucro)">{{ v.lucro | brl: true }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          } @else { <p class="vazio">Nenhuma venda.</p> }
-        </div>
-        <div class="card">
-          <h2>Proventos ({{ d.proventos.length }})</h2>
-          @if (d.proventos.length) {
-            <div class="tabela-wrap rolagem">
-              <table>
-                <thead><tr><th>Data</th><th>Tipo</th><th class="num">Valor</th></tr></thead>
-                <tbody>
-                  @for (p of d.proventos; track $index) {
-                    <tr><td>{{ p.data | dataBr }}</td><td><span class="badge">{{ p.categoria }}</span></td><td class="num">{{ p.valor | brl }}</td></tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          } @else { <p class="vazio">Nenhum provento.</p> }
-        </div>
+      <section class="card">
+        <app-segmentos rotulo="Mostrar" [opcoes]="visoes" [(valor)]="visao" />
+        <ul class="lista">
+          @switch (visao()) {
+            @case ('movs') {
+              @for (m of d.movimentacoes.slice(0, 200); track m.id) {
+                <li [class.inativa]="!m.ativa"><div class="item"><span class="t">{{ m.categoria.charAt(0) + m.categoria.slice(1).toLowerCase() }}</span><span class="v">{{ m.valor | brl }}</span>
+                  <span class="s">{{ m.data | dataBr }}</span><span class="x">@if (m.quantidade && m.preco) { {{ m.quantidade | qtd }} × {{ m.preco | brl }} }</span></div></li>
+              } @empty { <li class="sem-nada">Nenhuma movimentação.</li> }
+            }
+            @case ('vendas') {
+              @for (x of d.vendas; track $index) {
+                <li><div class="item"><span class="t">{{ x.data | dataBr }}@if (x.dayTrade) { <span class="badge badge-aviso">day trade</span> }</span><span class="v" [class]="cls(x.lucro)">{{ x.lucro | brl: true }}</span>
+                  <span class="s">{{ x.quantidade | qtd }} × {{ x.precoVenda | brl }}</span><span class="x">preço médio {{ x.precoMedio | brl }}</span></div></li>
+              } @empty { <li class="sem-nada">Nenhuma venda.</li> }
+            }
+            @case ('proventos') {
+              @for (p of d.proventos; track $index) {
+                <li><div class="item"><span class="t">{{ p.categoria === 'JCP' ? 'JCP' : p.categoria.charAt(0) + p.categoria.slice(1).toLowerCase() }}</span><span class="v">{{ p.valor | brl }}</span><span class="s">{{ p.data | dataBr }}</span></div></li>
+              } @empty { <li class="sem-nada">Nenhum provento.</li> }
+            }
+          }
+        </ul>
       </section>
 
-      <section class="card">
-        <h2>Movimentações ({{ d.movimentacoes.length }})</h2>
-        <div class="tabela-wrap rolagem">
-          <table>
-            <thead><tr><th>Data</th><th>Categoria</th><th class="num">Qtd</th><th class="num">Preço</th><th class="num">Valor</th><th>Instituição</th></tr></thead>
-            <tbody>
-              @for (m of d.movimentacoes.slice(0, 200); track m.id) {
-                <tr>
-                  <td>{{ m.data | dataBr }}</td>
-                  <td><span class="badge">{{ m.categoria }}</span></td>
-                  <td class="num">{{ m.quantidade | qtd }}</td>
-                  <td class="num">{{ m.preco | brl }}</td>
-                  <td class="num">{{ m.valor | brl }}</td>
-                  <td class="suave pequeno">{{ m.instituicao }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-        @if (d.movimentacoes.length > 200) { <p class="pequeno suave">Mostrando as 200 mais recentes. Veja todas em <a routerLink="/movimentacoes">Movimentações</a>.</p> }
-      </section>
+      @if (folha() === 'avisos') {
+        <app-folha titulo="Avisos" (fechar)="folha.set(null)"><ul class="lista">@for (a of d.avisos; track $index) { <li style="padding: 12px 0">{{ a }}</li> }</ul></app-folha>
+      }
+      @if (folha() === 'ajustes') {
+        <app-folha titulo="Cotação e tipo" (fechar)="folha.set(null)">
+          @if (d.posicao.quantidade > 0 && d.posicao.tipo !== 'RENDA_FIXA' && d.posicao.tipo !== 'TESOURO') {
+            <div class="campo"><label for="cot">Cotação atual (R$)</label>
+              <div style="display: flex; gap: 8px"><input id="cot" style="flex: 1" type="number" inputmode="decimal" step="0.01" min="0" #c [value]="d.posicao.cotacao ?? ''" (change)="salvarCotacao(c.value)" />
+                <button class="btn" type="button" (click)="buscarCotacao()" [disabled]="buscando()">{{ buscando() ? 'Buscando…' : 'Buscar' }}</button></div></div>
+          }
+          <div class="campo"><label for="tipo">Tipo do ativo</label>
+            <select id="tipo" #sel (change)="mudarTipo(sel.value)">@for (t of tipos; track t) { <option [value]="t" [selected]="t === d.posicao.tipo">{{ nomeTipo[t] }}</option> }</select></div>
+          @if (aliquotaEditavel(d.posicao.tipo)) {
+            <div class="campo"><label for="aliq">Alíquota de IR (%)</label>
+              <input id="aliq" type="number" inputmode="decimal" min="0" max="100" step="0.01" #al [value]="d.ativo?.aliquotaIr != null ? d.ativo!.aliquotaIr! * 100 : ''" placeholder="ex.: 17,5" (change)="salvarAliquota(al.value)" /></div>
+            <p class="pequeno suave" style="margin-top: 8px">A que incide sobre o rendimento deste título; 0 para os isentos, como LCI e LCA.</p>
+          } @else { <p class="pequeno suave" style="margin-top: 8px">O tipo define a alíquota na venda: {{ d.posicao.aliquotaIr | pct }}.</p> }
+          <div rodape class="acoes"><button class="btn btn-primario" type="button" (click)="folha.set(null)">Pronto</button></div>
+        </app-folha>
+      }
     }
   `,
 })
@@ -159,7 +106,32 @@ export class AtivoPage {
   protected readonly nomeTipo = NOME_TIPO;
   protected readonly tipos = TIPOS_ATIVO;
   protected readonly cls = sinalClasse;
-  protected readonly mensagem = signal<string | null>(null);
+  private readonly tela = inject(TelaService);
+  private readonly router = inject(Router);
+  protected readonly folha = signal<'avisos' | 'ajustes' | null>(null);
+  protected readonly visoes: Opcao<'movs' | 'vendas' | 'proventos'>[] = [{ id: 'movs', rotulo: 'Movimentações' }, { id: 'vendas', rotulo: 'Vendas' }, { id: 'proventos', rotulo: 'Proventos' }];
+  protected readonly visao = signal<'movs' | 'vendas' | 'proventos'>('movs');
+
+  constructor() {
+    this.tela.usar({
+      menu: () => [
+        { rotulo: 'Cotação e tipo do ativo', fn: () => this.folha.set('ajustes') },
+        { rotulo: 'Remover da carteira', detalhe: 'Dá para restaurar depois', perigo: true, fn: () => this.remover() },
+      ],
+    });
+  }
+
+  protected async remover() {
+    const t = this.ticker();
+    if (!(await this.tela.confirmar(`Remover ${t}?`, 'Posição, vendas e proventos dele deixam de entrar nos totais e no IR. As movimentações não são apagadas e você pode restaurar depois.', 'Remover'))) return;
+    try {
+      await this.api.salvarAtivo(t, { ignorado: true });
+      this.tela.avisar(`${t} removido da carteira.`);
+      await this.router.navigate(['/carteira']);
+    } catch (e) {
+      this.tela.avisar(msgErro(e), 'aviso-erro');
+    }
+  }
   protected readonly buscando = signal(false);
 
   protected readonly grafico = computed(() => {
@@ -191,7 +163,7 @@ export class AtivoPage {
       await this.api.salvarAtivo(this.ticker(), { tipo: tipo as TipoAtivo });
       this.res.reload();
     } catch (e) {
-      this.mensagem.set(msgErro(e));
+      this.tela.avisar(msgErro(e), 'aviso-erro');
     }
   }
 
@@ -206,7 +178,7 @@ export class AtivoPage {
       await this.api.salvarAtivo(this.ticker(), { aliquotaIr: n === null ? null : n / 100 });
       this.res.reload();
     } catch (e) {
-      this.mensagem.set(msgErro(e));
+      this.tela.avisar(msgErro(e), 'aviso-erro');
     }
   }
 
@@ -217,19 +189,18 @@ export class AtivoPage {
       await this.api.salvarCotacao(this.ticker(), preco);
       this.res.reload();
     } catch (e) {
-      this.mensagem.set(msgErro(e));
+      this.tela.avisar(msgErro(e), 'aviso-erro');
     }
   }
 
   protected async buscarCotacao() {
     this.buscando.set(true);
-    this.mensagem.set(null);
     try {
       const r = await this.api.atualizarCotacoes([this.ticker()]);
-      if (r.interrompidoPor || r.falhas.length) this.mensagem.set(r.interrompidoPor ?? `${r.falhas[0].ticker}: ${r.falhas[0].erro}. Informe o preço manualmente.`);
+      if (r.interrompidoPor || r.falhas.length) this.tela.avisar(r.interrompidoPor ?? `${r.falhas[0].ticker}: ${r.falhas[0].erro}. Informe o preço manualmente.`, 'aviso-erro');
       this.res.reload();
     } catch (e) {
-      this.mensagem.set(msgErro(e));
+      this.tela.avisar(msgErro(e), 'aviso-erro');
     } finally {
       this.buscando.set(false);
     }

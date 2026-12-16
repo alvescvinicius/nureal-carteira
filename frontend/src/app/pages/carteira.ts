@@ -1,9 +1,13 @@
 import { recurso } from '../core/atualizacao';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { API, ApiService, msgErro, resumoCotacoes, StatusCotacoes } from '../core/api.service';
+import { API, ApiService, msgErro, resumoCotacoes } from '../core/api.service';
 import { Ativo, CarteiraResp, NOME_TIPO, PERIODOS, PeriodoId, PosicaoPeriodo, TipoAtivo, TIPOS_ATIVO } from '../core/models';
+import { Opcao } from '../core/periodo';
+import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../shared/estado.component';
+import { FolhaComponent } from '../shared/folha.component';
+import { SegmentosComponent } from '../shared/segmentos.component';
 import { RentabilidadeComponent } from '../shared/rentabilidade.component';
 import { FORMATOS, sinalClasse } from '../shared/formatos';
 
@@ -11,112 +15,58 @@ type Coluna = keyof PosicaoPeriodo;
 
 @Component({
   selector: 'app-carteira',
-  imports: [RouterLink, EstadoComponent, RentabilidadeComponent, ...FORMATOS],
+  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, RentabilidadeComponent, ...FORMATOS],
   template: `
-    <header class="page-header">
-      <div>
-        <h1>Carteira</h1>
-        <p class="suave">Posições abertas com preço médio, cotação e resultado. Toque no ativo para ver o histórico.</p>
-      </div>
-      <div class="acoes">
-        <button class="btn" (click)="atualizarCotacoes()" [disabled]="atualizando()">
-          {{ atualizando() ? 'Atualizando…' : 'Atualizar cotações' }}
-        </button>
-      </div>
+    <header class="page-header so-desktop">
+      <div><h1>Carteira</h1><p class="suave">Posições abertas com preço médio, cotação e resultado.</p></div>
+      <div class="acoes"><button class="btn" type="button" (click)="atualizarCotacoes()" [disabled]="atualizando()">{{ atualizando() ? 'Atualizando…' : 'Atualizar cotações' }}</button></div>
     </header>
 
-    @if (status(); as st) {
-      @if (!st.tokenConfigurado) {
-        <details class="aviso aviso-info"><summary><span class="resumo"><strong>Cotações automáticas desligadas.</strong> Informe os preços na tabela.</span></summary>Para buscar cotações sozinho, crie um token gratuito em brapi.dev e coloque em <code>BRAPI_TOKEN</code> no <code>backend/.env</code> (reinicie a API).</details>
-      } @else if (st.ultimaAtualizacaoBrapi) {
-        <p class="pequeno suave">Última busca na brapi: {{ st.ultimaAtualizacaoBrapi }}</p>
-      }
-    }
-    @if (mensagem(); as m) { <div class="aviso" [class]="m.tipo">{{ m.texto }}</div> }
-    <app-estado [carregando]="res.isLoading()" [erro]="res.error()" />
-
-    <div class="chips" style="margin-bottom: 12px" role="group" aria-label="Período de Realizado e Proventos">
-      @for (p of periodos; track p.id) {
-        <button class="chip" [class.ativo]="periodo() === p.id" (click)="periodo.set(p.id)">{{ p.rotulo }}</button>
-      }
-    </div>
+    <app-segmentos class="so-movel" rotulo="Período" [opcoes]="periodosCurtos" [(valor)]="periodo" />
+    <app-segmentos class="so-desktop" rotulo="Período" [opcoes]="periodos" [(valor)]="periodo" />
+    <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
 
     @if (res.value(); as r) {
       @if (resumo(); as s) {
-        <section class="grid kpis">
-          <div class="card kpi"><div class="rotulo">Patrimônio{{ rotuloClasse() }}</div><div class="valor">{{ s.mercado | brl }}</div><div class="sub">custo {{ s.custo | brl }}</div></div>
-          <div class="card kpi"><div class="rotulo">{{ periodo() === 'total' ? 'Resultado não realizado' : 'Resultado no período' }}</div>
-            <div class="valor" [class]="cls(s.resultado)">{{ s.resultado | brl: true }}</div>
-            <div class="sub" [class]="cls(s.rent)">{{ s.rent === null ? '—' : (s.rent | pct: true) }} {{ periodo() === 'total' ? 'sobre o custo' : '(com realizado)' }}</div>
-            @if (periodo() !== 'total' && r.semHistorico.length) { <div class="sub aprox">sem {{ r.semHistorico.length }} ativo(s) sem histórico de cotação</div> }</div>
-          <div class="card kpi"><div class="rotulo">Realizado (vendas)</div><div class="valor" [class]="cls(s.realizado)">{{ s.realizado | brl: true }}</div><div class="sub">inclui posições encerradas</div></div>
-          <div class="card kpi"><div class="rotulo">Resultado de preço</div><div class="valor" [class]="cls(s.resultado + s.realizado)">{{ s.resultado + s.realizado | brl: true }}</div><div class="sub">não realizado + realizado</div></div>
-          <div class="card kpi"><div class="rotulo">Proventos</div><div class="valor">{{ s.proventos | brl }}</div><div class="sub">à parte: não entram no resultado</div></div>
+        <section class="destaque">
+          <div class="rotulo">Patrimônio{{ rotuloClasse() }}</div>
+          <div class="valor">{{ s.mercado | brl }}</div>
+          <div class="variacao"><span [class]="cls(doPeriodo(s))">{{ doPeriodo(s) | brl: true }}@if (s.rent !== null) { · {{ s.rent | pct: true }} }</span> <span class="suave">{{ periodo() === 'total' ? 'sobre o custo' : r.periodo.rotulo.toLowerCase() }}</span></div>
+          <div class="faixa">
+            <div><span>Vendas</span><b [class]="cls(s.realizado)">{{ s.realizado | brl: true }}</b></div>
+            <div><span>Proventos</span><b>{{ s.proventos | brl }}</b></div>
+            <div><span>Custo</span><b>{{ s.custo | brl }}</b></div>
+          </div>
         </section>
+        @if (periodo() !== 'total' && r.semHistorico.length) {
+          <p class="pequeno suave">Resultado do período sem {{ r.semHistorico.length | plural: 'ativo' : 'ativos' }} que não têm histórico de cotação.</p>
+        }
       }
 
+      <app-segmentos class="so-movel" rotulo="Mostrar" [opcoes]="visoes" [(valor)]="visao" />
 
-      <section class="card">
-        <div class="form-linha" style="margin-bottom: 12px">
+      <section class="card" [class.so-desktop]="visao() !== 'ativos'">
+        <div class="form-linha so-desktop" style="margin-bottom: 12px">
           <div class="chips">
             <button class="chip" [class.ativo]="tipo() === 'TODOS'" (click)="tipo.set('TODOS')">Todos</button>
-            @for (t of tiposPresentes(); track t) {
-              <button class="chip" [class.ativo]="tipo() === t" (click)="tipo.set(t)">{{ nomeTipo[t] }}</button>
-            }
+            @for (t of tiposPresentes(); track t) { <button class="chip" [class.ativo]="tipo() === t" (click)="tipo.set(t)">{{ nomeTipo[t] }}</button> }
           </div>
-          <div class="campo" style="margin-left: auto">
-            <input type="search" placeholder="Buscar ativo…" #busca [value]="filtro()" (input)="filtro.set(busca.value)" />
-          </div>
-          <div class="campo so-movel">
-            <select aria-label="Ordenar por" #ord (change)="ordem.set({ col: $any(ord.value), dir: ord.value === 'ticker' ? 1 : -1 })">
-              @for (c of ordensMovel; track c.k) { <option [value]="c.k" [selected]="ordem().col === c.k">Ordenar: {{ c.t }}</option> }
-            </select>
-          </div>
-          <label class="check" style="margin: 0">
-            <input type="checkbox" [checked]="encerradas()" #chk (change)="encerradas.set(chk.checked)" />
-            Mostrar posições encerradas
-          </label>
+          <div class="campo" style="margin-left: auto"><input type="search" placeholder="Buscar ativo…" #busca [value]="filtro()" (input)="filtro.set(busca.value)" /></div>
+          <label class="check" style="margin: 0"><input type="checkbox" [checked]="encerradas()" #chk (change)="encerradas.set(chk.checked)" /> Mostrar posições encerradas</label>
         </div>
+        @if (filtrando()) {
+          <div class="titulo-lista so-movel-flex"><span class="pequeno suave">{{ resumoFiltro() }}</span><button class="btn-link pequeno" type="button" (click)="limparFiltro()">Limpar</button></div>
+        }
 
         @if (linhas().length) {
-          <ul class="lista-posicoes so-movel">
+          <ul class="lista so-movel">
             @for (p of linhas(); track p.ticker) {
-              <li class="posicao" [class.encerrada]="p.quantidadePeriodo <= 0">
-                <a class="posicao-topo" [routerLink]="['/carteira', p.ticker]">
-                  <span class="posicao-id"><strong>{{ p.ticker }}</strong> <span class="badge t-{{ p.tipo }}">{{ nomeTipo[p.tipo] }}</span>
-                    @if (p.nome) { <span class="pequeno suave nome">{{ p.nome }}</span> }</span>
-                  <span class="posicao-valor">
-                    <strong>{{ p.valorPeriodo | brl }}@if (p.precoAproximado) { <span class="aprox">≈</span> }</strong>
-                    <span class="pequeno" [class]="cls(p.resultadoPeriodo)">
-                      @if (p.resultadoIndisponivel) { sem histórico } @else {
-                        {{ p.resultadoPeriodo | brl: true }}@if ((p.quantidadePeriodo > 0 || p.valorInicio > 0) && !ehRendaFixa(p)) { · {{ p.rentabilidadePeriodo | pct: true }} }
-                      }
-                    </span>
-                  </span>
-                </a>
-                <div class="posicao-meta pequeno suave">
-                  @if (!ehRendaFixa(p) && p.quantidadePeriodo) { {{ p.quantidadePeriodo | qtd }} × PM {{ p.precoMedio | brl }} · }
-                  @if (p.participacaoPeriodo !== undefined && p.quantidadePeriodo > 0) { {{ p.participacaoPeriodo | pct }} da carteira }
-                </div>
-                <details class="posicao-mais">
-                  <summary>Detalhes</summary>
-                  <dl>
-                    @if (p.quantidade > 0 && !ehRendaFixa(p)) {
-                      <div><dt>Cotação</dt><dd><input class="cot" type="number" inputmode="decimal" step="0.01" min="0" #cm [value]="p.cotacao ?? ''" placeholder="—" (change)="salvarCotacao(p.ticker, cm.value)" /></dd></div>
-                    }
-                    <div><dt>Custo</dt><dd>{{ p.custoPeriodo | brl }}</dd></div>
-                    <div><dt>Realizado</dt><dd [class]="cls(p.realizadoPeriodo)">{{ p.realizadoPeriodo | brl: true }}</dd></div>
-                    <div><dt>Proventos</dt><dd>{{ p.proventosPeriodo | brl }}</dd></div>
-                  </dl>
-                  <button class="btn btn-perigo btn-mini" type="button" (click)="remover(p.ticker)">Remover da carteira</button>
-                </details>
-              </li>
+              <li [class.inativa]="p.quantidadePeriodo <= 0"><a class="item" [routerLink]="['/carteira', p.ticker]">
+                <span class="t">{{ p.ticker }}</span><span class="v">{{ p.valorPeriodo | brl }}</span>
+                <span class="s">{{ nomeTipo[p.tipo] }}@if (p.participacaoPeriodo !== undefined && p.quantidadePeriodo > 0) { · {{ p.participacaoPeriodo | pct }} }</span>
+                <span class="x" [class]="cls(p.resultadoPeriodo)">@if (p.resultadoIndisponivel) { sem histórico } @else { {{ p.resultadoPeriodo | brl: true }}@if ((p.quantidadePeriodo > 0 || p.valorInicio > 0) && !ehRendaFixa(p)) { · {{ p.rentabilidadePeriodo | pct: true }} } }</span>
+              </a></li>
             }
-            <li class="posicao total">
-              <span>Total ({{ linhas().length }})</span>
-              <span class="posicao-valor"><strong>{{ totais().mercado | brl }}</strong>
-                <span class="pequeno" [class]="cls(totais().resultado)">{{ totais().resultado | brl: true }} · {{ totais().rent === null ? '—' : (totais().rent | pct: true) }}</span></span>
-            </li>
           </ul>
           <div class="tabela-wrap so-desktop">
             <table>
@@ -171,32 +121,33 @@ type Coluna = keyof PosicaoPeriodo;
               </tfoot>
             </table>
           </div>
-          <details class="nota pequeno suave">
+          <details class="nota pequeno suave so-desktop">
             <summary>Como ler os números</summary>
             <strong>{{ r.periodo.rotulo }}</strong>@if (r.periodo.inicio) { ({{ r.periodo.inicio | dataBr }} a {{ r.periodo.fim ? (r.periodo.fim | dataBr) : 'hoje' }}) }:
             @if (r.periodo.id === 'total') { custo, valor e resultado são os de hoje. }
             @else {
               custo e valor de mercado são os do <em>fim</em> do período; Resultado é a variação do resultado não realizado desde o início;
               % é (Resultado + Realizado) ÷ (valor no início + compras no período). Resultado + Realizado + Proventos = ganho total no período.
-              @if (r.semHistorico.length) { <span class="aprox">≈</span> {{ r.semHistorico.length }} ativo(s) sem histórico de cotação neste período — resultado do período não calculado (o total acima exclui esses ativos). O histórico é buscado automaticamente; se persistir, clique em "Atualizar cotações (brapi)". }
+              @if (r.semHistorico.length) { <span class="aprox">≈</span> {{ r.semHistorico.length | plural: 'ativo' : 'ativos' }} sem histórico de cotação neste período — resultado do período não calculado (o total acima exclui esses ativos). O histórico é buscado automaticamente; se persistir, clique em "Atualizar cotações (brapi)". }
             }
             Edite a cotação direto na tabela (Enter ou sair do campo para salvar). Renda fixa da B3 (CDB, LCI…) vale pelo último preço unitário conhecido (aplicação ou resgate); a quantidade em unidades não tem significado de preço, por isso não aparece.
             O rodapé soma as linhas mostradas (filtro e busca); o resumo no topo inclui também posições encerradas no realizado e nos proventos.
           </details>
         } @else {
-          <p class="vazio">Nenhum ativo para mostrar. <a routerLink="/importar">Importar planilhas</a></p>
+          <div class="sem-nada">{{ filtrando() ? 'Nenhum ativo com esse filtro.' : 'Nenhum ativo na carteira.' }}<br />
+            @if (filtrando()) { <button class="btn" type="button" (click)="limparFiltro()">Limpar filtro</button> } @else { <a class="btn btn-primario" routerLink="/importar">Importar da B3</a> }</div>
         }
       </section>
 
-      @if (porClasse().length > 1) {
-        <section class="card">
-          <h2>Por classe de ativo</h2>
+      @if (porClasse().length) {
+        <section class="card" [class.so-desktop]="visao() !== 'classes'">
+          <h2 class="so-desktop">Por classe de ativo</h2>
           <ul class="lista-classes so-movel">
             @for (c of porClasse(); track c.tipo) {
               <li>
-                <button class="btn-linha" type="button" (click)="tipo.set(c.tipo)">
+                <button class="btn-linha" type="button" (click)="tipo.set(c.tipo); visao.set('ativos')">
                   <span class="badge t-{{ c.tipo }}">{{ nomeTipo[c.tipo] }}</span>
-                  <span class="pequeno suave">{{ c.ativos }} ativo(s)</span>
+                  <span class="pequeno suave">{{ c.ativos | plural: 'ativo' : 'ativos' }}</span>
                   <span class="num">{{ c.mercado | brl }}</span>
                 </button>
                 <div class="barra"><span [style.width.%]="(c.peso ?? 0) * 100"></span></div>
@@ -213,7 +164,7 @@ type Coluna = keyof PosicaoPeriodo;
             <tbody>
               @for (c of porClasse(); track c.tipo) {
                 <tr>
-                  <td><button class="btn-link" type="button" (click)="tipo.set(c.tipo)"><span class="badge t-{{ c.tipo }}">{{ nomeTipo[c.tipo] }}</span></button> <span class="pequeno suave">{{ c.ativos }} ativo(s)</span></td>
+                  <td><button class="btn-link" type="button" (click)="tipo.set(c.tipo)"><span class="badge t-{{ c.tipo }}">{{ nomeTipo[c.tipo] }}</span></button> <span class="pequeno suave">{{ c.ativos | plural: 'ativo' : 'ativos' }}</span></td>
                   <td class="num">{{ c.mercado | brl }}</td><td class="num">{{ c.custo | brl }}</td>
                   <td class="num" [class]="cls(c.resultado)">{{ c.resultado | brl: true }}</td>
                   <td class="num" [class]="cls(c.rent)">{{ c.rent === null ? '—' : (c.rent | pct: true) }}</td>
@@ -235,37 +186,53 @@ type Coluna = keyof PosicaoPeriodo;
           </table></div>
         </section>
       }
-
-      @if (periodo() === 'total' && tipo() === 'TODOS') { <app-rentabilidade serie="real" /> }
-
-      @if (removidos().length) {
-        <section class="card">
-          <details>
-            <summary>{{ removidos().length }} ativo(s) removido(s) da carteira</summary>
-            <p class="pequeno suave">Fora das posições, do IR, das metas e das simulações. As movimentações continuam guardadas e reimportar planilhas não traz o ativo de volta.</p>
-            <table>
-              <tbody>
-                @for (a of removidos(); track a.ticker) {
-                  <tr>
-                    <td><strong>{{ a.ticker }}</strong> <span class="pequeno suave">{{ a.nome }}</span></td>
-                    <td class="num"><button class="btn pequeno" type="button" (click)="restaurar(a.ticker)">Restaurar</button></td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </details>
-        </section>
+      @if (visao() === 'classes' && tipo() !== 'TODOS') {
+        <section class="card sem-nada so-movel">Mostrando só {{ resumoFiltro() }}.<br /><button class="btn" type="button" (click)="limparFiltro()">Ver todas as classes</button></section>
       }
 
-      @if (r.avisos.length) {
-        <section class="card">
-          <details>
-            <summary>{{ r.avisos.length }} aviso(s) de histórico incompleto</summary>
-            <ul class="lista-simples pequeno">
-              @for (a of r.avisos; track $index) { <li>{{ a }}</li> }
-            </ul>
-          </details>
-        </section>
+      @if (tipo() === 'TODOS' || visao() === 'rentabilidade') { <div [class.so-desktop]="visao() !== 'rentabilidade'"><app-rentabilidade serie="real" /></div> }
+
+      <div class="acoes so-desktop">
+        @if (removidos().length) { <button class="btn btn-mini" type="button" (click)="folha.set('removidos')">{{ removidos().length | plural: 'ativo' : 'ativos' }} removido(s)</button> }
+        @if (r.avisos.length) { <button class="btn btn-mini" type="button" (click)="folha.set('avisos')">{{ r.avisos.length | plural: 'aviso' : 'avisos' }} de histórico</button> }
+      </div>
+
+      @if (folha() === 'filtro') {
+        <app-folha titulo="Filtrar ativos" (fechar)="folha.set(null)">
+          <div class="campo"><label for="fm-busca">Buscar</label><input id="fm-busca" type="search" placeholder="Código ou nome" autocomplete="off" #bm [value]="filtro()" (input)="filtro.set(bm.value)" /></div>
+          <div class="campo"><label>Classe</label><div class="chips">
+            <button class="chip" type="button" [class.ativo]="tipo() === 'TODOS'" (click)="tipo.set('TODOS')">Todas</button>
+            @for (t of tiposPresentes(); track t) { <button class="chip" type="button" [class.ativo]="tipo() === t" (click)="tipo.set(t)">{{ nomeTipo[t] }}</button> }
+          </div></div>
+          <div class="campo"><label>Ordenar por</label><div class="chips">
+            @for (c of ordensMovel; track c.k) { <button class="chip" type="button" [class.ativo]="ordem().col === c.k" (click)="ordem.set({ col: c.k, dir: c.k === 'ticker' ? 1 : -1 })">{{ c.t }}</button> }
+          </div></div>
+          <label class="check" style="margin-top: 14px"><input type="checkbox" [checked]="encerradas()" (change)="encerradas.set(!encerradas())" /> Mostrar posições encerradas</label>
+          <div rodape class="acoes"><button class="btn" type="button" (click)="limparFiltro()">Limpar</button><button class="btn btn-primario" type="button" (click)="folha.set(null); visao.set('ativos')">Ver {{ linhas().length | plural: 'ativo' : 'ativos' }}</button></div>
+        </app-folha>
+      }
+      @if (folha() === 'removidos') {
+        <app-folha titulo="Ativos removidos" (fechar)="folha.set(null)">
+          <p class="pequeno suave">Fora das posições e do IR. As movimentações continuam guardadas, e importar de novo não traz o ativo de volta.</p>
+          <ul class="lista">
+            @for (a of removidos(); track a.ticker) {
+              <li><div class="item"><span class="t">{{ a.ticker }}</span><button class="btn" style="grid-row: span 2" type="button" (click)="restaurar(a.ticker)">Restaurar</button><span class="s">{{ a.nome }}</span></div></li>
+            } @empty { <li class="sem-nada">Nenhum ativo removido.</li> }
+          </ul>
+        </app-folha>
+      }
+      @if (folha() === 'avisos') {
+        <app-folha titulo="Avisos do histórico" (fechar)="folha.set(null)">
+          <ul class="lista">@for (a of r.avisos; track $index) { <li style="padding: 12px 0">{{ a }}</li> }</ul>
+        </app-folha>
+      }
+      @if (folha() === 'numeros') {
+        <app-folha titulo="Como ler os números" (fechar)="folha.set(null)">
+          <p><strong>{{ r.periodo.rotulo }}</strong>@if (r.periodo.inicio) { vai de {{ r.periodo.inicio | dataBr }} a {{ r.periodo.fim ? (r.periodo.fim | dataBr) : 'hoje' }} }.</p>
+          <p>O resultado é quanto as posições variaram no período. A porcentagem soma o que você realizou em vendas e divide pelo valor no início mais as compras.</p>
+          <p>Proventos aparecem à parte e não entram no resultado.</p>
+          <p>A renda fixa da B3 vale pelo último preço unitário conhecido.</p>
+        </app-folha>
       }
     }
   `,
@@ -277,23 +244,43 @@ export class CarteiraPage {
   protected readonly cls = sinalClasse;
 
   protected readonly tipo = signal<TipoAtivo | 'TODOS'>('TODOS');
-  protected readonly periodo = signal<PeriodoId>('total');
+  protected readonly periodo = signal<PeriodoId>('mes');
   protected readonly periodos = PERIODOS;
+  protected readonly periodosCurtos: Opcao<PeriodoId>[] = [
+    { id: 'mes', rotulo: 'Mês' }, { id: 'mes_anterior', rotulo: 'Anterior' }, { id: '3m', rotulo: '3M' }, { id: 'ano', rotulo: 'Ano' }, { id: 'total', rotulo: 'Tudo' },
+  ];
+  protected readonly visoes: Opcao<'ativos' | 'classes' | 'rentabilidade'>[] = [
+    { id: 'ativos', rotulo: 'Ativos' }, { id: 'classes', rotulo: 'Classes' }, { id: 'rentabilidade', rotulo: 'Rentabilidade' },
+  ];
+  protected readonly visao = signal<'ativos' | 'classes' | 'rentabilidade'>('ativos');
+  protected readonly folha = signal<'filtro' | 'removidos' | 'avisos' | 'numeros' | null>(null);
+  private readonly tela = inject(TelaService);
+  protected readonly filtrando = computed(() => this.tipo() !== 'TODOS' || !!this.filtro().trim() || this.encerradas());
+  protected readonly resumoFiltro = computed(() =>
+    [this.tipo() === 'TODOS' ? '' : NOME_TIPO[this.tipo() as TipoAtivo], this.filtro().trim() && `"${this.filtro().trim()}"`, this.encerradas() && 'com encerradas'].filter(Boolean).join(' · '),
+  );
+  /** A porcentagem do período inclui o que foi realizado em vendas; o valor em reais ao lado dela também. */
+  protected doPeriodo(s: { resultado: number; realizado: number }) {
+    return this.periodo() === 'total' ? s.resultado : s.resultado + s.realizado;
+  }
+  protected limparFiltro() {
+    this.tipo.set('TODOS');
+    this.filtro.set('');
+    this.encerradas.set(false);
+  }
   private readonly ativosRes = recurso<Ativo[]>(() => `${API}/ativos`);
   protected readonly removidos = computed(() => (this.ativosRes.value() ?? []).filter((a) => a.ignorado));
   protected readonly filtro = signal('');
   protected readonly encerradas = signal(false);
-  protected readonly ordem = signal<{ col: Coluna; dir: 1 | -1 }>({ col: 'valorMercado', dir: -1 });
+  protected readonly ordem = signal<{ col: Coluna; dir: 1 | -1 }>({ col: 'valorPeriodo', dir: -1 });
   protected readonly atualizando = signal(false);
-  protected readonly status = signal<StatusCotacoes | null>(null);
-  protected readonly mensagem = signal<{ tipo: string; texto: string } | null>(null);
 
   protected readonly ordensMovel: { k: Coluna; t: string }[] = [
-    { k: 'valorPeriodo', t: 'valor' },
-    { k: 'resultadoPeriodo', t: 'resultado' },
-    { k: 'rentabilidadePeriodo', t: '%' },
-    { k: 'proventosPeriodo', t: 'proventos' },
-    { k: 'ticker', t: 'nome' },
+    { k: 'valorPeriodo', t: 'Valor' },
+    { k: 'resultadoPeriodo', t: 'Resultado' },
+    { k: 'rentabilidadePeriodo', t: 'Rentabilidade' },
+    { k: 'proventosPeriodo', t: 'Proventos' },
+    { k: 'ticker', t: 'Código' },
   ];
 
   protected readonly colunas: { k: Coluna; t: string; num: boolean }[] = [
@@ -396,7 +383,7 @@ export class CarteiraPage {
   });
 
   protected async remover(ticker: string) {
-    if (!confirm(`Remover ${ticker} da carteira?\n\nAs posições, vendas e proventos dele deixam de entrar nos totais, no IR e nas metas. As movimentações não são apagadas e você pode restaurar depois.`)) return;
+    if (!(await this.tela.confirmar(`Remover ${ticker}?`, 'Posição, vendas e proventos dele deixam de entrar nos totais e no IR. As movimentações não são apagadas e você pode restaurar depois.', 'Remover'))) return;
     await this.alterarIgnorado(ticker, true);
   }
 
@@ -409,9 +396,9 @@ export class CarteiraPage {
       await this.api.salvarAtivo(ticker, { ignorado });
       this.res.reload();
       this.ativosRes.reload();
-      this.mensagem.set({ tipo: 'aviso-ok', texto: ignorado ? `${ticker} removido da carteira.` : `${ticker} restaurado na carteira.` });
+      this.tela.avisar(ignorado ? `${ticker} removido da carteira.` : `${ticker} restaurado na carteira.`, 'aviso-ok');
     } catch (e) {
-      this.mensagem.set({ tipo: 'aviso-erro', texto: msgErro(e) });
+      this.tela.avisar(msgErro(e), 'aviso-erro');
     }
   }
 
@@ -433,16 +420,15 @@ export class CarteiraPage {
       await this.api.salvarCotacao(ticker, preco);
       this.res.reload();
     } catch (e) {
-      this.mensagem.set({ tipo: 'aviso-erro', texto: msgErro(e) });
+      this.tela.avisar(msgErro(e), 'aviso-erro');
     }
   }
 
   protected async atualizarCotacoes() {
     this.atualizando.set(true);
-    this.mensagem.set(null);
     try {
       const msg = resumoCotacoes(await this.api.atualizarCotacoes());
-      this.mensagem.set(msg);
+      this.tela.avisar(msg.texto, msg.tipo);
       if (this.periodo() !== 'total' && msg.tipo !== 'aviso-erro') {
         // Evolução do período precisa dos fechamentos diários; pode levar um pouco (limite da brapi: ~20 chamadas/min)
         const h = await this.api.buscarHistorico(this.periodo());
@@ -451,12 +437,11 @@ export class CarteiraPage {
         else partes.push(`Histórico de preços atualizado para ${h.atualizados.length} ativo(s).`);
         if (h.limitadoPeloPlano) partes.push('Seu plano da brapi cobre só os últimos meses de histórico (3 no gratuito); antes disso o app usa o último preço de negociação (≈).');
         if (h.falhas.length) partes.push(`Sem histórico: ${h.falhas.map((f) => f.ticker).join(', ')}.`);
-        this.mensagem.set({ tipo: h.interrompidoPor || h.falhas.length || h.limitadoPeloPlano ? 'aviso-alerta' : msg.tipo, texto: partes.join(' ') });
+        this.tela.avisar(partes.join(' '), h.interrompidoPor || h.falhas.length || h.limitadoPeloPlano ? 'aviso-alerta' : msg.tipo);
       }
       this.res.reload();
-      this.carregarStatus();
     } catch (e) {
-      this.mensagem.set({ tipo: 'aviso-erro', texto: msgErro(e) });
+      this.tela.avisar(msgErro(e), 'aviso-erro');
     } finally {
       this.atualizando.set(false);
     }
@@ -465,7 +450,18 @@ export class CarteiraPage {
   private readonly historicoTentado = new Set<string>();
 
   constructor() {
-    this.carregarStatus();
+    this.tela.usar({
+      atualizar: () => this.atualizarCotacoes(),
+      atalhos: () => [
+        { rotulo: 'Buscar e filtrar', icone: 'buscar', fn: () => this.folha.set('filtro') },
+        { rotulo: 'Atualizar cotações', icone: 'atualizar', fn: () => this.atualizarCotacoes(), desabilitada: this.atualizando() },
+      ],
+      menu: () => [
+        { rotulo: 'Como ler os números', fn: () => this.folha.set('numeros') },
+        ...(this.removidos().length ? [{ rotulo: 'Ativos removidos', detalhe: `${this.removidos().length} fora da carteira`, fn: () => this.folha.set('removidos') }] : []),
+        ...(this.res.value()?.avisos.length ? [{ rotulo: 'Avisos do histórico', detalhe: `${this.res.value()!.avisos.length} sobre movimentações incompletas`, fn: () => this.folha.set('avisos') }] : []),
+      ],
+    });
     // Período sem cotações do início: busca o histórico na brapi sozinho (uma tentativa por período)
     effect(() => {
       const r = this.res.value();
@@ -483,16 +479,12 @@ export class CarteiraPage {
       const partes = [h.interrompidoPor ? `Histórico interrompido: ${h.interrompidoPor}` : `Histórico de preços buscado para ${h.atualizados.length} ativo(s).`];
       if (h.limitadoPeloPlano) partes.push('Seu plano da brapi cobre só os últimos meses de histórico (3 no gratuito).');
       if (h.falhas.length) partes.push(`Sem histórico: ${h.falhas.map((f) => `${f.ticker} (${f.erro})`).join(', ')}.`);
-      this.mensagem.set({ tipo: h.interrompidoPor || h.falhas.length ? 'aviso-alerta' : 'aviso-ok', texto: partes.join(' ') });
+      if (h.interrompidoPor || h.falhas.length) this.tela.avisar(partes.join(' '), 'aviso-alerta');
       this.res.reload();
     } catch (e) {
-      this.mensagem.set({ tipo: 'aviso-erro', texto: `Não consegui buscar o histórico: ${msgErro(e)}` });
+      this.tela.avisar(`Não consegui buscar o histórico: ${msgErro(e)}`, 'aviso-erro');
     } finally {
       this.atualizando.set(false);
     }
-  }
-
-  private carregarStatus() {
-    this.api.statusCotacoes().then((s) => this.status.set(s)).catch(() => {});
   }
 }

@@ -1,0 +1,53 @@
+import { DestroyRef, inject, Injectable, signal } from '@angular/core';
+
+export type Icone = 'atualizar' | 'mais' | 'buscar' | 'filtro' | 'ajustes' | 'editar';
+export interface AcaoTela {
+  rotulo: string;
+  fn: () => unknown;
+  icone?: Icone;
+  detalhe?: string;
+  perigo?: boolean;
+  desabilitada?: boolean;
+}
+/** O que a tela aberta coloca na moldura do celular (barra do topo, menu "⋯", botão flutuante). Funções: reagem aos signals. */
+export interface ConfigTela {
+  titulo?: () => string | undefined;
+  atalhos?: () => AcaoTela[];
+  menu?: () => AcaoTela[];
+  principal?: () => AcaoTela | null;
+  /** Puxar a tela para baixo. */
+  atualizar?: () => unknown;
+}
+export interface Confirmacao { titulo: string; texto?: string; acao: string; perigo: boolean; responder: (ok: boolean) => void; }
+
+@Injectable({ providedIn: 'root' })
+export class TelaService {
+  readonly config = signal<ConfigTela>({});
+  readonly aviso = signal<{ tipo: string; texto: string; id: number } | null>(null);
+  readonly confirmacao = signal<Confirmacao | null>(null);
+  private relogio?: ReturnType<typeof setTimeout>;
+
+  /** Chamar no construtor da página; sai sozinho quando ela fecha. */
+  usar(c: ConfigTela) {
+    this.config.set(c);
+    inject(DestroyRef).onDestroy(() => this.config.update((x) => (x === c ? {} : x)));
+  }
+
+  /** Mensagem rápida que some sozinha (erros ficam mais tempo). */
+  avisar(texto: string, tipo = 'aviso-ok') {
+    clearTimeout(this.relogio);
+    this.aviso.set({ tipo, texto, id: Date.now() });
+    this.relogio = setTimeout(() => this.aviso.set(null), tipo === 'aviso-ok' ? 3500 + texto.length * 25 : 7000 + texto.length * 40);
+  }
+  fecharAviso() {
+    clearTimeout(this.relogio);
+    this.aviso.set(null);
+  }
+
+  confirmar(titulo: string, texto = '', acao = 'Confirmar', perigo = true): Promise<boolean> {
+    this.confirmacao()?.responder(false);
+    return new Promise((r) =>
+      this.confirmacao.set({ titulo, texto, acao, perigo, responder: (ok) => { this.confirmacao.set(null); r(ok); } }),
+    );
+  }
+}

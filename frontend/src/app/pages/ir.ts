@@ -1,112 +1,105 @@
 import { recurso } from '../core/atualizacao';
 import { Component, computed, effect, inject, signal } from '@angular/core';
-import { AnoService } from '../core/ano.service';
 import { API, ApiService, msgErro } from '../core/api.service';
-import { ConfigIR, RelatorioIR } from '../core/models';
+import { ApuracaoMensal, ConfigIR, RelatorioIR } from '../core/models';
+import { mesAtual } from '../core/periodo';
+import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../shared/estado.component';
+import { FolhaComponent } from '../shared/folha.component';
+import { MesComponent, nomeDoMes } from '../shared/mes.component';
 import { FORMATOS, sinalClasse } from '../shared/formatos';
 
 @Component({
   selector: 'app-ir',
-  imports: [EstadoComponent, ...FORMATOS],
+  imports: [EstadoComponent, FolhaComponent, MesComponent, ...FORMATOS],
   template: `
-    <header class="page-header">
-      <div>
-        <h1>Imposto de renda</h1>
-        <p class="suave">Apuração mensal estimada de renda variável (swing e day trade).</p>
-      </div>
-      <div class="chips" role="group" aria-label="Ano">
-        @for (a of anos.opcoes; track a) {
-          <button class="chip" type="button" [class.ativo]="a === ano()" (click)="ano.set(a)">{{ a }}</button>
-        }
-      </div>
+    <header class="page-header so-desktop">
+      <div><h1>Imposto de renda</h1><p class="suave">Apuração mensal estimada de renda variável.</p></div>
+      <div class="acoes"><button class="btn" type="button" (click)="folha.set('ajustes')">Prejuízos anteriores</button><button class="btn" type="button" (click)="folha.set('regras')">Regras</button></div>
     </header>
-    <app-estado [carregando]="res.isLoading()" [erro]="res.error()" />
+    <app-mes [(mes)]="mes" />
+    <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
 
     @if (res.value(); as r) {
-      <section class="grid kpis">
-        <div class="card kpi"><div class="rotulo">Vendas de ações no ano</div><div class="valor">{{ r.resumo.vendasAcoes | brl }}</div></div>
-        <div class="card kpi"><div class="rotulo">Lucro isento (até R$ 20 mil/mês)</div><div class="valor pos">{{ r.resumo.lucroIsento | brl }}</div></div>
-        <div class="card kpi"><div class="rotulo">Imposto devido</div><div class="valor">{{ r.resumo.impostoDevido | brl }}</div><div class="sub">Já descontado o IRRF de {{ r.resumo.irrf | brl }}</div>@if (r.resumo.irRendaFixa > 0) { <div class="sub">+ {{ r.resumo.irRendaFixa | brl }} retido na renda fixa</div> }</div>
-        <div class="card kpi"><div class="rotulo">DARFs a pagar</div><div class="valor">{{ r.resumo.darfs | brl }}</div><div class="sub">Código 6015</div></div>
+      <section class="destaque">
+        <div class="rotulo">{{ (m()?.darf ?? 0) > 0 ? 'DARF a pagar' : 'Imposto do mês' }}</div>
+        <div class="valor">{{ (m()?.darf || m()?.impostoDevido || 0) | brl }}</div>
+        <div class="variacao"><span class="suave">
+          @if (m()?.darf) { Vence em {{ m()!.vencimentoDarf | dataBr }} · código 6015 }
+          @else if (m()?.saldoAcumuladoAbaixoMinimo) { Abaixo de R$ 10: acumula {{ m()!.saldoAcumuladoAbaixoMinimo | brl }} para o próximo mês }
+          @else { Nada a pagar }</span></div>
+        <div class="faixa">
+          <div><span>Lucro nas vendas</span><b [class]="cls(lucroMes())">{{ lucroMes() | brl: true }}</b></div>
+          <div><span>Prejuízo a compensar</span><b>{{ prejuizo(m()) | brl }}</b></div>
+        </div>
       </section>
 
-      @if (r.alertasDividendos.length) {
-        <div class="aviso aviso-alerta">
-          <strong>Dividendos acima de R$ 50 mil/mês por empresa (Lei 15.270/2025):</strong> retenção de 10% na fonte.
-          @for (a of r.alertasDividendos; track $index) {
-            <div>{{ a.mes | dataBr }} — {{ a.ticker }}: {{ a.valor | brl }} → retenção estimada {{ a.retencaoEstimada | brl }}</div>
-          }
-        </div>
+      <section class="card">
+        <div class="linha-dupla"><strong>Ainda pode vender sem imposto</strong><strong class="num">{{ margem() | brl }}</strong></div>
+        <div class="barra" [class.ambar]="usado() >= 0.8" role="progressbar" [attr.aria-valuenow]="Math.round(usado() * 100)" aria-valuemin="0" aria-valuemax="100"><span [style.width.%]="usado() * 100"></span></div>
+        <p class="pequeno suave" style="margin: 0">Você vendeu {{ (m()?.vendasAcoes ?? 0) | brl }} em ações no mês, de um limite de {{ r.config.limiteIsencaoAcoes | brl }}. ETF, BDR e FII não têm isenção.</p>
+      </section>
+
+      @for (a of alertasMes(); track $index) {
+        <div class="aviso aviso-alerta"><strong>{{ a.ticker }}</strong> pagou {{ a.valor | brl }} no mês. Acima de R$ 50 mil por empresa há retenção de 10%: cerca de {{ a.retencaoEstimada | brl }}.</div>
       }
 
       <section class="card">
-        <div class="acoes" style="justify-content: space-between; margin-bottom: 8px">
-          <h2 style="margin: 0">Apuração mês a mês</h2>
-          <label class="check" style="margin: 0">
-            <input type="checkbox" [checked]="soMovimento()" #sm (change)="soMovimento.set(sm.checked)" />
-            Só meses com operações
-          </label>
-        </div>
-        @if (meses().length) {
-          <div class="tabela-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Mês</th><th class="num">Vendas ações</th><th class="num">Lucro ações</th><th class="num">ETF/BDR</th><th class="num">FII</th>
-                  <th class="num">Day trade</th><th class="num">Prejuízo a compensar</th><th class="num">IRRF</th><th class="num">Imposto</th><th class="num">IR renda fixa</th><th class="num">DARF</th><th>Vencimento</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (m of meses(); track m.mes) {
-                  <tr>
-                    <td><strong>{{ m.mes | dataBr }}</strong></td>
-                    <td class="num">{{ m.vendasAcoes | brl }}</td>
-                    <td class="num">
-                      <span [class]="cls(m.lucroAcoes)">{{ m.lucroAcoes | brl: true }}</span>
-                      @if (m.vendasAcoes > 0 && m.isentoAcoes && m.lucroAcoes > 0) { <span class="badge badge-ok">isento</span> }
-                    </td>
-                    <td class="num" [class]="cls(m.lucroEtfBdr)">{{ m.lucroEtfBdr | brl: true }}</td>
-                    <td class="num" [class]="cls(m.lucroFII)">{{ m.lucroFII | brl: true }}</td>
-                    <td class="num" [class]="cls(m.lucroDayTrade)">{{ m.lucroDayTrade | brl: true }}</td>
-                    <td class="num">{{ m.prejuizoAcumuladoComum + m.prejuizoAcumuladoFII + m.prejuizoAcumuladoDT | brl }}</td>
-                    <td class="num">{{ m.irrf | brl }}</td>
-                    <td class="num">{{ m.impostoDevido | brl }}</td>
-                    <td class="num">{{ m.irRendaFixa | brl }}</td>
-                    <td class="num">
-                      @if (m.darf > 0) { <strong>{{ m.darf | brl }}</strong> }
-                      @else if (m.saldoAcumuladoAbaixoMinimo > 0) { <span class="badge badge-aviso" title="DARF abaixo de R$ 10 acumula para o mês seguinte">acumula {{ m.saldoAcumuladoAbaixoMinimo | brl }}</span> }
-                      @else { — }
-                    </td>
-                    <td>{{ m.vencimentoDarf | dataBr }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        } @else {
-          <p class="vazio">Sem vendas de renda variável em {{ r.ano }}.</p>
-        }
+        <h2>{{ r.ano }} até agora</h2>
+        <dl class="pares">
+          <div><dt>Imposto devido</dt><dd>{{ r.resumo.impostoDevido | brl }}</dd></div>
+          <div><dt>DARFs a pagar</dt><dd>{{ r.resumo.darfs | brl }}</dd></div>
+          <div><dt>Lucro isento</dt><dd class="pos">{{ r.resumo.lucroIsento | brl }}</dd></div>
+          <div><dt>Vendas de ações</dt><dd>{{ r.resumo.vendasAcoes | brl }}</dd></div>
+          @if (r.resumo.irrf) { <div><dt>IRRF já descontado</dt><dd>{{ r.resumo.irrf | brl }}</dd></div> }
+          @if (r.resumo.irRendaFixa) { <div><dt>Retido na renda fixa</dt><dd>{{ r.resumo.irRendaFixa | brl }}</dd></div> }
+        </dl>
       </section>
 
-      <section class="grid duas">
-        <details class="card recolhivel">
-          <summary><h2>Parâmetros da apuração</h2></summary>
-          <p class="pequeno suave">Informe prejuízos de anos anteriores ainda não compensados (valor positivo) para a compensação ser correta. O limite de isenção é o vigente em 2026.</p>
-          <div class="form-linha">
-            <div class="campo"><label for="lim">Limite de isenção em ações (R$/mês)</label><input id="lim" type="number" [value]="cfg().limiteIsencaoAcoes" #a (input)="campo('limiteIsencaoAcoes', a.value)" /></div>
-            <div class="campo"><label for="pc">Prejuízo anterior — operações comuns</label><input id="pc" type="number" [value]="cfg().prejuizoInicialComum" #b (input)="campo('prejuizoInicialComum', b.value)" /></div>
-            <div class="campo"><label for="pf">Prejuízo anterior — FII</label><input id="pf" type="number" [value]="cfg().prejuizoInicialFII" #c (input)="campo('prejuizoInicialFII', c.value)" /></div>
-            <div class="campo"><label for="pd">Prejuízo anterior — day trade</label><input id="pd" type="number" [value]="cfg().prejuizoInicialDT" #d (input)="campo('prejuizoInicialDT', d.value)" /></div>
-          </div>
-          <div class="acoes" style="margin-top: 12px">
-            <button class="btn btn-primario" (click)="salvar()">Salvar e recalcular</button>
-            @if (msg(); as m) { <span [class]="m.ok ? 'pos' : 'neg'">{{ m.texto }}</span> }
-          </div>
-        </details>
-        <details class="card recolhivel">
-          <summary><h2>Regras consideradas</h2></summary>
-          <ul class="lista-simples pequeno">
+      <section class="card">
+        <h2>Meses com vendas</h2>
+        <ul class="lista">
+          @for (x of meses(); track x.mes) {
+            <li><button class="item" type="button" (click)="detalhe.set(x)">
+              <span class="t">{{ nomeDoMes(x.mes) }}</span><span class="v" [class]="cls(lucro(x))">{{ lucro(x) | brl: true }}</span>
+              <span class="s">@if (x.darf > 0) { DARF de {{ x.darf | brl }} } @else if (x.impostoDevido > 0) { Imposto de {{ x.impostoDevido | brl }} } @else if (x.lucroIsento > 0) { Isento } @else { Sem imposto }</span>
+              <span class="x">vendas {{ x.vendasAcoes + x.vendasEtfBdr + x.vendasFII + x.vendasDayTrade | brl }}</span>
+            </button></li>
+          } @empty { <li class="sem-nada">Nenhuma venda de renda variável em {{ r.ano }}.</li> }
+        </ul>
+      </section>
+      <p class="pequeno suave">Estimativa para planejamento. Confira com seu informe de rendimentos ou contador antes de pagar.</p>
+
+      @if (detalhe(); as x) {
+        <app-folha [titulo]="nomeDoMes(x.mes)" (fechar)="detalhe.set(null)">
+          <dl class="pares">
+            <div><dt>Vendas de ações</dt><dd>{{ x.vendasAcoes | brl }}</dd></div>
+            <div><dt>Lucro em ações @if (x.isentoAcoes && x.lucroAcoes > 0) { <span class="badge badge-ok">isento</span> }</dt><dd [class]="cls(x.lucroAcoes)">{{ x.lucroAcoes | brl: true }}</dd></div>
+            @if (x.vendasEtfBdr || x.lucroEtfBdr) { <div><dt>Lucro em ETF e BDR</dt><dd [class]="cls(x.lucroEtfBdr)">{{ x.lucroEtfBdr | brl: true }}</dd></div> }
+            @if (x.vendasFII || x.lucroFII) { <div><dt>Lucro em FII</dt><dd [class]="cls(x.lucroFII)">{{ x.lucroFII | brl: true }}</dd></div> }
+            @if (x.vendasDayTrade || x.lucroDayTrade) { <div><dt>Lucro em day trade</dt><dd [class]="cls(x.lucroDayTrade)">{{ x.lucroDayTrade | brl: true }}</dd></div> }
+            <div><dt>Prejuízo a compensar</dt><dd>{{ prejuizo(x) | brl }}</dd></div>
+            @if (x.irrf) { <div><dt>IRRF</dt><dd>{{ x.irrf | brl }}</dd></div> }
+            @if (x.irRendaFixa) { <div><dt>Retido na renda fixa</dt><dd>{{ x.irRendaFixa | brl }}</dd></div> }
+            <div><dt>Imposto</dt><dd>{{ x.impostoDevido | brl }}</dd></div>
+            <div><dt>DARF</dt><dd>@if (x.darf > 0) { {{ x.darf | brl }}, vence {{ x.vencimentoDarf | dataBr }} } @else if (x.saldoAcumuladoAbaixoMinimo > 0) { acumula {{ x.saldoAcumuladoAbaixoMinimo | brl }} } @else { Nenhuma }</dd></div>
+          </dl>
+        </app-folha>
+      }
+    }
+    @if (folha() === 'ajustes') {
+      <app-folha titulo="Prejuízos e limite" (fechar)="folha.set(null)">
+        <p class="pequeno suave">Informe os prejuízos de anos anteriores que ainda não foram compensados, em valor positivo.</p>
+        <div class="campo"><label for="pc">Operações comuns (R$)</label><input id="pc" type="number" inputmode="decimal" [value]="cfg().prejuizoInicialComum" #b (input)="campo('prejuizoInicialComum', b.value)" /></div>
+        <div class="campo"><label for="pf">FII (R$)</label><input id="pf" type="number" inputmode="decimal" [value]="cfg().prejuizoInicialFII" #c (input)="campo('prejuizoInicialFII', c.value)" /></div>
+        <div class="campo"><label for="pd">Day trade (R$)</label><input id="pd" type="number" inputmode="decimal" [value]="cfg().prejuizoInicialDT" #d (input)="campo('prejuizoInicialDT', d.value)" /></div>
+        <div class="campo"><label for="lim">Limite de isenção em ações (R$ por mês)</label><input id="lim" type="number" inputmode="decimal" [value]="cfg().limiteIsencaoAcoes" #a (input)="campo('limiteIsencaoAcoes', a.value)" /></div>
+        <div rodape class="acoes"><button class="btn btn-primario" type="button" (click)="salvar()">Salvar e recalcular</button></div>
+      </app-folha>
+    }
+    @if (folha() === 'regras') {
+      <app-folha titulo="Regras consideradas" (fechar)="folha.set(null)">
+          <ul class="lista-simples">
             <li><strong>Ações:</strong> 15%; isentas quando o total vendido no mês é até R$ 20.000 (o limite considera o valor vendido, não o lucro). Acima disso, todo o lucro do mês é tributado.</li>
             <li><strong>ETF e BDR:</strong> 15%, sem isenção.</li>
             <li><strong>FII:</strong> 20%, sem isenção, prejuízo só compensa com FII.</li>
@@ -115,30 +108,52 @@ import { FORMATOS, sinalClasse } from '../shared/formatos';
             <li><strong>DARF</strong> abaixo de R$ 10 é acumulado para o mês seguinte.</li>
             <li>Renda fixa (CDB, LCI…) é tributada na fonte e não entra aqui.</li>
           </ul>
-          <div class="aviso aviso-info" style="margin: 10px 0 0">Estimativa para planejamento. Confira com seu informe de rendimentos ou contador antes de pagar o DARF.</div>
-        </details>
-      </section>
+      </app-folha>
     }
   `,
 })
 export class IrPage {
   private readonly api = inject(ApiService);
-  protected readonly anos = inject(AnoService);
-  protected readonly ano = this.anos.ano;
+  private readonly tela = inject(TelaService);
+  protected readonly Math = Math;
+  protected readonly nomeDoMes = nomeDoMes;
+  /** Abre no mês atual; o ano da apuração é o do mês escolhido. */
+  protected readonly mes = signal(mesAtual());
+  protected readonly ano = computed(() => Number(this.mes().slice(0, 4)));
+  protected readonly folha = signal<'ajustes' | 'regras' | null>(null);
+  protected readonly detalhe = signal<ApuracaoMensal | null>(null);
+  protected readonly m = computed(() => this.res.value()?.meses.find((x) => x.mes === this.mes()) ?? null);
+  protected lucro(x: ApuracaoMensal) {
+    return x.lucroAcoes + x.lucroEtfBdr + x.lucroFII + x.lucroDayTrade;
+  }
+  protected readonly lucroMes = computed(() => (this.m() ? this.lucro(this.m()!) : 0));
+  protected prejuizo(x: ApuracaoMensal | null) {
+    return x ? x.prejuizoAcumuladoComum + x.prejuizoAcumuladoFII + x.prejuizoAcumuladoDT : 0;
+  }
+  /** Quanto ainda dá para vender em ações no mês sem perder a isenção. */
+  protected readonly margem = computed(() => Math.max(0, (this.res.value()?.config.limiteIsencaoAcoes ?? 0) - (this.m()?.vendasAcoes ?? 0)));
+  protected readonly usado = computed(() => {
+    const limite = this.res.value()?.config.limiteIsencaoAcoes ?? 0;
+    return limite > 0 ? Math.min(1, (this.m()?.vendasAcoes ?? 0) / limite) : 1;
+  });
+  protected readonly alertasMes = computed(() => (this.res.value()?.alertasDividendos ?? []).filter((a) => a.mes.startsWith(this.mes())));
   protected readonly res = recurso<RelatorioIR>(() => `${API}/ir?ano=${this.ano()}`);
   protected readonly cls = sinalClasse;
   protected readonly cfg = signal<ConfigIR>({ prejuizoInicialComum: 0, prejuizoInicialFII: 0, prejuizoInicialDT: 0, limiteIsencaoAcoes: 20000 });
-  protected readonly msg = signal<{ ok: boolean; texto: string } | null>(null);
   private readonly cfgServidor = computed(() => this.res.value()?.config);
-  protected readonly soMovimento = signal(true);
-  protected readonly meses = computed(() => {
-    const todos = this.res.value()?.meses ?? [];
-    return this.soMovimento()
-      ? todos.filter((m) => m.vendasAcoes || m.lucroAcoes || m.lucroEtfBdr || m.lucroFII || m.lucroDayTrade || m.darf || m.impostoDevido || m.lucroRendaFixa)
-      : todos;
-  });
+  protected readonly meses = computed(() =>
+    (this.res.value()?.meses ?? [])
+      .filter((m) => m.vendasAcoes || m.vendasEtfBdr || m.vendasFII || m.vendasDayTrade || m.lucroAcoes || m.lucroEtfBdr || m.lucroFII || m.lucroDayTrade || m.darf || m.impostoDevido)
+      .sort((a, b) => b.mes.localeCompare(a.mes)),
+  );
 
   constructor() {
+    this.tela.usar({
+      menu: () => [
+        { rotulo: 'Prejuízos anteriores e limite', fn: () => this.folha.set('ajustes') },
+        { rotulo: 'Regras consideradas', fn: () => this.folha.set('regras') },
+      ],
+    });
     effect(() => {
       const c = this.cfgServidor();
       if (c) this.cfg.set({ ...c });
@@ -152,10 +167,11 @@ export class IrPage {
   protected async salvar() {
     try {
       await this.api.salvarConfigIR(this.cfg());
-      this.msg.set({ ok: true, texto: 'Salvo.' });
+      this.folha.set(null);
+      this.tela.avisar('Imposto recalculado.');
       this.res.reload();
     } catch (e) {
-      this.msg.set({ ok: false, texto: msgErro(e) });
+      this.tela.avisar(msgErro(e), 'aviso-erro');
     }
   }
 }

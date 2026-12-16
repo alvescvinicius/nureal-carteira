@@ -31,9 +31,23 @@ export class GraficoComponent {
       this.chart?.destroy();
       this.chart = new Chart(el, {
         ...cfg,
-        options: { responsive: true, maintainAspectRatio: false, ...cfg.options },
+        options: this.paraTela({ responsive: true, maintainAspectRatio: false, ...cfg.options }),
       });
     });
     inject(DestroyRef).onDestroy(() => this.chart?.destroy());
+  }
+
+  /** Celular: legenda embaixo e compacta, menos datas, sem eixo da direita e sem textos inclinados. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private paraTela(o: any): any {
+    if (!matchMedia('(max-width: 860px)').matches) return o;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const scales: any = Object.fromEntries(Object.entries(o.scales ?? {}).map(([id, e]: [string, any]) => {
+      const deitado = o.indexAxis === 'y';
+      const ticks = { ...e.ticks, maxRotation: 0, font: { size: 11 }, ...(id === 'x' ? { maxTicksLimit: deitado ? 4 : 3 } : deitado ? {} : { maxTicksLimit: 5 }) };
+      return [id, { ...e, ticks, ...(e.position === 'right' ? { display: false } : {}) }];
+    }));
+    const legend = { position: 'bottom', ...o.plugins?.legend, labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 7, boxHeight: 7, padding: 12, font: { size: 12 }, ...o.plugins?.legend?.labels } };
+    return { ...o, scales, plugins: { ...o.plugins, legend } };
   }
 }

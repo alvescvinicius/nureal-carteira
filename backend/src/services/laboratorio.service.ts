@@ -5,7 +5,7 @@ import { ObsCdi } from '../domain/cdi';
 import { definicao, ESTRATEGIAS, executarEstrategias, gerarCombinacoes, MemoriaExecucao } from '../domain/estrategias';
 import {
   amostrar, auditarSimulacao, decomporResultado, evolucaoAtivos, calcularCotas, calcularMetricas, criarIndiceCdi, diasUteis, diaUtilAnterior, Livro, Metricas, OperacaoVirtual, ordenarOps, PontoCota,
-  INDICES, rebasear, serieCdi, rentabilidadeMensal, rentabilidadePorJanela, reproduzir, serieIndiceCdi, seriePreco, serieVirtual,
+  INDICES, janelasRentabilidade, rebasear, serieCdi, rentabilidadeMensal, rentabilidadePorJanela, reproduzir, serieIndiceCdi, seriePreco, serieVirtual,
   TabelaPrecos, TipoOpVirtual, variacaoAtivoPorJanela,
 } from '../domain/laboratorio';
 import { RegistroRF, TituloRF } from '../domain/rendaFixa';
@@ -1291,14 +1291,18 @@ export async function backtest(p: PedidoBacktest) {
 
 const JANELAS: Record<string, number | null> = { '1m': 1, '3m': 3, '6m': 6, '12m': 12, total: null };
 
+/** "mes" e "ano" partem do último fechamento antes do período (mesma regra da rentabilidade por período). */
+const baseDaJanela = (janela: string, hoje: string) => janelasRentabilidade(hoje).find((j) => j.id === janela)?.base ?? null;
+
 export async function ranking(janela: string) {
-  if (!(janela in JANELAS)) throw erro(400, 'Janela inválida.');
+  const calendario = janela === 'mes' || janela === 'ano';
+  if (!calendario && !(janela in JANELAS)) throw erro(400, 'Janela inválida.');
   const base = await carregarBase();
-  const meses = JANELAS[janela];
-  const de = meses ? new Date(Date.UTC(+base.hoje.slice(0, 4), +base.hoje.slice(5, 7) - 1 - meses, +base.hoje.slice(8, 10))).toISOString().slice(0, 10) : null;
+  const meses = calendario ? null : JANELAS[janela];
+  const de = calendario ? baseDaJanela(janela, base.hoje) : meses ? new Date(Date.UTC(+base.hoje.slice(0, 4), +base.hoje.slice(5, 7) - 1 - meses, +base.hoje.slice(8, 10))).toISOString().slice(0, 10) : null;
   const linhas: { id: IdComparacao; nome: string; estrategia: string | null; metricas: Metricas | null; cobreJanela: boolean }[] = [];
   const add = (id: IdComparacao, nome: string, estrategia: string | null, cotas: PontoCota[]) => {
-    const r = rebasear(cotas, de);
+    const r = rebasear(cotas, calendario ? (cotas.filter((p) => p.data <= de!).at(-1)?.data ?? de) : de);
     linhas.push({ id, nome, estrategia, metricas: calcularMetricas(r, base.cdi100), cobreJanela: !de || (cotas[0]?.data ?? '9999') <= de });
   };
   add('real', 'Carteira real', null, await cotasReal(base));

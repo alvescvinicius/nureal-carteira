@@ -2,21 +2,21 @@ import { Component, computed, effect, input, signal, untracked } from '@angular/
 import { baixarArquivo, Coluna, copiarTexto, dataBr as dataTxt, nomeArquivo, numBr, tabelaCSV, tabelaTSV } from './exportar';
 import { NOME_PARTIDA, ResultadoBacktest } from '../core/laboratorio';
 import { fmtBRL, FORMATOS, sinalClasse } from './formatos';
+import { FolhaComponent } from './folha.component';
 import { CORES, GraficoComponent } from './grafico.component';
 import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosComponent } from './evolucao-ativos.component';
 
 /** Resultado de um backtest: indicadores, gráfico, estratégias, operações e conferência dos dados. */
 @Component({
   selector: 'app-resultado-backtest',
-  imports: [GraficoComponent, EvolucaoAtivosComponent, ResultadoAtivosComponent, PrecosOperacoesComponent, ...FORMATOS],
+  imports: [FolhaComponent, GraficoComponent, EvolucaoAtivosComponent, ResultadoAtivosComponent, PrecosOperacoesComponent, ...FORMATOS],
   template: `
       @if (r(); as r) {
-        <div class="aviso aviso-info" style="margin-top: 14px">Simulação de {{ r.inicio | dataBr }} a {{ r.fim | dataBr }} — nada foi gravado.
-          @if (r.avisos.length) {
-            <details style="margin-top: 4px"><summary class="pequeno">{{ r.avisos.length }} aviso(s) sobre os dados</summary>
-              @for (a of r.avisos; track $index) { <div class="pequeno">• {{ a }}</div> }</details>
-          }
-        </div>
+        <p class="pequeno suave" style="margin: 0 0 10px">{{ r.inicio | dataBr }} a {{ r.fim | dataBr }}. Nada foi gravado.
+          @if (r.avisos.length) { <button class="btn-link" type="button" (click)="verAvisos.set(true)">{{ r.avisos.length | plural: 'aviso' : 'avisos' }}</button> }</p>
+        @if (verAvisos()) {
+          <app-folha titulo="Avisos da simulação" (fechar)="verAvisos.set(false)"><ul class="lista">@for (a of r.avisos; track $index) { <li style="padding: 12px 0">{{ a }}</li> }</ul></app-folha>
+        }
 
         @if (!comEstrategias()) {
           <div class="grid kpis">
@@ -136,7 +136,7 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
               </div>
             }
         <div style="margin-top: 14px">
-          <h3>Carteira no fim da simulação ({{ r.posicoesFinais.length }} ativo(s) + caixa {{ r.caixaFinal | brl }})</h3>
+          <h3>Carteira no fim da simulação ({{ r.posicoesFinais.length | plural: 'ativo' : 'ativos' }} + caixa {{ r.caixaFinal | brl }})</h3>
           <table>
             <thead><tr><th>Ativo</th><th class="num">Quantidade</th><th class="num">Preço médio</th><th class="num">Valor</th><th class="num">Peso</th></tr></thead>
             <tbody>
@@ -173,7 +173,16 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
               @if (copiado(); as c) { <span class="pequeno pos">{{ c }}</span> }
             </div>
           </div>
-          <div class="tabela-wrap rolagem"><table>
+          <ul class="lista so-movel">
+            @for (o of r.operacoes; track o.id) {
+              <li><div class="item">
+                <span class="t">{{ nomeOp[o.tipo] ?? o.tipo }} {{ o.ticker }}</span><span class="v">{{ o.valor | brl }}</span>
+                <span class="s">{{ o.data | dataBr }} · {{ o.estrategia }}</span>
+                <span class="x" [class]="cls(o.lucro)">@if (o.lucro !== null) { {{ o.lucro | brl: true }} } @else if (o.quantidade) { {{ o.quantidade | qtd }} × {{ o.preco | brl }} }</span>
+              </div></li>
+            } @empty { <li class="sem-nada">As regras não dispararam no período.</li> }
+          </ul>
+          <div class="tabela-wrap rolagem so-desktop"><table>
             <thead><tr><th>Data</th><th>Operação</th><th>Ativo</th><th class="num">Quantidade</th><th class="num">Preço</th><th class="num">Valor</th><th class="num">Lucro</th><th>Feita por</th></tr></thead>
             <tbody>
               @for (o of r.operacoes; track o.id) {
@@ -208,8 +217,8 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
               <tr><td><strong>Dados de cotação</strong></td>
                 <td class="pequeno">
                   @if (pr.foraDoCalculo.semCotacaoNoInicio.length) {
-                    {{ pr.foraDoCalculo.semCotacaoNoInicio.length }} de {{ pr.foraDoCalculo.ativos }} ativo(s) sem cotação desde o início ({{ pr.foraDoCalculo.semCotacaoNoInicio.join(', ') }}): eles só entram onde há dados.
-                  } @else { Todos os {{ pr.foraDoCalculo.ativos }} ativo(s) têm cotação desde o início do período. }
+                    {{ pr.foraDoCalculo.semCotacaoNoInicio.length }} de {{ pr.foraDoCalculo.ativos | plural: 'ativo' : 'ativos' }} sem cotação desde o início ({{ pr.foraDoCalculo.semCotacaoNoInicio.join(', ') }}): eles só entram onde há dados.
+                  } @else { Todos os {{ pr.foraDoCalculo.ativos | plural: 'ativo' : 'ativos' }} têm cotação desde o início do período. }
                   Veja também a Conferência dos dados abaixo.</td></tr>
             </tbody>
           </table></div>
@@ -279,6 +288,7 @@ export class ResultadoBacktestComponent {
   readonly r = input<ResultadoBacktest | null>(null);
   /** Nome da simulação (para o resumo e o arquivo). */
   readonly titulo = input<string>('');
+  protected readonly verAvisos = signal(false);
   protected readonly copiado = signal<string | null>(null);
   protected readonly nomeOp: Record<string, string> = { COMPRA: 'Compra', VENDA: 'Venda', APORTE: 'Aporte', RETIRADA: 'Retirada', PROVENTO: 'Provento' };
 

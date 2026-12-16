@@ -38,6 +38,7 @@ export interface FiltroMov {
   ticker?: string;
   categoria?: Categoria;
   ano?: number;
+  mes?: string;
   limite: number;
   pagina: number;
 }
@@ -56,6 +57,10 @@ export async function buscarMovimentacoes(f: FiltroMov) {
   if (f.ano) {
     where.push('data BETWEEN ? AND ?');
     params.push(`${f.ano}-01-01`, `${f.ano}-12-31`);
+  }
+  if (f.mes) {
+    where.push('data >= ? AND data < DATE_ADD(?, INTERVAL 1 MONTH)');
+    params.push(`${f.mes}-01`, `${f.mes}-01`);
   }
   const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const [[{ total }]] = await pool.query<RowDataPacket[]>(`SELECT COUNT(*) total FROM movimentacoes ${w}`, params);
