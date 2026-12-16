@@ -127,7 +127,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
                 <option value="todas" [selected]="filtroLivro() === 'todas'">Feitas por todos</option>
                 <option value="MANUAL" [selected]="filtroLivro() === 'MANUAL'">Só as manuais</option>
                 @if (v.carteira.origem === 'CLONE') { <option value="CLONE" [selected]="filtroLivro() === 'CLONE'">Posições clonadas</option> }
-                @for (e of v.estrategias; track e.id) { <option [value]="'e' + e.id" [selected]="filtroLivro() === 'e' + e.id">{{ e.nome }}</option> }
+                @for (e of v.estrategias; track e.id) { <option [value]="'e' + e.id" [selected]="filtroLivro() === 'e' + e.id">E{{ e.estrategiaId }} {{ e.nome }}</option> }
               </select>
             }
             <ul class="lista">
@@ -153,7 +153,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
             <ul class="lista quebra">
               @for (e of estrategias(); track e.id) {
                 <li [class.inativa]="!e.ativa"><button class="item" type="button" (click)="abrirEstrategia(e)">
-                  <span class="t">{{ e.nome }}</span><span class="v" [class]="cls(e.noPeriodo.lucro)">{{ e.noPeriodo.lucro | brl: true }}</span>
+                  <span class="t"><span class="codigo">E{{ e.estrategiaId }}</span>{{ e.nome }}</span><span class="v" [class]="cls(e.noPeriodo.lucro)">{{ e.noPeriodo.lucro | brl: true }}</span>
                   <span class="s">{{ e.ativa ? e.nomeTipo : 'Desativada' }}</span><span class="x">{{ e.noPeriodo.compras | plural: 'compra' : 'compras' }} · {{ e.noPeriodo.vendas | plural: 'venda' : 'vendas' }}</span>
                   @for (o of e.pendentes; track $index) {
                     <span class="linha-toda aprox" style="margin: 2px 0 0">Próximo pregão: @if (o.tipo === 'APORTE') { aportar {{ o.valor | brl }} } @else { {{ o.tipo === 'COMPRA' ? 'comprar' : 'vender' }} {{ o.quantidade | qtd }} {{ o.ticker }} }</span>
@@ -277,8 +277,8 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
         </app-folha>
       }
       @if (estrategiaAberta(); as e) {
-        <app-folha [titulo]="e.nome" (fechar)="editandoEstr.set(null)">
-          <p class="pequeno suave">{{ e.nomeTipo }} · desde {{ e.desde | dataBr }}</p>
+        <app-folha [titulo]="'E' + e.estrategiaId + ' · ' + e.nome" (fechar)="editandoEstr.set(null)">
+          <p class="pequeno suave">{{ e.nomeTipo }} · versão {{ e.versao }} · desde {{ e.desde | dataBr }}</p>
           @if (e.ativa) {
             @if (tipoDe(e.tipo); as t) { <app-parametros [campos]="t.campos" [(valor)]="paramsEdicao" /><app-explicacao [tipo]="t.tipo" [parametros]="paramsEdicao()" [compacto]="true" /> }
             <div class="campo" style="margin-top: 14px"><label for="ep-desde">Ao salvar, vale</label>

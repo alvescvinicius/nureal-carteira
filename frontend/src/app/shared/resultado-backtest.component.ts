@@ -72,7 +72,7 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
           <tbody>
             @for (e of r.estrategias; track e.versaoId) {
               <tr>
-                <td><strong>{{ e.nome }}</strong><div class="pequeno suave">{{ e.nomeTipo }}</div></td>
+                <td>@if (e.codigo) { <span class="codigo">{{ e.codigo }}</span> }<strong>{{ e.nome }}</strong><div class="pequeno suave">{{ e.nomeTipo }}</div></td>
                 <td class="num">{{ e.operacoes }}<div class="pequeno suave">{{ e.compras }} compra(s) · {{ e.vendas }} venda(s)</div></td>
                 <td class="num" [class]="cls(e.lucroRealizado)">{{ e.lucroRealizado | brl: true }}</td>
                 <td class="pequeno">@for (o of e.pendentes; track $index) { <div>@if (o.tipo === 'APORTE') { Aportar {{ o.valor | brl }} } @else { {{ o.tipo === 'COMPRA' ? 'Comprar' : 'Vender' }} {{ o.quantidade | qtd }} {{ o.ticker }} }</div> } @empty { <span class="suave">—</span> }</td>
@@ -155,7 +155,7 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
           <tbody>
             @for (e of r.estrategias; track e.versaoId) {
               <tr>
-                <td><strong>{{ e.nome }}</strong><div class="pequeno suave">{{ e.nomeTipo }}</div></td>
+                <td>@if (e.codigo) { <span class="codigo">{{ e.codigo }}</span> }<strong>{{ e.nome }}</strong><div class="pequeno suave">{{ e.nomeTipo }}</div></td>
                 <td class="num">{{ e.operacoes }}<div class="pequeno suave">{{ e.compras }} compra(s) · {{ e.vendas }} venda(s)</div></td>
                 <td class="num" [class]="cls(e.lucroRealizado)">{{ e.lucroRealizado | brl: true }}</td>
                 <td class="pequeno">@for (o of e.pendentes; track $index) { <div>@if (o.tipo === 'APORTE') { Aportar {{ o.valor | brl }} } @else { {{ o.tipo === 'COMPRA' ? 'Comprar' : 'Vender' }} {{ o.quantidade | qtd }} {{ o.ticker }} }</div> } @empty { <span class="suave">—</span> }</td>

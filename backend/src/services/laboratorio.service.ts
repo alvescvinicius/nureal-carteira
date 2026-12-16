@@ -119,8 +119,11 @@ export async function listarCarteiras(incluirArquivadas = false): Promise<Cartei
 }
 
 const ativas = (cv: CarteiraVirtual) => cv.estrategias.filter((e) => e.ativa);
+/** Código curto e sequencial da estratégia (o id dela): E1, E2… Aparece junto do nome para identificar e reproduzir. */
+export const codigoEstrategia = (id: number) => `E${id}`;
+const rotulo = (e: { estrategiaId: number; nome: string }) => `${codigoEstrategia(e.estrategiaId)} ${e.nome}`;
 const rotuloEstrategias = (cv: CarteiraVirtual) =>
-  ativas(cv).length ? ativas(cv).map((e) => e.nome).join(' + ') : 'Manual';
+  ativas(cv).length ? ativas(cv).map(rotulo).join(' + ') : 'Manual';
 
 async function listarOps(carteiraId: number, conn: Conn = pool) {
   const [rows] = await conn.query<RowDataPacket[]>('SELECT * FROM operacoes_virtuais WHERE carteira_id = ? ORDER BY data, id', [carteiraId]);
@@ -211,7 +214,7 @@ export async function listarEstrategias() {
     const versoes = vs
       .filter((v) => v.estrategia_id === e.id)
       .map((v) => ({ id: v.id, versao: v.versao, parametros: json(v.parametros), criadoEm: String(v.criado_em), cenarios: Number(v.cenarios) }));
-    return { id: e.id, nome: e.nome, tipo: e.tipo, descricao: e.descricao, atual: versoes[0] ?? null, versoes };
+    return { id: e.id, codigo: codigoEstrategia(e.id), nome: e.nome, tipo: e.tipo, descricao: e.descricao, atual: versoes[0] ?? null, versoes };
   });
 }
 
@@ -897,13 +900,13 @@ export async function detalheCarteira(id: number) {
   for (const e of ativas(cv)) {
     for (const t of definicao(e.tipo).tickers(e.parametros)) {
       const p0 = base.precos.primeiraData(t);
-      if (!p0) avisos.push(`${e.nome} · ${t}: sem histórico de cotações. Use "Atualizar cotações e executar".`);
-      else if (p0 > e.desde) avisos.push(`${e.nome} · ${t}: histórico de cotações só a partir de ${p0}; a estratégia só age a partir daí.`);
+      if (!p0) avisos.push(`${rotulo(e)} · ${t}: sem histórico de cotações. Use "Atualizar cotações e executar".`);
+      else if (p0 > e.desde) avisos.push(`${rotulo(e)} · ${t}: histórico de cotações só a partir de ${p0}; a estratégia só age a partir daí.`);
     }
   }
   // Duas estratégias ativas no mesmo ativo podem desfazer uma o que a outra faz
   const donos = new Map<string, string[]>();
-  for (const e of ativas(cv)) for (const t of definicao(e.tipo).tickers(e.parametros)) donos.set(t, [...(donos.get(t) ?? []), e.nome]);
+  for (const e of ativas(cv)) for (const t of definicao(e.tipo).tickers(e.parametros)) donos.set(t, [...(donos.get(t) ?? []), rotulo(e)]);
   for (const [t, nomes] of donos) {
     if (nomes.length > 1) avisos.push(`${nomes.join(' e ')} operam o mesmo ativo (${t}): uma pode desfazer o que a outra faz (ex.: o rebalanceamento recompra o que a venda escalonada vendeu).`);
   }
@@ -920,12 +923,12 @@ export async function detalheCarteira(id: number) {
       if (!l.aplicar(o) && o.tipo === 'VENDA' && o.id) lucroPorOp.set(o.id, round2(o.valor - o.taxas - pm * o.quantidade));
     }
   }
-  const nomeEstrategia = new Map(cv.estrategias.map((e) => [e.id, e.nome]));
+  const nomeEstrategia = new Map(cv.estrategias.map((e) => [e.id, rotulo(e)]));
   const estrategias = cv.estrategias.map((e) => {
     const dela = ops.filter((o) => o.estrategiaId === e.id);
     const d = definicao(e.tipo);
     return {
-      id: e.id, versaoId: e.versaoId, estrategiaId: e.estrategiaId, nome: e.nome, tipo: e.tipo, versao: e.versao, parametros: e.parametros,
+      id: e.id, versaoId: e.versaoId, estrategiaId: e.estrategiaId, codigo: codigoEstrategia(e.estrategiaId), nome: e.nome, tipo: e.tipo, versao: e.versao, parametros: e.parametros,
       desde: e.desde, ativa: e.ativa, nomeTipo: d.nome, descricaoTipo: d.descricao,
       pendentes: e.ativa ? (e.memoria?.pendentes ?? []) : [],
       operacoes: dela.length,
@@ -1222,7 +1225,7 @@ async function prepararBacktest(p: PedidoBacktest): Promise<Preparacao> {
   if (p.versaoIds.length) {
     const ids = await versoesAtuais(p.versaoIds); // simulações salvas antigas podem citar versões anteriores
     [versoes] = await pool.query<RowDataPacket[]>(
-      `SELECT v.id, v.versao, v.parametros, e.nome, e.tipo FROM estrategia_versoes v JOIN estrategias e ON e.id = v.estrategia_id WHERE v.id IN (?)`,
+      `SELECT v.id, v.versao, v.parametros, v.estrategia_id, e.nome, e.tipo FROM estrategia_versoes v JOIN estrategias e ON e.id = v.estrategia_id WHERE v.id IN (?)`,
       [ids],
     );
     const ordemPedida = (id: number) => ids.indexOf(id);
@@ -1359,11 +1362,11 @@ export async function backtest(p: PedidoBacktest) {
     if (!livro.aplicar(o) && o.tipo === 'VENDA') lucro.set(o.id!, round2(o.valor - o.taxas - pm * o.quantidade));
   }
   livro.avancar(hoje);
-  const nomes = new Map(versoes.map((v, i) => [i + 1, v.nome as string]));
+  const nomes = new Map(versoes.map((v, i) => [i + 1, v.estrategia_id ? `${codigoEstrategia(v.estrategia_id)} ${v.nome}` : (v.nome as string)]));
   const estrategias = versoes.map((v, i) => {
     const dela = opsCom.filter((o) => o.estrategiaId === i + 1);
     return {
-      versaoId: v.id, nome: v.nome, versao: v.versao, tipo: v.tipo, nomeTipo: definicao(v.tipo).nome,
+      versaoId: v.id, codigo: v.estrategia_id ? codigoEstrategia(v.estrategia_id) : null, nome: v.nome, versao: v.versao, tipo: v.tipo, nomeTipo: definicao(v.tipo).nome,
       parametros: json(v.parametros), ajustada: !!v.ajustada,
       operacoes: dela.length, compras: dela.filter((o) => o.tipo === 'COMPRA').length, vendas: dela.filter((o) => o.tipo === 'VENDA').length,
       lucroRealizado: round2(dela.reduce((s2, o) => s2 + (lucro.get(o.id!) ?? 0), 0)),

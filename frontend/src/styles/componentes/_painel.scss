@@ -138,3 +138,6 @@ tfoot.total-escuro td.total-custo { font-weight: 500; color: var(--cor-sobre-esc
   .tabela-alocacao { width: 100%; font-size: 14px; }
   .legenda-mini { display: none; }
 }
+
+/* Código curto de estratégia (E1, E2…) antes do nome */
+.codigo { display: inline-block; margin-right: 7px; padding: 1px 6px; border-radius: 6px; background: var(--cor-acao-suave); color: var(--cor-acao-forte); font-size: 11px; font-weight: 750; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; vertical-align: 1px; }

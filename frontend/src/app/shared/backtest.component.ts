@@ -49,7 +49,7 @@ const ESPERA_MS = 800;
             <li class="estr" [class.desligada]="!e.ligada">
               <label class="chave"><input type="checkbox" role="switch" [checked]="e.ligada" (change)="alternar(e.versaoId)" [attr.aria-label]="'Usar ' + e.nome + ' na simulação'" /><span></span></label>
               <button class="item" type="button" (click)="alternarEdicao(e.versaoId)">
-                <span class="t">{{ e.nome }}</span><span class="v seta">›</span>
+                <span class="t">@if (e.id) { <span class="codigo">E{{ e.id }}</span> }{{ e.nome }}</span><span class="v seta">›</span>
                 <span class="s" style="grid-column: 1 / -1">
                   @if (e.ajustada) { <span class="badge badge-aviso">alterada</span> }
                   @if (!e.noCenario) { <span class="badge badge-ok">só na simulação</span> }

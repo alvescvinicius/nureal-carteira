@@ -433,7 +433,7 @@ export interface ResultadoBacktest {
   comEstrategias: { metricas: Metricas | null; pontos: { data: string; cota: number; valor: number }[] };
   semEstrategias: { metricas: Metricas | null; pontos: { data: string; cota: number; valor: number }[] };
   cdi: { data: string; cota: number }[];
-  estrategias: { versaoId: number; nome: string; versao: number; tipo: string; nomeTipo: string; parametros?: Record<string, unknown>; ajustada?: boolean; operacoes: number; compras: number; vendas: number; lucroRealizado: number; pendentes: Ordem[] }[];
+  estrategias: { versaoId: number; codigo?: string | null; nome: string; versao: number; tipo: string; nomeTipo: string; parametros?: Record<string, unknown>; ajustada?: boolean; operacoes: number; compras: number; vendas: number; lucroRealizado: number; pendentes: Ordem[] }[];
   posicoesFinais: { ticker: string; quantidade: number; precoMedio: number; valor: number; peso: number }[];
   caixaFinal: number;
   patrimonioFinal: number;

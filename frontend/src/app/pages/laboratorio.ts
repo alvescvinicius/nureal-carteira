@@ -55,7 +55,7 @@ import { ExplicacaoComponent } from '../shared/explicacao.component';
         <ul class="lista quebra">
           @for (s of estrategias.value() ?? []; track s.id) {
             <li><button class="item" type="button" (click)="editar(s)">
-              <span class="t">{{ s.nome }}</span><span class="x">{{ usos(s) ? (usos(s) === 1 ? 'em 1 cenário' : 'em ' + usos(s) + ' cenários') : 'sem uso' }}</span>
+              <span class="t"><span class="codigo">E{{ s.id }}</span>{{ s.nome }}</span><span class="x">{{ usos(s) ? (usos(s) === 1 ? 'em 1 cenário' : 'em ' + usos(s) + ' cenários') : 'sem uso' }}</span>
               <span class="s" style="grid-column: 1 / -1">{{ tipoDe(s.tipo)?.nome ?? s.tipo }}</span>
             </button></li>
           } @empty { <li class="sem-nada">Nenhuma estratégia ainda.<br /><button class="btn btn-primario" type="button" (click)="novaEstrategia()">Criar estratégia</button></li> }
@@ -80,7 +80,7 @@ import { ExplicacaoComponent } from '../shared/explicacao.component';
           <ul class="lista">
             @for (s of estrategias.value() ?? []; track s.id) {
               @if (s.atual; as v) {
-                <li><label class="item" style="grid-template-columns: auto minmax(0, 1fr); min-height: 46px"><input type="checkbox" [checked]="estrategiasNc().includes(v.id)" (change)="alternarEstrategiaNc(v.id)" /><span class="t">{{ s.nome }}</span></label></li>
+                <li><label class="item" style="grid-template-columns: auto minmax(0, 1fr); min-height: 46px"><input type="checkbox" [checked]="estrategiasNc().includes(v.id)" (change)="alternarEstrategiaNc(v.id)" /><span class="t"><span class="codigo">E{{ s.id }}</span>{{ s.nome }}</span></label></li>
               }
             }
           </ul>
