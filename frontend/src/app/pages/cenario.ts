@@ -37,6 +37,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
           <button class="btn" type="button" (click)="comparar()">Comparar com a real</button>
           <button class="btn" type="button" (click)="verProposta()">Aplicar na carteira real</button>
           <button class="btn" type="button" (click)="abrirEdicao()">Editar</button>
+          @if (v.carteira.origem === 'CLONE') { <button class="btn" type="button" (click)="tornarFicticio()" [disabled]="ocupado()" title="As posições copiadas da carteira viram operações editáveis">Tornar fictício</button> }
           <button class="btn" type="button" (click)="duplicar()" [disabled]="ocupado()">Duplicar</button>
           <button class="btn" type="button" (click)="arquivar(!v.carteira.arquivada)">{{ v.carteira.arquivada ? 'Desarquivar' : 'Arquivar' }}</button>
           <button class="btn btn-perigo" type="button" (click)="excluir()">Excluir</button>
@@ -133,7 +134,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
             }
             <ul class="lista">
               @for (o of operacoesFiltradas(); track o.id) {
-                <li><button class="item" type="button" (click)="operacaoAberta.set(o.id)">
+                <li><button class="item" type="button" (click)="operacaoAberta.set(o.id); edOp.set(null)">
                   <span class="t">{{ nomeOp[o.tipo] }} {{ o.ticker ?? '' }}</span><span class="v">{{ o.valor | brl }}</span>
                   <span class="s">{{ o.data | dataBr }} · {{ o.estrategia ?? nomeOrigem[o.origem] }}</span>
                   <span class="x" [class]="cls(o.lucro)">@if (o.lucro !== null) { {{ o.lucro | brl: true }} } @else if (o.quantidade) { {{ o.quantidade | qtd }} × {{ o.preco | brl }} }</span>
@@ -189,6 +190,8 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
           @if (v.carteira.descricao) { <p>{{ v.carteira.descricao }}</p> }
           @if (v.carteira.origem === 'CLONE') {
             <p class="suave">É uma fotografia da carteira real em {{ v.carteira.dataInicio | dataBr }}: não muda ao importar extratos. As posições mantêm o preço médio real, e a rentabilidade conta a partir do valor de mercado daquele dia.</p>
+            <button class="btn" style="width: 100%" type="button" (click)="tornarFicticio()" [disabled]="ocupado()">Tornar fictício</button>
+            <p class="pequeno suave">As posições copiadas viram operações suas, que você edita ou exclui à vontade. Nada muda nos valores.</p>
           }
           <p class="suave">A rentabilidade considera só o preço: aportes, retiradas e proventos não contam como ganho, e o rendimento do caixa conta. Valores antes do imposto de renda.</p>
         </app-folha>
@@ -219,7 +222,30 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
             <div><dt>Feita por</dt><dd>{{ o.estrategia ?? nomeOrigem[o.origem] }}</dd></div>
           </dl>
           @if (o.motivo) { <p class="suave" style="margin-top: 10px">{{ o.motivo }}</p> }
-          @if (o.origem === 'MANUAL') { <button class="btn btn-perigo" style="width: 100%; margin-top: 12px" type="button" (click)="excluirOp(o)">Excluir operação</button> }
+          @if (o.origem !== 'ESTRATEGIA') {
+            @if (edOp(); as f) {
+              <div class="form-linha" style="margin-top: 12px">
+                <div class="campo"><label for="eo-data">Data</label><input id="eo-data" type="date" [min]="v.carteira.dataInicio" [max]="hoje" [value]="f.data" #eod (input)="setEdOp('data', eod.value)" /></div>
+                @if (o.tipo === 'COMPRA' || o.tipo === 'VENDA') {
+                  <div class="campo"><label for="eo-qtd">Quantidade</label><input id="eo-qtd" type="number" inputmode="decimal" min="0" [value]="f.quantidade" #eoq (input)="setEdOp('quantidade', eoq.value)" /></div>
+                  <div class="campo"><label for="eo-preco">Preço (R$)</label><input id="eo-preco" type="number" inputmode="decimal" min="0" step="0.01" [value]="f.preco" #eop (input)="setEdOp('preco', eop.value)" /></div>
+                } @else {
+                  <div class="campo"><label for="eo-valor">Valor (R$)</label><input id="eo-valor" type="number" inputmode="decimal" min="0" step="0.01" [value]="f.valor" #eov (input)="setEdOp('valor', eov.value)" /></div>
+                }
+              </div>
+              <div class="campo"><label for="eo-motivo">Observação</label><input id="eo-motivo" type="text" maxlength="255" [value]="f.motivo" #eom (input)="setEdOp('motivo', eom.value)" /></div>
+              @if (temAtivas() || temOpsEstrategia()) { <p class="pequeno suave">Ao salvar, as estratégias são refeitas desde o começo com o livro alterado.</p> }
+              <div class="acoes" style="margin-top: 12px; display: flex; gap: 8px; justify-content: flex-end">
+                <button class="btn" type="button" (click)="edOp.set(null)">Cancelar</button>
+                <button class="btn btn-primario" type="button" (click)="salvarOp(o)" [disabled]="ocupado()">{{ ocupado() ? 'Salvando…' : 'Salvar' }}</button>
+              </div>
+            } @else {
+              <div style="display: flex; gap: 8px; margin-top: 12px">
+                <button class="btn" style="flex: 1" type="button" (click)="editarOp(o)">Editar</button>
+                <button class="btn btn-perigo" style="flex: 1" type="button" (click)="excluirOp(o)">Excluir</button>
+              </div>
+            }
+          }
         </app-folha>
       }
       @if (folha() === 'editar') { @if (edicao(); as ed) {
@@ -517,6 +543,7 @@ export class CenarioPage {
       ...(livro ? [{ rotulo: 'Copiar operações', fn: () => this.copiarLivro() }, { rotulo: 'Baixar operações (CSV)', fn: () => this.baixarLivro() }] : []),
       ...(this.temAtivas() ? [{ rotulo: 'Refazer desde o começo', detalhe: 'Roda as estratégias de novo', fn: () => this.reprocessar(), desabilitada: this.ocupado() }] : []),
       { rotulo: 'Editar cenário', fn: () => this.abrirEdicao() },
+      ...(c.origem === 'CLONE' ? [{ rotulo: 'Tornar fictício', detalhe: 'As posições copiadas da carteira viram editáveis', fn: () => this.tornarFicticio(), desabilitada: this.ocupado() }] : []),
       { rotulo: 'Duplicar cenário', detalhe: 'Cópia com as mesmas estratégias e operações', fn: () => this.duplicar(), desabilitada: this.ocupado() },
       { rotulo: 'Sobre este cenário', fn: () => this.folha.set('sobre') },
       { rotulo: c.arquivada ? 'Desarquivar' : 'Arquivar', fn: () => this.arquivar(!c.arquivada) },
@@ -839,6 +866,37 @@ export class CenarioPage {
   private estrategiasJaAvaliaram(data: string) {
     const ate = this.res.value()?.carteira.processadoAte;
     return !!ate && data <= ate && this.temAtivas();
+  }
+
+  /* ---- editar operação (manual ou posição copiada) ---- */
+  protected readonly edOp = signal<{ id: number; data: string; quantidade: string; preco: string; valor: string; motivo: string } | null>(null);
+  protected editarOp(o: OperacaoVirtual) {
+    this.edOp.set({ id: o.id, data: o.data, quantidade: String(o.quantidade || ''), preco: String(o.preco ?? ''), valor: String(o.valor), motivo: o.motivo ?? '' });
+  }
+  protected setEdOp(k: string, v: string) {
+    this.edOp.update((x) => (x ? { ...x, [k]: v } : x));
+  }
+  protected temOpsEstrategia() {
+    return (this.res.value()?.operacoes ?? []).some((o) => o.origem === 'ESTRATEGIA');
+  }
+  protected async salvarOp(o: OperacaoVirtual) {
+    const f = this.edOp();
+    if (!f) return;
+    const negocio = o.tipo === 'COMPRA' || o.tipo === 'VENDA';
+    const ok = await this.acao(
+      () => this.lab.editarOperacao(Number(this.id()), o.id, {
+        data: f.data || undefined,
+        ...(negocio ? { quantidade: Number(f.quantidade), preco: Number(f.preco) } : { valor: Number(f.valor) }),
+        motivo: f.motivo.trim() || null,
+      }),
+      (r) => (r.refeito ? `Operação alterada e estratégias refeitas: ${r.execucao?.novas ?? 0} operação(ões) delas.` : 'Operação alterada.'),
+    );
+    if (ok) this.edOp.set(null);
+  }
+  protected async tornarFicticio() {
+    if (!(await this.tela.confirmar('Tornar este cenário fictício?', 'As posições copiadas da carteira real viram operações suas: dá para mudar quantidade, preço e data, ou excluir. Os valores de agora não mudam.', 'Tornar fictício', false))) return;
+    this.folha.set(null);
+    await this.acao(() => this.lab.tornarFicticio(Number(this.id())), (r) => `Cenário fictício: ${r.operacoes} operação(ões) copiada(s) agora são editáveis.`);
   }
 
   protected async excluirOp(o: OperacaoVirtual) {

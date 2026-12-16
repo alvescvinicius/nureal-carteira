@@ -150,6 +150,26 @@ laboratorioRoutes.post('/carteiras/:id/operacoes', async (req, res) => {
   res.status(201).json(await lab.registrarOperacao(validar(id, req.params.id), body as lab.NovaOperacao));
 });
 
+/** Edita operação manual ou posição copiada (refaz as estratégias desde o início se o cenário tiver). */
+laboratorioRoutes.put('/carteiras/:id/operacoes/:opId', async (req, res) => {
+  const body = validar(
+    z.object({
+      data: data.optional(),
+      quantidade: z.number().positive().optional(),
+      preco: z.number().positive().optional(),
+      valor: z.number().positive().optional(),
+      motivo: z.string().max(255).nullish(),
+    }),
+    req.body,
+  );
+  res.json(await lab.editarOperacao(validar(id, req.params.id), validar(id, req.params.opId), body));
+});
+
+/** Cenário copiado da carteira real vira fictício: as posições copiadas passam a ser operações editáveis. */
+laboratorioRoutes.post('/carteiras/:id/tornar-ficticio', async (req, res) => {
+  res.json(await lab.tornarFicticio(validar(id, req.params.id)));
+});
+
 /** `?refazer=true`: recalcula as estratégias sem a operação excluída. */
 laboratorioRoutes.delete('/carteiras/:id/operacoes/:opId', async (req, res) => {
   await lab.excluirOperacao(validar(id, req.params.id), validar(id, req.params.opId), req.query.refazer === 'true');

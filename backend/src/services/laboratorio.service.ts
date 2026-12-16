@@ -635,7 +635,7 @@ export async function excluirOperacao(carteiraId: number, opId: number, refazer 
     const ops = await listarOps(carteiraId, c);
     const op = ops.find((o) => o.id === opId);
     if (!op) throw erro(404, 'Operação não encontrada.');
-    if (op.origem !== 'MANUAL') throw erro(400, 'Só operações manuais podem ser excluídas. Para refazer a estratégia, use "Reprocessar".');
+    if (op.origem === 'ESTRATEGIA') throw erro(400, 'Operações das estratégias não podem ser excluídas. Para refazer a estratégia, use "Refazer desde o começo".');
     const restantes = ops.filter((o) => o.id !== opId && !(refazer && o.origem === 'ESTRATEGIA'));
     const { erro: e } = reproduzir(restantes, criarIndiceCdi(await listarCdi(), cv.caixaPctCdi));
     if (e) throw erro(400, `Sem essa operação o livro fica inválido: ${e}`);
@@ -643,6 +643,77 @@ export async function excluirOperacao(carteiraId: number, opId: number, refazer 
     if (refazer) await apagarExecucao(c, carteiraId);
   });
   if (refazer) await executar(carteiraId);
+}
+
+export interface EdicaoOperacao {
+  data?: string;
+  quantidade?: number;
+  preco?: number;
+  valor?: number;
+  motivo?: string | null;
+}
+
+/**
+ * Edita uma operação manual ou uma posição copiada da carteira (não as das estratégias). Como o passado muda, o que as
+ * estratégias fizeram é apagado e refeito desde o início com o livro novo.
+ */
+export async function editarOperacao(carteiraId: number, opId: number, d: EdicaoOperacao) {
+  const hoje = hojeISO();
+  const refazer = await emTransacao(async (c) => {
+    const cv = await buscarCarteira(carteiraId, c, true);
+    const ops = await listarOps(carteiraId, c);
+    const op = ops.find((o) => o.id === opId);
+    if (!op) throw erro(404, 'Operação não encontrada.');
+    if (op.origem === 'ESTRATEGIA') throw erro(400, 'Operações das estratégias não podem ser editadas: mude os parâmetros da estratégia.');
+    const data = d.data ?? op.data;
+    if (data > hoje) throw erro(400, 'A data não pode ser no futuro.');
+    if (data < cv.dataInicio) throw erro(400, `O cenário começa em ${br(cv.dataInicio)}.`);
+    const nova: OperacaoVirtual = { ...op, data, motivo: d.motivo === undefined ? op.motivo : d.motivo };
+    if (op.tipo === 'COMPRA' || op.tipo === 'VENDA') {
+      const quantidade = d.quantidade ?? op.quantidade;
+      const preco = d.preco ?? op.preco!;
+      if (!(quantidade > 0)) throw erro(400, 'Informe a quantidade.');
+      if (!(preco > 0)) throw erro(400, 'Informe o preço.');
+      nova.quantidade = quantidade;
+      nova.preco = preco;
+      nova.valor = round2(quantidade * preco);
+      nova.taxas = op.valor > 0 ? round2((op.taxas * nova.valor) / op.valor) : round2((nova.valor * cv.custoOperacaoPct) / 100);
+      // Custo contábil (preço médio real do clone): acompanha a quantidade; com preço novo, vale o preço digitado
+      nova.custo = op.custo != null && preco === op.preco ? round2((op.custo * quantidade) / op.quantidade) : null;
+    } else {
+      const valor = d.valor ?? op.valor;
+      if (!(valor > 0)) throw erro(400, 'Informe o valor.');
+      nova.valor = round2(valor);
+    }
+    const temEstrategia = ops.some((o) => o.origem === 'ESTRATEGIA') || ativas(cv).length > 0;
+    const restantes = ops.filter((o) => o.id !== opId && o.origem !== 'ESTRATEGIA');
+    const { erro: e } = reproduzir([...restantes, nova], criarIndiceCdi(await listarCdi(), cv.caixaPctCdi));
+    if (e) throw erro(400, `Alteração recusada. ${e}${/caixa/.test(e) ? ' Aumente o aporte inicial ou lance um aporte antes dessa data.' : ''}`);
+    await c.query('UPDATE operacoes_virtuais SET data = ?, quantidade = ?, preco = ?, valor = ?, taxas = ?, custo = ?, motivo = ? WHERE id = ? AND carteira_id = ?', [
+      nova.data, nova.quantidade, nova.preco, nova.valor, nova.taxas, nova.custo ?? null, nova.motivo?.slice(0, 255) ?? null, opId, carteiraId,
+    ]);
+    if (temEstrategia) await apagarExecucao(c, carteiraId);
+    return temEstrategia;
+  });
+  const execucao = refazer ? await executar(carteiraId) : null;
+  return { refeito: refazer, execucao };
+}
+
+/**
+ * Transforma um cenário copiado da carteira real em fictício: as posições copiadas viram operações manuais, que dá
+ * para editar e excluir como qualquer outra. Nada muda nos valores.
+ */
+export async function tornarFicticio(carteiraId: number) {
+  return emTransacao(async (c) => {
+    const cv = await buscarCarteira(carteiraId, c, true);
+    if (cv.origem !== 'CLONE') throw erro(400, 'O cenário já é fictício.');
+    await c.query("UPDATE carteiras_virtuais SET origem = 'ZERADA' WHERE id = ?", [carteiraId]);
+    const [r] = await c.query<ResultSetHeader>(
+      `UPDATE operacoes_virtuais SET origem = 'MANUAL', motivo = COALESCE(motivo, ?) WHERE carteira_id = ? AND origem = 'CLONE'`,
+      [`Copiada da carteira real em ${br(cv.dataInicio)}`, carteiraId],
+    );
+    return { operacoes: r.affectedRows };
+  });
 }
 
 /** Apaga o que as estratégias fizeram e a memória delas: a próxima execução começa do início do cenário. */

@@ -284,6 +284,12 @@ export class LaboratorioService {
   operar(id: number, d: { data?: string; tipo: TipoOpVirtual; ticker?: string | null; quantidade?: number; preco?: number; valor?: number; motivo?: string | null }) {
     return firstValueFrom(this.http.post<OperacaoVirtual>(`${LAB}/carteiras/${id}/operacoes`, d));
   }
+  editarOperacao(id: number, opId: number, d: { data?: string; quantidade?: number; preco?: number; valor?: number; motivo?: string | null }) {
+    return firstValueFrom(this.http.put<{ refeito: boolean; execucao: Execucao | null }>(`${LAB}/carteiras/${id}/operacoes/${opId}`, d));
+  }
+  tornarFicticio(id: number) {
+    return firstValueFrom(this.http.post<{ operacoes: number }>(`${LAB}/carteiras/${id}/tornar-ficticio`, {}));
+  }
   excluirOperacao(id: number, opId: number, refazer = false) {
     return firstValueFrom(this.http.delete<void>(`${LAB}/carteiras/${id}/operacoes/${opId}`, { params: refazer ? { refazer: 'true' } : {} }));
   }
