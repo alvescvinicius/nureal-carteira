@@ -3,7 +3,7 @@ import {
   auditarSimulacao, caixaParaCompra, decomporResultado, evolucaoAtivos, calcularCotas, calcularMetricas, comPontoDePartida, criarIndiceCdi, diasUteis, diaUtilAnterior, OperacaoVirtual, rebasear, reproduzir,
   serieIndiceCdi, seriePreco, serieVirtual, TabelaPrecos,
 } from '../src/domain/laboratorio';
-import { executarEstrategia, executarEstrategias, definicao, gerarCombinacoes, medirForca, pregoesAntes } from '../src/domain/estrategias';
+import { executarEstrategia, executarEstrategias, definicao, gerarCombinacoes, liberacaoDaVenda, medirForca, pregoesAntes } from '../src/domain/estrategias';
 import { planoClone, serieReal } from '../src/domain/serieReal';
 import { Ativo, Movimentacao } from '../src/domain/types';
 
@@ -301,6 +301,19 @@ describe('estratégias', () => {
     expect([...r.memorias.keys()]).toEqual([11, 22]);
     // "desde" é respeitado: começando em 07/01 a estratégia ainda não viu o topo anterior, então não compra
     expect(rodar('2026-01-07').novas.map((o) => o.estrategiaId)).toEqual([11]);
+  });
+
+  it('carência das vendas: o dinheiro só volta a comprar depois de D+2 e dos dias no caixa', () => {
+    expect(liberacaoDaVenda('2026-01-09', 30)).toBe('2026-02-12'); // sex → liquida ter 13/01 → +30 dias
+    const tab = precos({ Y: [['2026-01-05', 20], ['2026-01-06', 20], ['2026-01-07', 19], ['2026-01-08', 19]] });
+    const rodar = (carenciaVendaDias: number) => executarEstrategias({
+      estrategias: [{ id: 1, definicao: definicao('COMPRA_EM_QUEDAS'), parametros: { ativos: ['Y'], queda: 3, percentualDoCaixa: 100, caixaMinimo: 0 }, memoria: null, desde: '2026-01-02' }],
+      // caixa de 1000: 600 vieram de uma venda em 05/01 (presos até 06/02 com 30 dias), 400 de aporte
+      operacoes: [aporte('2026-01-02', 1000), compra('2026-01-02', 'W', 60, 10), venda_('2026-01-05', 'W', 60, 10)],
+      cdi: semCdi, precos: tab, inicio: '2026-01-02', processadoAte: null, ate: '2026-01-08', custoOperacaoPct: 0, carenciaVendaDias,
+    });
+    expect(rodar(0).novas.map((o) => [o.tipo, o.quantidade])).toEqual([['COMPRA', 52]]); // 1000 / 19
+    expect(rodar(30).novas.map((o) => [o.tipo, o.quantidade])).toEqual([['COMPRA', 21]]); // só os 400 livres / 19
   });
 
   it('valida parâmetros', () => {

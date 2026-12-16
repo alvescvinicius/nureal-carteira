@@ -128,6 +128,8 @@ export interface CenarioResumo {
   dataInicio: string;
   caixaPctCdi: number;
   custoOperacaoPct: number;
+  /** Dias corridos (após D+2) que o dinheiro de uma venda fica no caixa antes de as estratégias voltarem a comprar com ele. */
+  carenciaVendaDias?: number;
   processadoAte: string | null;
   arquivada: boolean;
   estrategias: EstrategiaDoCenario[];
@@ -241,6 +243,7 @@ export interface NovoCenario {
   caixaExtra?: number;
   caixaPctCdi?: number;
   custoOperacaoPct?: number;
+  carenciaVendaDias?: number;
   estrategiaVersaoIds?: number[];
   incluirRendaFixa?: boolean;
 }
@@ -272,7 +275,7 @@ export class LaboratorioService {
   criarCenario(d: NovoCenario) {
     return firstValueFrom(this.http.post<{ id: number; avisos: string[]; execucao: Execucao | null }>(`${LAB}/carteiras`, d));
   }
-  atualizarCenario(id: number, d: { nome?: string; descricao?: string | null; arquivada?: boolean; caixaPctCdi?: number; custoOperacaoPct?: number; reprocessar?: boolean }) {
+  atualizarCenario(id: number, d: { nome?: string; descricao?: string | null; arquivada?: boolean; caixaPctCdi?: number; custoOperacaoPct?: number; carenciaVendaDias?: number; reprocessar?: boolean }) {
     return firstValueFrom(this.http.put<DetalheCenario>(`${LAB}/carteiras/${id}`, d));
   }
   duplicarCenario(id: number, nome?: string) {

@@ -90,6 +90,7 @@ laboratorioRoutes.post('/carteiras', async (req, res) => {
       caixaExtra: z.number().min(0).optional(),
       caixaPctCdi: z.number().min(0).max(300).optional(),
       custoOperacaoPct: z.number().min(0).max(10).optional(),
+      carenciaVendaDias: z.number().int().min(0).max(365).optional(),
       estrategiaVersaoId: z.number().int().positive().nullish(),
       estrategiaVersaoIds: z.array(z.number().int().positive()).max(20).optional(),
       incluirRendaFixa: z.boolean().optional(),
@@ -110,6 +111,7 @@ laboratorioRoutes.put('/carteiras/:id', async (req, res) => {
     z.object({
       nome: nome.optional(), descricao: z.string().max(500).nullish(), arquivada: z.boolean().optional(),
       caixaPctCdi: z.number().min(0).max(300).optional(), custoOperacaoPct: z.number().min(0).max(10).optional(),
+      carenciaVendaDias: z.number().int().min(0).max(365).optional(),
       reprocessar: z.boolean().optional(),
     }),
     req.body,
@@ -231,6 +233,7 @@ const configBacktest = z
     alocacao: z.array(z.object({ ticker: z.string().trim().toUpperCase().min(2).max(20), percentual: z.number().positive().max(100) })).max(40).optional(),
     caixaPctCdi: z.number().min(0).max(300).optional(),
     custoOperacaoPct: z.number().min(0).max(10).optional(),
+    carenciaVendaDias: z.number().int().min(0).max(365).optional(),
     parametros: z.record(z.string(), z.unknown()).optional(),
   })
   .refine((c) => (c.periodo && c.periodo !== 'data') || c.inicio, { message: 'informe a data de início', path: ['inicio'] })
