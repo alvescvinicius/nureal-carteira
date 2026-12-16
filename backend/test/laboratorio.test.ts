@@ -3,7 +3,7 @@ import {
   auditarSimulacao, caixaParaCompra, decomporResultado, evolucaoAtivos, calcularCotas, calcularMetricas, criarIndiceCdi, diasUteis, diaUtilAnterior, OperacaoVirtual, rebasear, reproduzir,
   serieIndiceCdi, seriePreco, serieVirtual, TabelaPrecos,
 } from '../src/domain/laboratorio';
-import { executarEstrategia, executarEstrategias, definicao, gerarCombinacoes, pregoesAntes } from '../src/domain/estrategias';
+import { executarEstrategia, executarEstrategias, definicao, gerarCombinacoes, medirForca, pregoesAntes } from '../src/domain/estrategias';
 import { planoClone, serieReal } from '../src/domain/serieReal';
 import { Ativo, Movimentacao } from '../src/domain/types';
 
@@ -409,6 +409,74 @@ describe('sair na queda do pico, voltar na subida do fundo', () => {
     expect(rodarSo(0)).toEqual([]);
     const r = rodarSo(1000);
     expect(r[0]).toMatchObject({ tipo: 'COMPRA', preco: 14, quantidade: Math.floor(1000 / 12) }); // 10 → 12 (+20%) decide; executa a 14
+  });
+});
+
+describe('força da queda e da alta', () => {
+  /** Preços que sobem e descem `osc` por dia (oscilação conhecida) e depois seguem os retornos de `fim`. */
+  const serie = (osc: number, fim: number[], normais = 24) => {
+    const l = [100];
+    for (let i = 0; i < normais; i++) l.push(l[l.length - 1] * (1 + (i % 2 ? -osc : osc)));
+    for (const r of fim) l.push(l[l.length - 1] * (1 + r));
+    return l;
+  };
+  const params = { ativos: ['X'], janela: 5, variacao: 3, forca: 2, base: 20, percentualDoCaixa: 50, percentualVenda: 25, intervalo: 5 };
+  const rodar = (precosX: number[], extra: object = {}, ops?: OperacaoVirtual[]) => {
+    const dias = diasUteis('2026-03-02', '2026-12-31').slice(0, precosX.length);
+    return executarEstrategias({
+      estrategias: [{ id: 1, definicao: definicao('FORCA_MOVIMENTO'), parametros: { ...params, ...extra }, memoria: null, desde: dias[0] }],
+      operacoes: ops ?? [aporte(dias[0], 20000), compra(dias[0], 'X', 100, 100)], cdi: semCdi, precos: precos({ X: dias.map((d, i) => [d, precosX[i]] as [string, number]) }),
+      inicio: dias[0], processadoAte: null, ate: dias[dias.length - 1], custoOperacaoPct: 0,
+    }).novas.map((o) => ({ ...o, pregao: dias.indexOf(o.data) }));
+  };
+  const queda = [-0.02, -0.02, -0.02, -0.02, -0.02];
+
+  it('força = variação ÷ (desvio dos retornos diários × √pregões), com o desvio de ANTES do movimento', () => {
+    const l = serie(0.01, queda);
+    const m = medirForca(l, 5, 20)!;
+    const desvio = 0.01 * Math.sqrt(20 / 19); // 20 retornos de ±1%, desvio amostral
+    expect(m.variacao).toBeCloseTo(0.98 ** 5 - 1, 10);
+    expect(m.velocidade).toBeCloseTo(m.variacao / 5, 12);
+    expect(m.forca).toBeCloseTo(m.variacao / (desvio * Math.sqrt(5)), 8);
+    expect(m.forca).toBeLessThan(-4);
+    // A mesma queda num ativo 4x mais agitado é 4x mais fraca
+    expect(medirForca(serie(0.04, queda), 5, 20)!.forca).toBeCloseTo(m.forca / 4, 6);
+  });
+
+  it('não mede sem histórico suficiente nem com preço parado', () => {
+    expect(medirForca(serie(0.01, queda, 6), 5, 20)).toBeNull();
+    expect(medirForca(serie(0, queda), 5, 20)).toBeNull();
+  });
+
+  it('queda grande e forte: compra no pregão seguinte e mostra a medida no motivo', () => {
+    const r = rodar(serie(0.01, [...queda, 0, 0]));
+    expect(r[0]).toMatchObject({ tipo: 'COMPRA', ticker: 'X' });
+    expect(r[0].motivo).toMatch(/^X: queda de \d+(,\d)?% em 5 pregões \(\d+(,\d)?% por pregão\), força -\d(,\d)?$/);
+    expect(r).toHaveLength(1); // o intervalo impede agir de novo no mesmo movimento
+  });
+
+  it('a mesma queda num ativo agitado não é forte: não faz nada', () => {
+    expect(rodar(serie(0.04, [...queda, 0, 0]))).toEqual([]);
+  });
+
+  it('movimento forte mas pequeno fica abaixo da variação mínima: não faz nada', () => {
+    const l = serie(0.001, [-0.004, -0.004, 0, 0, 0, 0]);
+    expect(Math.abs(medirForca(l.slice(0, -1), 5, 20)!.forca)).toBeGreaterThan(2);
+    expect(rodar(l)).toEqual([]);
+  });
+
+  it('alta grande e forte: vende a fração da posição; 0% desliga o lado', () => {
+    const l = serie(0.01, [0.02, 0.02, 0.02, 0.02, 0.02, 0]);
+    const r = rodar(l);
+    expect(r[0]).toMatchObject({ tipo: 'VENDA', quantidade: 25 });
+    expect(r[0].motivo).toContain('força +');
+    expect(rodar(l, { percentualVenda: 0 })).toEqual([]);
+    expect(definicao('FORCA_MOVIMENTO').schema.safeParse({ ...params, percentualVenda: 0, percentualDoCaixa: 0 }).success).toBe(false);
+  });
+
+  it('não olha o futuro: o que vem depois não muda o que já foi feito', () => {
+    const a = serie(0.01, [...queda, 0]);
+    expect(rodar([...a, 150, 160, 40]).filter((o) => o.pregao < a.length)).toEqual(rodar(a));
   });
 });
 

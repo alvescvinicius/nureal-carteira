@@ -154,6 +154,12 @@ export class TabelaPrecos {
     return this.series.get(t)?.datas[0] ?? null;
   }
 
+  /** Os últimos `n` fechamentos até `d` (inclusive), do mais antigo ao mais novo; menos, se o histórico for curto. */
+  ultimos(t: string, d: string, n: number): number[] {
+    const i = this.indice(t, d);
+    return i < 0 ? [] : this.series.get(t)!.precos.slice(Math.max(0, i - n + 1), i + 1);
+  }
+
   /** Fechamentos gravados entre `de` e `ate` (inclusive). */
   pontos(t: string, de: string, ate: string): { data: string; preco: number }[] {
     const s = this.series.get(t);

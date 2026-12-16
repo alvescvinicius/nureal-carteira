@@ -2,7 +2,7 @@ import type { PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/prom
 import { pool } from '../db/pool';
 import { calcularCarteira } from '../domain/carteira';
 import { ObsCdi } from '../domain/cdi';
-import { definicao, ESTRATEGIAS, executarEstrategias, gerarCombinacoes, MemoriaExecucao } from '../domain/estrategias';
+import { definicao, ESTRATEGIAS, executarEstrategias, gerarCombinacoes, MemoriaExecucao, pregoesAntes } from '../domain/estrategias';
 import {
   amostrar, auditarSimulacao, caixaParaCompra, diasBase, decomporResultado, evolucaoAtivos, calcularCotas, calcularMetricas, criarIndiceCdi, diasUteis, diaUtilAnterior, Livro, Metricas, OperacaoVirtual, ordenarOps, PontoCota,
   INDICES, janelasRentabilidade, rebasear, serieCdi, rentabilidadeMensal, rentabilidadePorJanela, reproduzir, serieIndiceCdi, seriePreco, serieVirtual,
@@ -282,11 +282,19 @@ export async function excluirEstrategia(id: number) {
 
 /* ---------- Dados de mercado ---------- */
 
+/** Desde quando buscar cotações: `inicio`, recuado do que as estratégias precisam olhar para trás já no primeiro dia. */
+function inicioCotacoes(inicio: string, estrategias: { tipo: string; parametros: unknown }[]): string {
+  return pregoesAntes(inicio, Math.max(0, ...estrategias.map((e) => {
+    const d = definicao(e.tipo);
+    return d.aquecimento?.(d.schema.parse(e.parametros)) ?? 0;
+  })));
+}
+
 /**
  * Busca na brapi o histórico dos ativos usados nos cenários (e na carteira real) e o CDI, desde `inicio`.
  * Sem token, não faz nada (as telas usam o que já houver no banco).
  */
-export async function atualizarDadosMercado(tickers: string[], inicio: string, hoje = hojeISO()) {
+export async function atualizarDadosMercado(tickers: string[], inicio: string, hoje = hojeISO(), desdeCotacoes = inicio) {
   const avisos: string[] = [];
   let historico = null;
   let cdi = null;
@@ -294,7 +302,7 @@ export async function atualizarDadosMercado(tickers: string[], inicio: string, h
   if (!env.brapiToken) avisos.push('Sem BRAPI_TOKEN no .env: usando apenas as cotações que já estão no banco.');
   else if (lista.length) {
     try {
-      historico = await atualizarHistoricoBrapi(lista, inicio, hoje);
+      historico = await atualizarHistoricoBrapi(lista, desdeCotacoes, hoje);
       if (historico.limitadoPeloPlano) avisos.push('O plano da brapi limitou o histórico (3 meses no gratuito). O backtest começa onde há cotações.');
       for (const f of historico.falhas) avisos.push(`${f.ticker}: ${f.erro}`);
       if (historico.interrompidoPor) avisos.push(`Busca de cotações interrompida: ${historico.interrompidoPor}`);
@@ -329,15 +337,16 @@ export interface NovaCarteira {
   buscarCotacoes?: boolean;
 }
 
-/** Tickers que as versões de estratégia usam (valida que existem). */
-async function tickersDasVersoes(versaoIds: number[]): Promise<string[]> {
+/** Tipo e parâmetros das versões de estratégia (valida que existem). */
+async function configDasVersoes(versaoIds: number[]): Promise<{ tipo: string; parametros: unknown }[]> {
   if (!versaoIds.length) return [];
   const [rows] = await pool.query<RowDataPacket[]>(
     'SELECT v.id, v.parametros, e.tipo FROM estrategia_versoes v JOIN estrategias e ON e.id = v.estrategia_id WHERE v.id IN (?)', [versaoIds],
   );
   if (rows.length !== new Set(versaoIds).size) throw erro(400, 'Versão de estratégia não encontrada.');
-  return rows.flatMap((v) => definicao(v.tipo).tickers(definicao(v.tipo).schema.parse(json(v.parametros))));
+  return rows.map((v) => ({ tipo: v.tipo as string, parametros: definicao(v.tipo).schema.parse(json(v.parametros)) }));
 }
+const tickersDe = (l: { tipo: string; parametros: unknown }[]) => l.flatMap((e) => definicao(e.tipo).tickers(e.parametros));
 
 export async function criarCarteira(d: NovaCarteira) {
   const hoje = hojeISO();
@@ -346,7 +355,8 @@ export async function criarCarteira(d: NovaCarteira) {
   const avisos: string[] = [];
 
   const versoes = await versoesAtuais([...new Set([...(d.estrategiaVersaoIds ?? []), ...(d.estrategiaVersaoId ? [d.estrategiaVersaoId] : [])])]);
-  const tickersEstrategia = await tickersDasVersoes(versoes);
+  const configs = await configDasVersoes(versoes);
+  const tickersEstrategia = tickersDe(configs);
 
   // Backtest no passado: garante o histórico antes de montar a carteira
   const ctx = await carregarContexto();
@@ -355,7 +365,7 @@ export async function criarCarteira(d: NovaCarteira) {
       .filter((p) => !['RENDA_FIXA', 'TESOURO'].includes(p.tipo)).map((p) => p.ticker)
     : [];
   if (d.buscarCotacoes !== false && (tickersEstrategia.length || posicoesReais.length) && (dataInicio < hoje || tickersEstrategia.length)) {
-    const r = await atualizarDadosMercado([...tickersEstrategia, ...posicoesReais], dataInicio, hoje);
+    const r = await atualizarDadosMercado([...tickersEstrategia, ...posicoesReais], dataInicio, hoje, inicioCotacoes(dataInicio, configs));
     avisos.push(...r.avisos);
   }
 
@@ -615,13 +625,15 @@ export async function reprocessar(carteiraId: number) {
 export async function adicionarEstrategia(carteiraId: number, versaoPedida: number, desde: string | 'inicio' | 'hoje' | null) {
   const hoje = hojeISO();
   const [versaoId] = await versoesAtuais([versaoPedida]);
-  const tickers = await tickersDasVersoes([versaoId]);
+  const configs = await configDasVersoes([versaoId]);
   const cv = await buscarCarteira(carteiraId);
   const data = !desde || desde === 'inicio' ? cv.dataInicio : desde === 'hoje' ? hoje : desde;
   if (data > hoje) throw erro(400, 'A data não pode ser no futuro.');
   if (data < cv.dataInicio) throw erro(400, `O cenário começa em ${cv.dataInicio}.`);
   if (ativas(cv).some((e) => e.versaoId === versaoId)) throw erro(409, 'Essa estratégia já está ativa neste cenário.');
-  const avisos = (await atualizarDadosMercado(tickers, data, hoje)).avisos.filter((a) => !a.startsWith('Sem BRAPI_TOKEN'));
+  // Estratégia que vale para "todos os ativos da carteira" e olha para trás também precisa do histórico deles
+  const daCarteira = definicao(configs[0].tipo).aquecimento ? (await listarOps(carteiraId)).flatMap((o) => (o.ticker ? [o.ticker] : [])) : [];
+  const avisos = (await atualizarDadosMercado([...tickersDe(configs), ...daCarteira], data, hoje, inicioCotacoes(data, configs))).avisos.filter((a) => !a.startsWith('Sem BRAPI_TOKEN'));
   const ordem = cv.estrategias.length;
   await pool.query('INSERT INTO cenario_estrategias (carteira_id, estrategia_versao_id, desde, ordem) VALUES (?,?,?,?)', [carteiraId, versaoId, data, ordem]);
   const precisaReprocessar = !!cv.processadoAte && data <= cv.processadoAte;
@@ -709,7 +721,7 @@ export async function executarPendentes(opcoes: { intervaloMinimoMs?: number } =
         for (const e of ativas(cv)) definicao(e.tipo).tickers(e.parametros).forEach((t) => tickers.add(t));
         for (const o of await listarOps(cv.id)) if (o.ticker && (o.tipo === 'COMPRA' || o.tipo === 'VENDA')) tickers.add(o.ticker);
       }
-      const g = await garantirDados([...tickers], inicio, await carregarBase());
+      const g = await garantirDados([...tickers], inicio, await carregarBase(), inicioCotacoes(inicio, pendentes.flatMap(ativas)));
       const cenarios: ExecucaoAutomatica['cenarios'] = [];
       for (const cv of pendentes) {
         try {
@@ -756,7 +768,7 @@ export async function atualizarEExecutar() {
   for (const p of calcularCarteira(ctx.movimentacoes, ctx.ativos, ctx.cotacoes).posicoes) {
     if (!['RENDA_FIXA', 'TESOURO'].includes(p.tipo)) tickers.add(p.ticker);
   }
-  const dados = await atualizarDadosMercado([...tickers], inicio, hoje);
+  const dados = await atualizarDadosMercado([...tickers], inicio, hoje, inicioCotacoes(inicio, carteiras.flatMap(ativas)));
   const execucoes = await executarTodas(hoje);
   return { avisos: dados.avisos, execucoes, tickers: tickers.size };
 }
@@ -936,18 +948,18 @@ function cdiCobre(obs: ObsCdi[], inicio: string, hoje: string): boolean {
  * Garante cotações (fechamentos oficiais) dos ativos e o CDI desde `inicio`, buscando o que faltar.
  * Devolve a base recarregada quando algo foi buscado e avisos sobre o que continua faltando.
  */
-async function garantirDados(tickers: string[], inicio: string, base: Base): Promise<{ base: Base; avisos: string[] }> {
+async function garantirDados(tickers: string[], inicio: string, base: Base, desdeCotacoes = inicio): Promise<{ base: Base; avisos: string[] }> {
   const avisos: string[] = [];
   let buscou = false;
 
   const faltam = [...new Set(tickers.filter(Boolean))].filter((t) => {
     const b = buscasHistorico.get(t);
-    return !(b && b.dia === base.hoje && b.desde <= inicio);
+    return !(b && b.dia === base.hoje && b.desde <= desdeCotacoes);
   });
   if (faltam.length && env.brapiToken) {
     try {
-      const r = await atualizarHistoricoBrapi(faltam, inicio, base.hoje);
-      for (const a of r.atualizados) buscasHistorico.set(a.ticker, { dia: base.hoje, desde: inicio });
+      const r = await atualizarHistoricoBrapi(faltam, desdeCotacoes, base.hoje);
+      for (const a of r.atualizados) buscasHistorico.set(a.ticker, { dia: base.hoje, desde: desdeCotacoes });
       avisos.push(...r.falhas.map((f) => `${f.ticker}: ${f.erro}`));
       if (r.interrompidoPor) avisos.push(`Busca de cotações interrompida: ${r.interrompidoPor}`);
       buscou ||= r.atualizados.length > 0;
@@ -1203,7 +1215,7 @@ async function prepararBacktest(p: PedidoBacktest): Promise<Preparacao> {
     : p.partida === 'ALOCACAO' ? alocacao.map((a) => a.ticker) : posicoesCenario.map((x) => x.ticker);
   const tickersEstr = versoes.flatMap((v) => definicao(v.tipo).tickers(definicao(v.tipo).schema.parse(json(v.parametros))));
   const todos = [...new Set([...tickersPartida, ...tickersEstr])];
-  const h = await garantirDados(todos, p.inicio, base);
+  const h = await garantirDados(todos, p.inicio, base, inicioCotacoes(p.inicio, versoes.map((v) => ({ tipo: v.tipo, parametros: json(v.parametros) }))));
   avisos.push(...h.avisos);
   base = h.base;
   for (const t of todos) {
@@ -1566,7 +1578,7 @@ function precisaoBacktest(a: {
 /* ---------- Otimizador: procurar a estratégia que mais rendeu ---------- */
 
 /** Tipos que operam sozinhos sobre ativos que já estão na carteira (os que precisam de caixa ou alocação própria ficam de fora). */
-export const TIPOS_OTIMIZAVEIS = ['SEGUIR_TENDENCIA', 'VENDA_ESCALONADA', 'REALIZAR_ACIMA_CDI', 'COMPRA_EM_QUEDAS', 'REBALANCEAMENTO'];
+export const TIPOS_OTIMIZAVEIS = ['SEGUIR_TENDENCIA', 'VENDA_ESCALONADA', 'REALIZAR_ACIMA_CDI', 'COMPRA_EM_QUEDAS', 'FORCA_MOVIMENTO', 'REBALANCEAMENTO'];
 
 export interface PedidoOtimizacao {
   config: ConfigBacktest;
@@ -1588,9 +1600,10 @@ export async function otimizar(p: PedidoOtimizacao) {
   const prep = await prepararBacktest({ ...p.config, inicio, versaoIds: [], parametros: {} });
   const ativosAlvo = [...new Set(p.ativos.map((t) => t.trim().toUpperCase()).filter(Boolean))];
   if (!ativosAlvo.length) throw erro(400, 'Informe ao menos um ativo para as estratégias operarem.');
-  const faltam = ativosAlvo.filter((t) => !prep.base.precos.primeiraData(t));
+  const desde = inicioCotacoes(inicio, p.tipos.filter((t) => TIPOS_OTIMIZAVEIS.includes(t)).map((t) => ({ tipo: t, parametros: definicao(t).padrao })));
+  const faltam = ativosAlvo.filter((t) => (prep.base.precos.primeiraData(t) ?? '9999') > desde);
   if (faltam.length) {
-    const g = await garantirDados(faltam, inicio, prep.base);
+    const g = await garantirDados(faltam, inicio, prep.base, desde);
     prep.base = g.base;
     prep.avisos.push(...g.avisos);
   }

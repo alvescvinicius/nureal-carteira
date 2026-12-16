@@ -8,6 +8,7 @@ const TIPOS = [
   { tipo: 'SEGUIR_TENDENCIA', rotulo: 'Sair na queda do pico / voltar na subida', padrao: true },
   { tipo: 'VENDA_ESCALONADA', rotulo: 'Venda escalonada (com recompra)', padrao: true },
   { tipo: 'REALIZAR_ACIMA_CDI', rotulo: 'Realizar o que passar do CDI', padrao: true },
+  { tipo: 'FORCA_MOVIMENTO', rotulo: 'Força da queda e da alta', padrao: true },
   { tipo: 'COMPRA_EM_QUEDAS', rotulo: 'Compra em quedas (precisa de caixa)', padrao: false },
 ];
 

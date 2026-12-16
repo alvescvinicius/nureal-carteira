@@ -80,7 +80,8 @@ Telas **Laboratório** e **Comparador** no menu. Nada aqui mexe na carteira real
   novo, compare várias lado a lado e, se quiser, "Virar cenário" (passa a ser acompanhado a cada pregão).
 - **Estratégia** = regras com parâmetros: Buy and Hold, Rebalanceamento (banda/mensal/trimestral), Compra em quedas,
   Venda escalonada (degraus sobre o preço médio, reinício e recompra opcionais), Realizar o que passar do CDI e Sair na
-  queda do pico / voltar na subida do fundo e **Aportes** (mensal e estratégico: num mês do ano, numa data ou na queda de
+  queda do pico / voltar na subida do fundo, **Força da queda e da alta** (compra ou realiza quando a variação em N pregões é
+  grande e também forte: variação ÷ oscilação normal do ativo, medida nos pregões anteriores) e **Aportes** (mensal e estratégico: num mês do ano, numa data ou na queda de
   um ativo; o dinheiro fica em caixa, compra pela alocação ou o que está mais abaixo do alvo). Compra em quedas também
   pode aportar dinheiro novo a cada compra. Aportes não contam como rentabilidade. **Sem versões**: editar muda a estratégia em todos os cenários e simulações
   que a usam; por padrão os cenários são refeitos desde o começo (ou, se preferir, só daqui para frente). A adição de

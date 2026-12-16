@@ -314,6 +314,7 @@ export const NOME_ESTRATEGIA: Record<string, string> = {
   BUY_AND_HOLD: 'Buy and Hold',
   REBALANCEAMENTO: 'Rebalanceamento',
   COMPRA_EM_QUEDAS: 'Compra em quedas',
+  FORCA_MOVIMENTO: 'Força da queda e da alta',
   VENDA_ESCALONADA: 'Venda escalonada',
 };
 
