@@ -4,6 +4,7 @@ import { NOME_PARTIDA, ResultadoBacktest } from '../core/laboratorio';
 import { fmtBRL, FORMATOS, sinalClasse } from './formatos';
 import { FolhaComponent } from './folha.component';
 import { CORES, GraficoComponent } from './grafico.component';
+import { GRAFICO } from '../core/tema';
 import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosComponent } from './evolucao-ativos.component';
 
 /** Resultado de um backtest: indicadores, gráfico, estratégias, operações e conferência dos dados. */
@@ -48,7 +49,7 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
 
         <nav class="abas" aria-label="Seções do resultado">
           @for (a of abas(); track a.id) {
-            <button class="aba" type="button" [class.ativa]="aba() === a.id" (click)="aba.set(a.id)">{{ a.rotulo }}@if (a.id === 'operacoes') { <span class="contador">{{ r.operacoes.length }}</span> }@if (a.id === 'precisao' && alertasDados()) { <span class="contador" style="background: var(--ambar-claro); color: var(--ambar)">{{ alertasDados() }}</span> }</button>
+            <button class="aba" type="button" [class.ativa]="aba() === a.id" (click)="aba.set(a.id)">{{ a.rotulo }}@if (a.id === 'operacoes') { <span class="contador">{{ r.operacoes.length }}</span> }@if (a.id === 'precisao' && alertasDados()) { <span class="contador" style="background: var(--cor-alerta-suave); color: var(--cor-alerta)">{{ alertasDados() }}</span> }</button>
           }
         </nav>
 
@@ -412,10 +413,10 @@ export class ResultadoBacktestComponent {
           ...(this.comEstrategias()
             ? [
                 { label: 'Com as estratégias', data: mapa(r.comEstrategias.pontos), borderColor: CORES[0], backgroundColor: CORES[0], borderWidth: 3, pointRadius: 0, tension: 0.1 },
-                { label: 'Sem estratégias (manter)', data: mapa(r.semEstrategias.pontos), borderColor: '#111827', backgroundColor: '#111827', borderWidth: 2, pointRadius: 0, tension: 0.1, borderDash: [6, 3] },
+                { label: 'Sem estratégias (manter)', data: mapa(r.semEstrategias.pontos), borderColor: GRAFICO.referencia, backgroundColor: GRAFICO.referencia, borderWidth: 2, pointRadius: 0, tension: 0.1, borderDash: [6, 3] },
               ]
             : [{ label: 'Carteira', data: mapa(r.semEstrategias.pontos), borderColor: CORES[0], backgroundColor: CORES[0], borderWidth: 3, pointRadius: 0, tension: 0.1 }]),
-          { label: 'CDI', data: mapa(r.cdi), borderColor: '#98a2b3', backgroundColor: '#98a2b3', borderWidth: 1.5, pointRadius: 0, tension: 0.1, borderDash: [2, 3], spanGaps: true },
+          { label: 'CDI', data: mapa(r.cdi), borderColor: GRAFICO.cdi, backgroundColor: GRAFICO.cdi, borderWidth: 1.5, pointRadius: 0, tension: 0.1, borderDash: [2, 3], spanGaps: true },
         ],
       },
       options: {

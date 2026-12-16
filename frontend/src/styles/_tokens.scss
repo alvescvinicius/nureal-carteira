@@ -1,0 +1,228 @@
+/* =========================================================
+   Tokens do sistema de design Nureal
+   Três camadas:
+     1. Primitivos: a paleta da marca e as escalas. Só este arquivo usa.
+     2. Semânticos (--cor-*): o papel de cada cor. É o que componentes e telas usam.
+     3. Escalas de tipo, espaço, raio e elevação.
+   Para mudar o visual do app inteiro (ou criar um tema escuro), mude a camada 2.
+   ========================================================= */
+:root {
+  --fonte: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+
+  /* ---------- 1. Primitivos ---------- */
+  /* Marca */
+  --nureal-verde: #169b2b;
+  --nureal-verde-escuro: #0f7a21;
+  --nureal-amarelo: #ffc700;
+  --nureal-preto: #0b0b0b;
+
+  /* Verde */
+  --verde-50: #eef8ef;
+  --verde-100: #e6f4e8;
+  --verde-300: #74e086;
+  --verde-500: var(--nureal-verde);
+  --verde-600: #12872a;
+  --verde-700: var(--nureal-verde-escuro);
+  --verde-800: #0c6a1f;
+  --verde-rgb: 22, 155, 43;
+  --verde-700-rgb: 15, 122, 33;
+
+  /* Amarelo */
+  --amarelo-50: #fff6d6;
+  --amarelo-400: var(--nureal-amarelo);
+  --amarelo-600: #b78a00;
+  --amarelo-700: #8a6200;
+  --amarelo-800: #7a5600;
+  --amarelo-rgb: 255, 199, 0;
+
+  /* Vermelho */
+  --vermelho-50: #fdeeec;
+  --vermelho-100: #f6d3ce;
+  --vermelho-200: #f2c9c3;
+  --vermelho-300: #ff9a8c;
+  --vermelho-500: #d4321f;
+  --vermelho-600: #b12718;
+  --vermelho-700: #8f2216;
+
+  /* Neutros (cinzas levemente esverdeados) */
+  --cinza-0: #ffffff;
+  --cinza-25: #fbfcfa;
+  --cinza-40: #fafbf8;
+  --cinza-50: #f6f7f4;
+  --cinza-75: #f2f4ef;
+  --cinza-100: #eff1ec;
+  --cinza-125: #eceee8;
+  --cinza-150: #e9ebe5;
+  --cinza-200: #e8eae4;
+  --cinza-300: #d6d9d1;
+  --cinza-350: #cdd0c8;
+  --cinza-400: #b9bdb3;
+  --cinza-450: #a3a79f;
+  --cinza-600: #6b7069;
+  --cinza-700: #4a4f47;
+  --cinza-750: #3d423b;
+  --cinza-900: #1d201c;
+  --cinza-950: #111311;
+  --cinza-0-rgb: 255, 255, 255;
+  --cinza-50-rgb: 246, 247, 244;
+  --cinza-200-rgb: 232, 234, 228;
+  --cinza-950-rgb: 17, 19, 17;
+  --preto-rgb: 11, 11, 11;
+
+  /* Cores das classes de ativo */
+  --azul-50: #eef2ff;
+  --azul-700: #3343a8;
+  --roxo-50: #f3edfd;
+  --roxo-700: #5b2bb0;
+  --ciano-50: #eaf4f6;
+  --ciano-700: #0b6179;
+
+  /* ---------- 2. Semânticos ---------- */
+  /* Superfícies e texto */
+  --cor-fundo: var(--cinza-50);
+  --cor-superficie: var(--cinza-0);
+  --cor-superficie-suave: var(--cinza-25);
+  --cor-hover: var(--cinza-75);
+  --cor-hover-linha: var(--cinza-40);
+  --cor-trilho: var(--cinza-150); /* fundo de seletores (segmentos, mês) */
+  --cor-trilho-barra: var(--cinza-125); /* fundo de barras de progresso */
+  --cor-borda: var(--cinza-200);
+  --cor-borda-forte: var(--cinza-300);
+  --cor-borda-hover: var(--cinza-400);
+  --cor-texto: var(--cinza-950);
+  --cor-texto-medio: var(--cinza-750);
+  --cor-texto-suave: var(--cinza-600);
+  --cor-texto-apagado: var(--cinza-450);
+  --cor-risco: var(--cinza-350); /* linha do texto riscado */
+  --cor-neutro-suave: var(--cinza-100);
+  --cor-neutro-texto: var(--cinza-700);
+
+  /* Superfície escura (destaques em preto Nureal) */
+  --cor-escuro: var(--nureal-preto);
+  --cor-sobre-escuro: var(--cinza-0);
+  --cor-sobre-escuro-suave: rgba(var(--cinza-0-rgb), 0.66);
+  --cor-sobre-escuro-borda: rgba(var(--cinza-0-rgb), 0.14);
+  --cor-positivo-sobre-escuro: var(--verde-300);
+  --cor-negativo-sobre-escuro: var(--vermelho-300);
+
+  /* Ação principal */
+  --cor-acao: var(--verde-500);
+  --cor-acao-forte: var(--verde-700); /* links, hover, item ativo */
+  --cor-acao-suave: var(--verde-100);
+  --cor-sobre-acao: var(--cinza-0);
+  --cor-foco: rgba(var(--verde-rgb), 0.16);
+  --cor-foco-forte: rgba(var(--verde-rgb), 0.22);
+  --cor-destaque: var(--amarelo-400); /* segunda cor da marca */
+  --cor-selecao: rgba(var(--amarelo-rgb), 0.45);
+
+  /* Resultado e estado */
+  --cor-positivo: var(--verde-600);
+  --cor-positivo-suave: var(--verde-100);
+  --cor-positivo-texto: var(--verde-800);
+  --cor-negativo: var(--vermelho-500);
+  --cor-negativo-suave: var(--vermelho-50);
+  --cor-negativo-borda: var(--vermelho-100);
+  --cor-negativo-borda-botao: var(--vermelho-200);
+  --cor-negativo-forte: var(--vermelho-600);
+  --cor-negativo-texto: var(--vermelho-700);
+  --cor-alerta: var(--amarelo-700);
+  --cor-alerta-suave: var(--amarelo-50);
+  --cor-alerta-anel: rgba(var(--amarelo-rgb), 0.22);
+  --cor-aproximado: var(--amarelo-600); /* valor estimado (≈) */
+  --cor-recado: var(--cinza-900);
+
+  /* Selos das classes de ativo */
+  --cor-acao-bolsa-fundo: var(--azul-50);
+  --cor-acao-bolsa-texto: var(--azul-700);
+  --cor-fii-fundo: var(--verde-100);
+  --cor-fii-texto: var(--verde-800);
+  --cor-etf-fundo: var(--amarelo-50);
+  --cor-etf-texto: var(--amarelo-800);
+  --cor-bdr-fundo: var(--roxo-50);
+  --cor-bdr-texto: var(--roxo-700);
+  --cor-renda-fixa-fundo: var(--ciano-50);
+  --cor-renda-fixa-texto: var(--ciano-700);
+
+  /* Camadas translúcidas da moldura do celular */
+  --cor-topo-vidro: rgba(var(--cinza-50-rgb), 0.86);
+  --cor-topo-vidro-borda: rgba(var(--cinza-200-rgb), 0.8);
+  --cor-abas-vidro: rgba(var(--cinza-50-rgb), 0.94);
+  --cor-barra-vidro: rgba(var(--cinza-0-rgb), 0.92);
+  --cor-veu: rgba(var(--preto-rgb), 0.32);
+  --cor-veu-painel: rgba(var(--preto-rgb), 0.4);
+
+  /* Detalhes de componentes */
+  --cor-recomendado-fundo: var(--verde-50);
+  --cor-explicacao-fundo: #f3f6f0;
+  --cor-explicacao-erro-fundo: #fdf2f2;
+  --cor-atencao-texto: #92400e;
+  --cor-grupo-fundo: #fafbfc;
+  --cor-login-brilho-verde: rgba(var(--verde-rgb), 0.1);
+  --cor-login-brilho-amarelo: rgba(var(--amarelo-rgb), 0.14);
+  --cor-foco-chave: rgba(var(--verde-rgb), 0.3);
+  --sombra-chave: 0 1px 3px rgba(0, 0, 0, 0.25);
+
+  /* Gráficos (lidos pelo TypeScript em core/tema.ts, porque o Chart.js não entende variáveis CSS) */
+  --grafico-1: #169b2b;
+  --grafico-2: #e0a800;
+  --grafico-3: #2f6fdf;
+  --grafico-4: #8b5cf6;
+  --grafico-5: #0891b2;
+  --grafico-6: #db2777;
+  --grafico-7: #8a8f87;
+  --grafico-8: #65a30d;
+  --grafico-9: #ea580c;
+  --grafico-10: #4f46e5;
+  --grafico-11: #be123c;
+  --grafico-12: #0d9488;
+  --grafico-13: #a16207;
+  --grafico-referencia: #111827; /* carteira real, "sem estratégias" */
+  --grafico-cdi: #98a2b3; /* CDI e caixa */
+  --grafico-preco: #111311;
+  --grafico-positivo: #169b2b;
+  --grafico-negativo: #dc2626;
+  --grafico-atual: #e0a800; /* valor em uso hoje */
+  --grafico-compra-borda: #065f46;
+  --grafico-venda-borda: #7f1d1d;
+  --grafico-texto: #6b7069;
+  --grafico-grade: #eceee8;
+
+  /* ---------- 3. Escalas ---------- */
+  /* Tipo. A meta é usar só estes tamanhos; valores fora da escala ainda existem
+     em alguns componentes e somem quando eles forem refeitos (fase 2). */
+  --texto-11: 11px; /* rótulos de tabela, selos */
+  --texto-12: 12px; /* legendas, texto pequeno */
+  --texto-13: 13px;
+  --texto-14: 14px; /* corpo */
+  --texto-15: 15px; /* itens de lista no celular */
+  --texto-16: 16px; /* campos no celular (evita zoom do iPhone) */
+  --texto-24: 24px;
+  --texto-32: 32px; /* número de destaque */
+
+  /* Espaço: múltiplos de 4 */
+  --espaco-1: 4px;
+  --espaco-2: 8px;
+  --espaco-3: 12px;
+  --espaco-4: 16px;
+  --espaco-6: 24px;
+  --espaco-8: 32px;
+  --espaco-12: 48px;
+
+  /* Raio */
+  --raio-p: 10px; /* campos, itens pequenos */
+  --raio-m: 12px; /* botões de ícone, seletores */
+  --raio: 16px; /* cartões */
+  --raio-g: 20px; /* destaque, painéis */
+  --raio-pilula: 999px;
+
+  /* Elevação */
+  --sombra-0: none;
+  --sombra: 0 1px 2px rgba(var(--cinza-950-rgb), 0.04), 0 4px 16px rgba(var(--cinza-950-rgb), 0.04);
+  --sombra-segmento: 0 1px 3px rgba(var(--cinza-950-rgb), 0.14);
+  --sombra-flutuante: 0 6px 20px rgba(var(--verde-700-rgb), 0.34);
+  --sombra-alta: 0 12px 40px rgba(var(--cinza-950-rgb), 0.14);
+
+  /* Medidas da moldura */
+  --barra-inferior: 64px;
+  color-scheme: light;
+}

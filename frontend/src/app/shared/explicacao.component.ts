@@ -26,11 +26,11 @@ import { Explicacao, LAB } from '../core/laboratorio';
     }
   `,
   styles: `
-    .explicacao { background: #f3f6f0; border-left: 3px solid var(--azul); border-radius: 6px; padding: 8px 12px; margin-top: 8px; font-size: 13px; }
-    .explicacao.erro { background: #fdf2f2; border-left-color: var(--vermelho, #dc2626); }
-    .rotulo-exp { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--suave); margin-top: 4px; }
+    .explicacao { background: var(--cor-explicacao-fundo); border-left: 3px solid var(--cor-acao); border-radius: 6px; padding: 8px 12px; margin-top: 8px; font-size: 13px; }
+    .explicacao.erro { background: var(--cor-explicacao-erro-fundo); border-left-color: var(--cor-negativo); }
+    .rotulo-exp { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--cor-texto-suave); margin-top: 4px; }
     ul { margin: 2px 0 4px; padding-left: 18px; line-height: 1.5; }
-    ul.atencao li { color: #92400e; }
+    ul.atencao li { color: var(--cor-atencao-texto); }
   `,
 })
 export class ExplicacaoComponent {

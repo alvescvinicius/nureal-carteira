@@ -1,0 +1,63 @@
+@use '../midia' as *;
+
+/* ---------- Avisos, selos, barras ---------- */
+/* Avisos discretos: cartão neutro com um ponto colorido; detalhes recolhíveis */
+.aviso {
+  position: relative; padding: 11px 14px 11px 34px; border-radius: var(--raio-p); margin-bottom: 14px;
+  font-size: 13px; line-height: 1.5; color: var(--cor-texto-medio); background: var(--cor-superficie); border: 1px solid var(--cor-borda);
+}
+.aviso::before {
+  content: ''; position: absolute; left: 14px; top: 17px; width: 8px; height: 8px; border-radius: 50%; background: var(--cor-texto-apagado);
+}
+.aviso-info::before { background: var(--cor-texto-apagado); }
+.aviso-ok::before { background: var(--cor-acao); }
+.aviso-alerta::before { background: var(--cor-destaque); box-shadow: 0 0 0 3px var(--cor-alerta-anel); }
+.aviso-erro { background: var(--cor-negativo-suave); border-color: var(--cor-negativo-borda); color: var(--cor-negativo-texto); }
+.aviso-erro::before { background: var(--cor-negativo); }
+.aviso strong { color: var(--cor-texto); font-weight: 600; }
+.aviso-erro strong { color: inherit; }
+.aviso a { font-weight: 600; }
+details.aviso > summary {
+  list-style: none; cursor: pointer; color: inherit; margin: 0; display: flex; align-items: baseline; gap: 8px;
+}
+details.aviso > summary::-webkit-details-marker { display: none; }
+details.aviso > summary::after {
+  content: 'Ver'; margin-left: auto; padding-left: 8px; flex: none; font-size: 12px; font-weight: 600; color: var(--cor-acao-forte);
+}
+details.aviso[open] > summary::after { content: 'Fechar'; }
+details.aviso[open] > summary { margin-bottom: 8px; }
+.aviso .resumo { min-width: 0; }
+.aviso .acoes { margin-top: 10px; }
+.carregando { color: var(--cor-texto-suave); padding: 12px 0; }
+.vazio { text-align: center; padding: 40px 12px; color: var(--cor-texto-suave); }
+.badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--cor-neutro-suave); color: var(--cor-neutro-texto); white-space: nowrap; }
+.t-ACAO { background: var(--cor-acao-bolsa-fundo); color: var(--cor-acao-bolsa-texto); }
+.t-FII { background: var(--cor-fii-fundo); color: var(--cor-fii-texto); }
+.t-ETF { background: var(--cor-etf-fundo); color: var(--cor-etf-texto); }
+.t-BDR { background: var(--cor-bdr-fundo); color: var(--cor-bdr-texto); }
+.t-TESOURO, .t-RENDA_FIXA { background: var(--cor-renda-fixa-fundo); color: var(--cor-renda-fixa-texto); }
+.badge-ok { background: var(--cor-positivo-suave); color: var(--cor-positivo-texto); }
+.badge-aviso { background: var(--cor-alerta-suave); color: var(--cor-alerta); }
+.badge-neg { background: var(--cor-negativo-suave); color: var(--cor-negativo); }
+.barra { height: 8px; background: var(--cor-trilho-barra); border-radius: 999px; overflow: hidden; margin: 8px 0 6px; }
+.barra > span { display: block; height: 100%; background: var(--cor-acao); border-radius: 999px; transition: width 0.3s; }
+.barra.verde > span { background: var(--cor-acao); }
+.barra.ambar > span { background: var(--cor-destaque); }
+
+/* Sinal de avisos: uma linha que abre o painel */
+.sinal { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin-bottom: 10px; padding: 0 14px; border: none; border-radius: 12px; background: var(--cor-alerta-suave); color: var(--cor-alerta); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer;
+  &::after { content: '›'; margin-left: auto; font-size: 20px; font-weight: 400; } }
+
+/* Recado rápido */
+.recado { position: fixed; inset: auto auto 28px 50%; margin: 0; border: none; z-index: 60; transform: translateX(-50%); width: max-content; max-width: min(520px, calc(100vw - 28px)); padding: 12px 16px; border-radius: 14px; background: var(--cor-recado); color: var(--cor-sobre-escuro); font-size: 14px; line-height: 1.4; box-shadow: var(--sombra-alta); cursor: pointer; animation: surgir 0.2s ease-out;
+  &.aviso-ok { border-left: 4px solid var(--cor-acao); } &.aviso-alerta { border-left: 4px solid var(--cor-destaque); } &.aviso-erro { background: var(--cor-negativo-texto); } }
+@keyframes surgir { from { opacity: 0; transform: translate(-50%, 12px); } }
+
+@include celular {
+  .aviso { margin-bottom: 10px; padding: 10px 12px 10px 30px; font-size: 13px; }
+  .aviso::before { left: 12px; top: 16px; }
+  .aviso .acoes .btn-mini { flex: 1 1 auto; }
+  .vazio { padding: 24px 12px; }
+  .recado { bottom: calc(var(--barra-inferior) + 14px + env(safe-area-inset-bottom)); width: calc(100vw - 28px); max-width: 480px; }
+  .tem-flutuante ~ .recado { bottom: calc(var(--barra-inferior) + 78px + env(safe-area-inset-bottom)); }
+}

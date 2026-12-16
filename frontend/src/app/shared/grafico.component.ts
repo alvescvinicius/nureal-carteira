@@ -1,16 +1,17 @@
 import { Component, DestroyRef, ElementRef, effect, inject, input, viewChild } from '@angular/core';
 import { Chart, ChartConfiguration, registerables } from 'chart.js';
+import { GRAFICO, PALETA } from '../core/tema';
 
 Chart.register(...registerables);
 Chart.defaults.font.family = getComputedStyle(document.documentElement).getPropertyValue('--fonte').trim() || 'system-ui';
-Chart.defaults.color = '#6b7069';
-Chart.defaults.borderColor = '#eceee8';
+Chart.defaults.color = GRAFICO.texto;
+Chart.defaults.borderColor = GRAFICO.grade;
 Chart.defaults.plugins.legend.labels.boxWidth = 12;
 // Curvas suaves que nunca passam dos valores reais (sem "mergulho" abaixo de zero entre dois meses)
 Chart.defaults.elements.line.cubicInterpolationMode = 'monotone';
 
 /** Paleta das séries (mesma ordem em todos os gráficos). */
-export const CORES = ['#169b2b', '#e0a800', '#2f6fdf', '#8b5cf6', '#0891b2', '#db2777', '#8a8f87'];
+export const CORES = PALETA;
 
 @Component({
   selector: 'app-grafico',

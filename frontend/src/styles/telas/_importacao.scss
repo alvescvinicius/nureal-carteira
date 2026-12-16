@@ -1,0 +1,12 @@
+/* ---------- Importação ---------- */
+.dropzone {
+  display: block; border: 2px dashed var(--cor-borda-forte); border-radius: var(--raio); padding: 40px 16px; text-align: center; cursor: pointer; background: var(--cor-superficie-suave);
+  transition: border-color 0.15s, background 0.15s;
+  &:hover, &.sobre { border-color: var(--cor-acao); background: var(--cor-acao-suave); }
+  input { display: none; }
+  strong { display: block; font-size: 15px; margin-bottom: 4px; }
+}
+.resumo-import { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0; }
+.resumo-import > div { border-radius: var(--raio-p); padding: 12px 14px; background: var(--cor-fundo); }
+.resumo-import b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.resumo-import span { font-size: 12px; color: var(--cor-texto-suave); }

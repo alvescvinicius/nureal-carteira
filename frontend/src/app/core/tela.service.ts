@@ -1,6 +1,8 @@
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { NomeIcone } from '../ui/icone.component';
 
-export type Icone = 'atualizar' | 'mais' | 'buscar' | 'filtro' | 'ajustes' | 'editar';
+/** Ícones que uma tela pode pôr na barra do topo. */
+export type Icone = Extract<NomeIcone, 'atualizar' | 'mais' | 'buscar' | 'filtro' | 'ajustes' | 'editar'>;
 export interface AcaoTela {
   rotulo: string;
   fn: () => unknown;

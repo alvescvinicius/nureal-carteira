@@ -14,8 +14,8 @@ const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'O
   imports: [EstadoComponent, SegmentosComponent, ...FORMATOS],
   styles: `
     .mm td, .mm th { padding: 6px 7px; }
-    .mm .cdi td { color: var(--suave); font-size: 12px; border-bottom-width: 2px; }
-    .grupo td { background: #fafbfc; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--suave); font-weight: 600; }
+    .mm .cdi td { color: var(--cor-texto-suave); font-size: 12px; border-bottom-width: 2px; }
+    .grupo td { background: var(--cor-grupo-fundo); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--cor-texto-suave); font-weight: 600; }
   `,
   template: `
     <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />

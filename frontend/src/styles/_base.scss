@@ -1,0 +1,40 @@
+@use 'midia' as *;
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; }
+body {
+  font-family: var(--fonte);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--cor-texto);
+  background: var(--cor-fundo);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+h1 { font-size: 26px; font-weight: 700; margin: 0 0 4px; letter-spacing: -0.025em; line-height: 1.2; }
+h2 { font-size: 16px; font-weight: 650; margin: 0 0 14px; letter-spacing: -0.01em; }
+h3 { font-size: 12px; margin: 0 0 8px; color: var(--cor-texto-suave); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; }
+p { margin: 0 0 8px; }
+a { color: var(--cor-acao-forte); text-decoration: none; font-weight: 500; }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.suave { color: var(--cor-texto-suave); }
+.pequeno { font-size: 12px; }
+.pos { color: var(--cor-positivo); }
+.neg { color: var(--cor-negativo); }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.centro { text-align: center; }
+::selection { background: var(--cor-selecao); }
+.lista-simples { margin: 0; padding-left: 18px; li { margin: 3px 0; } }
+details > summary { cursor: pointer; color: var(--cor-acao-forte); font-weight: 500; margin: 6px 0; }
+
+@include celular {
+  h1 { font-size: 22px; }
+  h2 { font-size: 15px; margin-bottom: 12px; }
+  html, body { overscroll-behavior-y: contain; }
+}
+
+/* Quem pede menos movimento no sistema não vê transições nem animações */
+@include sem-movimento {
+  * { transition: none !important; }
+  *, dialog.folha { animation: none !important; }
+}

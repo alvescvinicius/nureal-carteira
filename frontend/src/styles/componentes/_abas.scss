@@ -1,0 +1,23 @@
+@use '../midia' as *;
+
+/* Abas (cenário, backtest) */
+.abas { display: flex; gap: 4px; border-bottom: 1px solid var(--cor-borda); margin: 0 0 18px; overflow-x: auto; scrollbar-width: none; }
+.abas::-webkit-scrollbar { display: none; }
+.aba {
+  background: none; border: none; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 10px 14px; font: inherit;
+  font-weight: 500; color: var(--cor-texto-suave); cursor: pointer; white-space: nowrap;
+  &:hover { color: inherit; }
+  &.ativa { color: var(--cor-texto); font-weight: 650; border-bottom-color: var(--cor-acao); }
+  .contador { display: inline-block; min-width: 18px; padding: 0 6px; margin-left: 4px; border-radius: 9px; background: var(--cor-neutro-suave); font-size: 11px; line-height: 18px; text-align: center; }
+}
+
+@include celular {
+  .abas { margin-left: -14px; margin-right: -14px; padding: 0 14px; }
+  /* abas fixas logo abaixo do topo */
+  .abas { position: sticky; top: calc(56px + env(safe-area-inset-top)); z-index: 20; background: var(--cor-abas-vidro);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .aba { min-height: 46px; padding: 10px 12px; }
+  .abas { margin-top: -12px; margin-bottom: 12px; }
+  /* Abas dentro de um cartão não ficam presas no topo (as da tela já ficam) */
+  .card .abas { position: static; margin: 0 -16px 12px; padding: 0 8px; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+}

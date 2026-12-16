@@ -1,0 +1,91 @@
+@use '../midia' as *;
+
+/* ---------- Controles ---------- */
+input, select, textarea {
+  font: inherit; color: inherit; background: var(--cor-superficie); border: 1px solid var(--cor-borda-forte); border-radius: var(--raio-p);
+  padding: 8px 12px; min-width: 0; transition: border-color 0.15s, box-shadow 0.15s;
+  &:hover:not(:disabled) { border-color: var(--cor-borda-hover); }
+  &:focus { outline: none; border-color: var(--cor-acao); box-shadow: 0 0 0 3px var(--cor-foco); }
+  &:disabled { background: var(--cor-hover); color: var(--cor-texto-suave); }
+}
+select {
+  appearance: none; -webkit-appearance: none; padding-right: 34px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7069' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center;
+}
+select[multiple] { background-image: none; padding-right: 12px; }
+input[type='number'] { text-align: right; }
+input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; padding: 0; accent-color: var(--cor-acao); box-shadow: none; }
+input.cot { width: 96px; padding: 5px 9px; }
+.btn {
+  font: inherit; font-weight: 600; border-radius: 999px; border: 1px solid var(--cor-borda-forte); padding: 8px 18px; cursor: pointer;
+  background: var(--cor-superficie); color: var(--cor-texto); transition: background 0.15s, border-color 0.15s, transform 0.08s;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap;
+  &:hover:not(:disabled) { background: var(--cor-hover); text-decoration: none; }
+  &:active:not(:disabled) { transform: scale(0.98); }
+  &:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--cor-foco-forte); }
+  &:disabled { opacity: 0.45; cursor: not-allowed; }
+}
+.btn-primario { background: var(--cor-acao); border-color: var(--cor-acao); color: var(--cor-sobre-acao);
+  &:hover:not(:disabled) { background: var(--cor-acao-forte); border-color: var(--cor-acao-forte); } }
+.btn-perigo { color: var(--cor-negativo); border-color: var(--cor-negativo-borda-botao); &:hover:not(:disabled) { background: var(--cor-negativo-suave); } }
+.btn-mini { padding: 4px 11px; font-size: 12px; }
+.btn-link { background: none; border: none; color: var(--cor-acao-forte); font-weight: 600; cursor: pointer; padding: 0; font: inherit; &:hover { text-decoration: underline; } }
+.campo { display: flex; flex-direction: column; gap: 6px; label { font-size: 12px; color: var(--cor-texto-suave); font-weight: 500; } }
+.form-linha { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.check { display: flex; align-items: center; gap: 8px; margin: 6px 0; cursor: pointer; }
+.acoes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+.btn-icone { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: none; border-radius: 12px; background: none; color: var(--cor-texto); cursor: pointer;
+  svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  svg.pontos { fill: currentColor; stroke: none; }
+  &:hover:not(:disabled), &:active:not(:disabled) { background: var(--cor-hover); }
+  &:disabled { opacity: 0.35; cursor: default; } }
+.girando { animation: girar 0.9s linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
+
+.btn-perigo-cheio { background: var(--cor-negativo); border-color: var(--cor-negativo); &:hover:not(:disabled) { background: var(--cor-negativo-forte); border-color: var(--cor-negativo-forte); } }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  border: 1px solid var(--cor-borda-forte); background: var(--cor-superficie); border-radius: 999px; padding: 6px 14px; font: inherit; font-weight: 500; cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  &:hover { background: var(--cor-hover); }
+  &.ativo { background: var(--cor-escuro); border-color: var(--cor-escuro); color: var(--cor-sobre-escuro); }
+}
+
+.segmentos { display: flex; padding: 3px; gap: 2px; border-radius: 12px; background: var(--cor-trilho);
+  button { flex: 1 1 0; min-width: 0; min-height: 38px; padding: 0 4px; border: none; border-radius: 10px; background: none; font: inherit; font-weight: 600; font-size: 13px; color: var(--cor-texto-suave); cursor: pointer; white-space: nowrap; transition: background 0.15s, color 0.15s; }
+  button.ativo { background: var(--cor-superficie); color: var(--cor-texto); box-shadow: var(--sombra-segmento); }
+  button:focus-visible { outline: 2px solid var(--cor-acao); } }
+app-segmentos, app-mes { display: block; margin-bottom: 12px; }
+.passo-mes { display: flex; align-items: center; justify-content: space-between; border-radius: 12px; background: var(--cor-trilho); strong { font-size: 14px; } }
+
+@include celular {
+  /* 16px evita o zoom automático do iPhone ao tocar num campo */
+  input, select, textarea { font-size: 16px; max-width: 100%; padding: 10px 12px; }
+  select { padding-right: 34px; }
+  input.cot { padding: 6px 9px; }
+  .form-linha { gap: 10px; }
+  .form-linha > .campo { flex: 1 1 140px; min-width: 0; }
+  .form-linha select { width: 100%; }
+  .campo select { max-width: 100%; }
+  .btn { min-height: 44px; padding: 10px 18px; }
+  .btn-mini { min-height: 32px; padding: 4px 12px; }
+  .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px 2px; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { padding: 8px 16px; flex: none; }
+  /* formulários: um campo por linha, sem larguras fixas */
+  .form-linha > .campo { flex: 1 1 100%; }
+  .form-linha.filtros > .campo { flex: 1 1 28%; }
+  .form-linha.filtros > .campo input { padding-left: 10px; padding-right: 10px; }
+  .form-linha > .campo:has(input[type='search']), .form-linha > .campo.so-movel { flex: 1 1 40%; margin-left: 0 !important; }
+  .form-linha > .campo input, .form-linha > .campo select, .form-linha > .campo textarea { width: 100% !important; }
+  .form-linha > .btn, .card > .btn-primario { width: 100%; }
+  .lista-posicoes input.cot, .lista-movs input.cot { font-size: 16px; }
+  .chip { min-height: 40px; }
+  .segmentos button { min-height: 40px; }
+}
+@include celular-minimo {
+  .segmentos button { font-size: 12px; }
+}

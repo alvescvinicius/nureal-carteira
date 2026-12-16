@@ -1,0 +1,85 @@
+@use '../midia' as *;
+
+/* ---------- Cartões e grades ---------- */
+.card {
+  background: var(--cor-superficie); border: 1px solid var(--cor-borda); border-radius: var(--raio); box-shadow: var(--sombra);
+  padding: 20px 22px; margin-bottom: 18px;
+}
+.card > h2:first-child, .card > h3:first-child { margin-top: 0; }
+.grid { display: grid; gap: 16px; margin-bottom: 18px; }
+.grid.kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.card { min-width: 0; }
+app-grafico { display: block; min-width: 0; }
+.grid.duas { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+.grid > .card { margin-bottom: 0; }
+.kpi { position: relative; overflow: hidden; }
+.kpi .rotulo { font-size: 12px; color: var(--cor-texto-suave); font-weight: 500; }
+.kpi .valor { font-size: 24px; font-weight: 700; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; margin: 4px 0 2px; }
+.kpi .sub { font-size: 12px; color: var(--cor-texto-suave); }
+/* Primeiro indicador da página em destaque (preto Nureal + quadrados) */
+section.grid.kpis > .card.kpi:first-child {
+  background: var(--cor-escuro); border-color: var(--cor-escuro); color: var(--cor-sobre-escuro);
+  .rotulo, .sub { color: var(--cor-sobre-escuro-suave); }
+  .sub.neg { color: var(--cor-negativo-sobre-escuro); }
+  .pos { color: var(--cor-positivo-sobre-escuro); } .neg { color: var(--cor-negativo-sobre-escuro); }
+  .btn-link { color: var(--cor-destaque); }
+}
+section.grid.kpis > .card.kpi:first-child::after {
+  content: ''; position: absolute; right: 18px; top: 20px; width: 22px; height: 9px; border-radius: 2px;
+  background: linear-gradient(90deg, var(--cor-acao) 0 9px, transparent 9px 13px, var(--cor-destaque) 13px 22px);
+}
+
+/* Estado vazio dentro de um cartão */
+.sem-nada { padding: 28px 12px; text-align: center; color: var(--cor-texto-suave); .btn { margin-top: 12px; } }
+
+/* Cartão que abre e fecha (formulários e explicações menos usados) */
+details.card.recolhivel > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; color: inherit; }
+details.card.recolhivel > summary::-webkit-details-marker { display: none; }
+details.card.recolhivel > summary h2 { margin: 0; }
+details.card.recolhivel > summary::after { content: ''; width: 8px; height: 8px; border-right: 2px solid var(--cor-texto-suave); border-bottom: 2px solid var(--cor-texto-suave); transform: rotate(45deg); margin: -4px 4px 0 0; transition: transform 0.15s; }
+details.card.recolhivel[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
+details.card.recolhivel[open] > summary { margin-bottom: 14px; }
+.grid > details.card { margin-bottom: 0; align-self: start; }
+
+.grid.principal { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+@include coluna-unica { .grid.principal { grid-template-columns: minmax(0, 1fr); } }
+
+/* Destaque da tela: um número principal e uma faixa de números de apoio */
+.destaque { margin-bottom: 12px; padding: 18px; border-radius: 20px; background: var(--cor-escuro); color: var(--cor-sobre-escuro);
+  .rotulo { font-size: 13px; color: var(--cor-sobre-escuro-suave); }
+  .valor { margin: 2px 0; font-size: 32px; font-weight: 700; letter-spacing: -0.035em; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .variacao { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; .suave { font-weight: 400; } span + .suave { margin-left: 4px; } }
+  .suave { color: var(--cor-sobre-escuro-suave); }
+  .pos { color: var(--cor-positivo-sobre-escuro); } .neg { color: var(--cor-negativo-sobre-escuro); } }
+.destaque .faixa { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--cor-sobre-escuro-borda); }
+.faixa { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px;
+  > div { min-width: 0; }
+  span { display: block; font-size: 11px; color: var(--cor-texto-suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  b { display: block; font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; white-space: nowrap; } }
+.destaque .faixa span { color: var(--cor-sobre-escuro-suave); }
+
+@include celular {
+  .card { padding: 16px; margin-bottom: 12px; border-radius: 18px; }
+  .grid { gap: 10px; margin-bottom: 12px; }
+  .grid.kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  section.grid.kpis > .card.kpi:first-child { grid-column: 1 / -1; }
+  section.grid.kpis > .card.kpi:first-child .valor { font-size: 28px; }
+  .grid.duas, .grid.principal { grid-template-columns: minmax(0, 1fr); }
+  .kpi .valor { font-size: 19px; }
+  .card { padding: 14px 16px; margin-bottom: 10px; border: none; box-shadow: none; }
+
+  /* Grades de indicadores que sobraram: uma lista compacta no lugar de cartões soltos */
+  .grid.kpis { display: block; background: var(--cor-superficie); border-radius: 18px; padding: 4px 16px; margin-bottom: 12px; }
+  .grid.kpis > .card.kpi, section.grid.kpis > .card.kpi:first-child { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 12px; padding: 11px 0; margin: 0; border-radius: 0; background: none; color: inherit; border-bottom: 1px solid var(--cor-borda);
+    .rotulo { font-size: 14px; color: var(--cor-texto); } .valor { font-size: 15px !important; margin: 0; } .sub { grid-column: 1 / -1; color: var(--cor-texto-suave); }
+    .pos { color: var(--cor-positivo); } .neg { color: var(--cor-negativo); } &::after { display: none; } }
+  .grid.kpis > .card.kpi:last-child { border-bottom: none; }
+  .card .grid.kpis { padding: 0; }
+}
+@include celular-estreito {
+  .grid.kpis { grid-template-columns: minmax(0, 1fr); }
+}
+@include celular-minimo {
+  .destaque { padding: 16px 14px; }
+  .faixa { gap: 6px; b { font-size: 12.5px; } }
+}
