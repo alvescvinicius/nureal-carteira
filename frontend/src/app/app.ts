@@ -47,8 +47,11 @@ export class App {
     if (u.startsWith('/conta')) return 'Minha conta';
     if (/^\/laboratorio\/\d+/.test(u)) return 'Cenário';
     if (/^\/carteira\/./.test(u)) return u.split('/')[2]?.toUpperCase() ?? 'Ativo';
-    return this.menu.find((m) => u.startsWith(m.rota))?.rotulo ?? 'Carteira B3';
+    return this.menu.find((m) => u.startsWith(m.rota))?.rotulo ?? 'Nureal';
   });
+  /** Rotas que já têm atalho na barra inferior do celular. */
+  private readonly atalhos = ['/painel', '/carteira', '/renda-fixa', '/laboratorio'];
+  protected readonly foraDosAtalhos = computed(() => !this.atalhos.some((r) => this.url().startsWith(r)));
 
   protected async sair() {
     await this.auth.sair();

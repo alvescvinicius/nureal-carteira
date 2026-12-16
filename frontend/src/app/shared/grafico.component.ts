@@ -3,13 +3,14 @@ import { Chart, ChartConfiguration, registerables } from 'chart.js';
 
 Chart.register(...registerables);
 Chart.defaults.font.family = getComputedStyle(document.documentElement).getPropertyValue('--fonte').trim() || 'system-ui';
-Chart.defaults.color = '#5b6474';
+Chart.defaults.color = '#6b7069';
+Chart.defaults.borderColor = '#eceee8';
 Chart.defaults.plugins.legend.labels.boxWidth = 12;
 // Curvas suaves que nunca passam dos valores reais (sem "mergulho" abaixo de zero entre dois meses)
 Chart.defaults.elements.line.cubicInterpolationMode = 'monotone';
 
 /** Paleta das séries (mesma ordem em todos os gráficos). */
-export const CORES = ['#1f6feb', '#0e9f6e', '#d97706', '#7c3aed', '#db2777', '#0891b2', '#64748b'];
+export const CORES = ['#169b2b', '#e0a800', '#2f6fdf', '#8b5cf6', '#0891b2', '#db2777', '#8a8f87'];
 
 @Component({
   selector: 'app-grafico',

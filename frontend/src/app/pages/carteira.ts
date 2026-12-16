@@ -27,7 +27,7 @@ type Coluna = keyof PosicaoPeriodo;
 
     @if (status(); as st) {
       @if (!st.tokenConfigurado) {
-        <div class="aviso aviso-alerta">Para buscar cotações automaticamente, crie um token gratuito em brapi.dev e coloque em <code>BRAPI_TOKEN</code> no <code>backend/.env</code> (reinicie a API). Enquanto isso, informe os preços na tabela.</div>
+        <details class="aviso aviso-info"><summary><span class="resumo"><strong>Cotações automáticas desligadas.</strong> Informe os preços na tabela.</span></summary>Para buscar cotações sozinho, crie um token gratuito em brapi.dev e coloque em <code>BRAPI_TOKEN</code> no <code>backend/.env</code> (reinicie a API).</details>
       } @else if (st.ultimaAtualizacaoBrapi) {
         <p class="pequeno suave">Última busca na brapi: {{ st.ultimaAtualizacaoBrapi }}</p>
       }

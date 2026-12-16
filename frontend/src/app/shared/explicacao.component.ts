@@ -26,7 +26,7 @@ import { Explicacao, LAB } from '../core/laboratorio';
     }
   `,
   styles: `
-    .explicacao { background: #f4f7fd; border-left: 3px solid var(--azul); border-radius: 6px; padding: 8px 12px; margin-top: 8px; font-size: 13px; }
+    .explicacao { background: #f3f6f0; border-left: 3px solid var(--azul); border-radius: 6px; padding: 8px 12px; margin-top: 8px; font-size: 13px; }
     .explicacao.erro { background: #fdf2f2; border-left-color: var(--vermelho, #dc2626); }
     .rotulo-exp { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--suave); margin-top: 4px; }
     ul { margin: 2px 0 4px; padding-left: 18px; line-height: 1.5; }

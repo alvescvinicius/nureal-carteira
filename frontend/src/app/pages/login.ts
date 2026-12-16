@@ -9,8 +9,8 @@ import { AuthService } from '../core/auth';
   template: `
     <div class="tela-login">
       <form class="card caixa" (submit)="$event.preventDefault(); entrar()">
-        <div class="marca"><span class="logo">C</span><span>Carteira B3</span></div>
-        <p class="suave" style="margin: 6px 0 16px">Entre para ver sua carteira.</p>
+        <div class="marca"><span class="wordmark"><b>Nureal</b><span class="quadrados"><i></i><i></i></span></span><span class="produto">Carteira<br />B3</span></div>
+        <p class="suave" style="margin: 6px 0 16px">Tecnologia, dados e resultados. Entre para ver sua carteira.</p>
         <div class="campo"><label for="lg-usuario">Usuário</label>
           <input id="lg-usuario" type="text" autocomplete="username" autocapitalize="none" [value]="usuario()" #u (input)="usuario.set(u.value)" required /></div>
         <div class="campo" style="margin-top: 10px"><label for="lg-senha">Senha</label>
@@ -22,8 +22,10 @@ import { AuthService } from '../core/auth';
     </div>
   `,
   styles: `
-    .tela-login { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
-    .caixa { width: 100%; max-width: 360px; padding: 24px; }
+    .tela-login { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 20px;
+      background: radial-gradient(120% 60% at 0% 0%, rgba(22, 155, 43, 0.10), transparent 60%), radial-gradient(90% 50% at 100% 100%, rgba(255, 199, 0, 0.14), transparent 60%), var(--bg); }
+    .caixa { width: 100%; max-width: 380px; padding: 32px 28px; border-radius: 22px; box-shadow: var(--sombra-alta); }
+    .caixa .marca { margin-bottom: 18px; }
     .campo input { width: 100%; }
   `,
 })

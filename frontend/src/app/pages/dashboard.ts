@@ -31,17 +31,19 @@ import { CORES, GraficoComponent } from '../shared/grafico.component';
         </div>
       } @else {
         @if (d.ignorados; as ig) {
-          <div class="aviso aviso-alerta">
-            <strong>Ativos removidos da carteira:</strong> {{ ig.tickers.join(', ') }}.
-            Eles (e conversões ligadas a eles) estão fora dos totais, do IR e das metas. Impacto:
-            @if (ig.impacto.valorMercado) { patrimônio {{ ig.impacto.valorMercado | brl: true }} · }
-            lucro realizado <span [class]="cls(ig.impacto.lucroRealizado)">{{ ig.impacto.lucroRealizado | brl: true }}</span> ·
-            proventos {{ ig.impacto.proventos | brl: true }}.
-            <div class="acoes" style="margin-top: 8px">
+          <details class="aviso aviso-alerta">
+            <summary><span class="resumo"><strong>{{ ig.tickers.length }} {{ ig.tickers.length === 1 ? 'ativo removido' : 'ativos removidos' }}</strong> da carteira, fora dos totais, do IR e das metas</span></summary>
+            <div>{{ ig.tickers.join(', ') }}</div>
+            <div class="pequeno suave" style="margin-top: 4px">
+              Impacto: @if (ig.impacto.valorMercado) { patrimônio {{ ig.impacto.valorMercado | brl: true }} · }
+              lucro realizado <span [class]="cls(ig.impacto.lucroRealizado)">{{ ig.impacto.lucroRealizado | brl: true }}</span> ·
+              proventos {{ ig.impacto.proventos | brl: true }}
+            </div>
+            <div class="acoes">
               @for (t of ig.tickers; track t) { <button class="btn btn-mini" type="button" (click)="restaurar(t)">Restaurar {{ t }}</button> }
             </div>
-            <div class="pequeno" style="margin-top: 6px">Se o ativo foi vendido ou convertido, restaure: o resultado dele é real e conta no IR.</div>
-          </div>
+            <div class="pequeno suave" style="margin-top: 8px">Se o ativo foi vendido ou convertido, restaure: o resultado dele é real e conta no IR.</div>
+          </details>
         }
         <section class="grid kpis">
           <div class="card kpi">
@@ -79,12 +81,6 @@ import { CORES, GraficoComponent } from '../shared/grafico.component';
           </div>
         </section>
 
-        @if (d.semCotacao.length) {
-          <div class="aviso aviso-alerta">
-            Sem cotação: <strong>{{ d.semCotacao.join(', ') }}</strong>. Esses ativos aparecem pelo custo.
-            <a routerLink="/carteira">Informe as cotações na Carteira</a> para o patrimônio refletir o mercado.
-          </div>
-        }
 
         <section class="card">
           <h2>Meta de {{ d.ano }}</h2>

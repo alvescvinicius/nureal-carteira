@@ -64,7 +64,7 @@ interface Linha {
   styles: `
     .variacoes { border-top: 1px dashed var(--borda); margin-top: 10px; padding-top: 10px; }
     tr.atual td { background: var(--azul-claro); }
-    tr.melhor td:first-child strong::after { content: ' ★'; color: #0e9f6e; }
+    tr.melhor td:first-child strong::after { content: ' ★'; color: #169b2b; }
   `,
 })
 export class VariacoesComponent {
@@ -142,7 +142,7 @@ export class VariacoesComponent {
         datasets: [
           {
             type: 'bar' as const, label: 'Resultado', data: l.map((x) => x.resultado * 100),
-            backgroundColor: l.map((x) => (x.valor === atual ? '#1d4ed8' : x.resultado >= 0 ? '#0e9f6e' : '#dc2626')), borderRadius: 4, maxBarThickness: 34,
+            backgroundColor: l.map((x) => (x.valor === atual ? '#e0a800' : x.resultado >= 0 ? '#169b2b' : '#dc2626')), borderRadius: 4, maxBarThickness: 34,
           },
           { type: 'line' as const, label: 'Sem estratégias', data: l.map((x) => x.semEstrategias * 100), borderColor: '#111827', borderDash: [6, 3], borderWidth: 1.5, pointRadius: 0 },
           { type: 'line' as const, label: 'CDI', data: l.map((x) => x.cdi * 100), borderColor: '#98a2b3', borderDash: [2, 3], borderWidth: 1.5, pointRadius: 0 },
