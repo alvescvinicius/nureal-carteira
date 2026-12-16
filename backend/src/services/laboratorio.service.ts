@@ -1594,6 +1594,23 @@ export async function backtest(p: PedidoBacktest) {
   };
 }
 
+/** Só as métricas do backtest (com e sem estratégias), sem auditoria, gráficos e operações: barato para muitos cenários. */
+async function backtestResumido(p: PedidoBacktest) {
+  const ate = diaUtilAnterior(hojeISO());
+  const { versoes, caixaPct, custoPct, carencia, ops0, base } = await prepararBacktest(p);
+  await new Promise((ok) => setImmediate(ok));
+  const cdi = criarIndiceCdi(base.cdiObs, caixaPct);
+  const r = executarEstrategias({
+    estrategias: versoes.map((v, i) => ({ id: i + 1, definicao: definicao(v.tipo), parametros: json(v.parametros), memoria: null, desde: p.inicio })),
+    operacoes: ops0, cdi, cdiReferencia: base.cdi100, precos: base.precos, inicio: p.inicio, processadoAte: null, ate, custoOperacaoPct: custoPct, carenciaVendaDias: carencia,
+  });
+  const hoje = hojeISO();
+  const serie = (ops: OperacaoVirtual[]) => calcularCotas(serieVirtual(ops, cdi, base.precos, hoje));
+  const com = calcularMetricas(serie([...ops0, ...r.novas.map((o, i) => ({ ...o, id: ops0.length + i + 1 }))]), base.cdi100);
+  const sem = versoes.length ? calcularMetricas(serie(ops0), base.cdi100) : com;
+  return { inicio: p.inicio, com, sem };
+}
+
 export interface BacktestAnual {
   id: number;
   inicio: string | null;
@@ -1632,10 +1649,10 @@ export function backtestAnual(): Promise<BacktestAnual[]> {
       let r: BacktestAnual;
       try {
         const config: ConfigBacktest = { periodo: '1a', partida: 'CENARIO', cenarioId: cv.id, versaoIds: lista.map((e) => e.versaoId) };
-        const b = await backtest({ ...config, inicio: resolverInicio(config) });
-        const m = b.comEstrategias.metricas;
+        const b = await backtestResumido({ ...config, inicio: resolverInicio(config) });
+        const m = b.com;
         r = {
-          id: cv.id, inicio: b.inicio, fim: b.fim, rentabilidade: m?.rentabilidade ?? null, semEstrategias: b.semEstrategias.metricas?.rentabilidade ?? null,
+          id: cv.id, inicio: b.inicio, fim: m?.fim ?? null, rentabilidade: m?.rentabilidade ?? null, semEstrategias: b.sem?.rentabilidade ?? null,
           cdi: m?.cdiPeriodo ?? null, percentualCdi: m?.percentualCdi ?? null, drawdownMaximo: m?.drawdownMaximo ?? null,
         };
       } catch (e) {
@@ -1643,6 +1660,7 @@ export function backtestAnual(): Promise<BacktestAnual[]> {
       }
       cacheBacktestAnual.set(cv.id, { chave, r });
       out.push(r);
+      await new Promise((ok) => setImmediate(ok)); // deixa a API atender outras telas entre um cenário e outro
     }
     return out;
   })().finally(() => {
