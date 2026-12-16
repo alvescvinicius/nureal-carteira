@@ -115,6 +115,9 @@ const alocacao = z
   .refine((l) => l.reduce((s, a) => s + a.percentual, 0) <= 100.0001, 'A soma das alocações não pode passar de 100%. O que faltar fica em caixa.')
   .refine((l) => new Set(l.map((a) => a.ticker)).size === l.length, 'Ativo repetido na alocação.');
 const ativos = z.array(ticker).min(1).refine((l) => new Set(l).size === l.length, 'Ativo repetido.');
+/** Lista de ativos em que vazia quer dizer "todos os ativos que estiverem na carteira". */
+const ativosOuTodos = z.array(ticker).refine((l) => new Set(l).size === l.length, 'Ativo repetido.');
+const AJUDA_TODOS = 'Vazio = todos os ativos que estiverem na carteira.';
 
 const qtdPorValor = (valor: number, preco: number) => (preco > 0 && valor > 0 ? Math.floor(valor / preco) : 0);
 
@@ -249,12 +252,12 @@ const compraEmQuedas: DefinicaoEstrategia<ParamsQuedas> = {
     'Acompanha o topo de cada ativo desde a última compra. Quando o preço cai a "queda" % abaixo do topo, compra com ' +
     'uma fatia do caixa e passa a medir a próxima queda a partir desse preço.',
   schema: z.object({
-    ativos, queda: z.number().gt(0).max(90), percentualDoCaixa: z.number().gt(0).max(100), caixaMinimo: z.number().min(0),
+    ativos: ativosOuTodos, queda: z.number().gt(0).max(90), percentualDoCaixa: z.number().gt(0).max(100), caixaMinimo: z.number().min(0),
     aportePorCompra: z.number().min(0).default(0),
   }),
   padrao: { ativos: ['WRLD11'], queda: 3, percentualDoCaixa: 10, caixaMinimo: 0, aportePorCompra: 0 },
   campos: [
-    { chave: 'ativos', rotulo: 'Ativos', tipo: 'ativos' },
+    { chave: 'ativos', rotulo: 'Ativos', tipo: 'ativos', ajuda: AJUDA_TODOS },
     { chave: 'queda', rotulo: 'Queda a partir do topo', tipo: 'numero', sufixo: '%', efeito: 'Maior = compra menos vezes, só em quedas fundas. Menor = compra em qualquer recuo.', sugestoes: [2, 3, 5, 8, 10, 15] },
     { chave: 'percentualDoCaixa', rotulo: 'Fatia do caixa por compra', tipo: 'numero', sufixo: '%', efeito: 'Maior = gasta o caixa mais rápido (menos munição para quedas seguintes).', sugestoes: [5, 10, 20, 30, 50] },
     { chave: 'caixaMinimo', rotulo: 'Caixa mínimo preservado', tipo: 'numero', sufixo: 'R$' },
@@ -293,7 +296,7 @@ const compraEmQuedas: DefinicaoEstrategia<ParamsQuedas> = {
   decidir(ctx, p, mem) {
     const ordens: Ordem[] = [];
     let caixa = ctx.caixa;
-    for (const t of p.ativos) {
+    for (const t of p.ativos.length ? p.ativos : ctx.tickersEmCarteira()) {
       if (!ctx.temPregao(t)) continue;
       const preco = ctx.preco(t)!;
       const m = ((mem[t] as { topo?: number }) ??= {}) as { topo?: number };
@@ -349,7 +352,7 @@ const vendaEscalonada: DefinicaoEstrategia<ParamsEscalonada> = {
     'Os degraus voltam ao início quando a alta cai abaixo do nível de reinício. Opcional: recompra com o dinheiro das ' +
     'vendas quando o preço recua a partir da última venda.',
   schema: z.object({
-    ativos,
+    ativos: ativosOuTodos,
     gatilhoInicial: z.number().gt(0).max(500),
     incremento: z.number().gt(0).max(500),
     percentualVenda: z.number().gt(0).max(100),
@@ -359,7 +362,7 @@ const vendaEscalonada: DefinicaoEstrategia<ParamsEscalonada> = {
   }),
   padrao: { ativos: ['WRLD11'], gatilhoInicial: 4, incremento: 2, percentualVenda: 25, reinicio: 0, recompraQueda: 0, montarPosicao: 0 },
   campos: [
-    { chave: 'ativos', rotulo: 'Ativos', tipo: 'ativos' },
+    { chave: 'ativos', rotulo: 'Ativos', tipo: 'ativos', ajuda: AJUDA_TODOS },
     { chave: 'gatilhoInicial', rotulo: 'Primeiro degrau', tipo: 'numero', sufixo: '% sobre o preço médio', efeito: 'Maior = espera uma alta maior antes de começar a vender.', sugestoes: [2, 4, 6, 10, 15, 20] },
     { chave: 'incremento', rotulo: 'Distância entre degraus', tipo: 'numero', sufixo: 'p.p.', efeito: 'Maior = degraus mais espaçados, vende menos vezes na mesma alta.', sugestoes: [1, 2, 3, 5, 10] },
     { chave: 'percentualVenda', rotulo: 'Venda por degrau', tipo: 'numero', sufixo: '% da posição', efeito: 'Maior = realiza mais rápido e fica com menos do ativo na alta.', sugestoes: [10, 20, 25, 33, 50, 100] },
@@ -393,7 +396,11 @@ const vendaEscalonada: DefinicaoEstrategia<ParamsEscalonada> = {
   },
   decidir(ctx, p, mem) {
     const ordens: Ordem[] = [];
-    for (const t of p.ativos) {
+    // Lista vazia: os ativos da carteira e os que ela vendeu e ainda pode recomprar
+    const lista = p.ativos.length
+      ? p.ativos
+      : [...new Set([...ctx.tickersEmCarteira(), ...Object.keys(mem).filter((t) => ((mem[t] as MemEscalonada)?.caixaVendas ?? 0) > 0)])];
+    for (const t of lista) {
       if (!ctx.temPregao(t)) continue;
       const preco = ctx.preco(t)!;
       const m = ((mem[t] as MemEscalonada) ??= { nivel: 0, ultimaVenda: null, caixaVendas: 0 }) as MemEscalonada;

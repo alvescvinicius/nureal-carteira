@@ -254,6 +254,20 @@ describe('estratégias', () => {
     expect(r.novas.map((o) => [o.data, o.quantidade])).toEqual([['2026-01-08', 9]]); // 10,6 ≤ 11 × 0,97; 10% de 1000 / 10,6
   });
 
+  it('lista de ativos vazia: compra em quedas e venda escalonada valem para todos os ativos da carteira', () => {
+    const tab = precos({
+      X: [['2026-01-05', 10], ['2026-01-06', 11], ['2026-01-07', 10.6], ['2026-01-08', 10.6], ['2026-01-09', 10.6]],
+      Y: [['2026-01-05', 10], ['2026-01-06', 11], ['2026-01-07', 10.6], ['2026-01-08', 10.6], ['2026-01-09', 10.6]],
+      Z: [['2026-01-05', 10], ['2026-01-06', 11], ['2026-01-07', 10.6], ['2026-01-08', 10.6], ['2026-01-09', 10.6]],
+    });
+    const base = [aporte('2026-01-02', 3000), compra('2026-01-02', 'X', 10, 10), compra('2026-01-02', 'Y', 10, 10)];
+    const quedas = executar('COMPRA_EM_QUEDAS', { ativos: [], queda: 3, percentualDoCaixa: 10, caixaMinimo: 0 }, base, tab, '2026-01-02', '2026-01-09');
+    expect([...new Set(quedas.novas.map((o) => o.ticker))].sort()).toEqual(['X', 'Y']); // Z não está na carteira
+    const escalonada = executar('VENDA_ESCALONADA', { ativos: [], gatilhoInicial: 4, incremento: 2, percentualVenda: 50, reinicio: 0, recompraQueda: 0, montarPosicao: 0 }, base, tab, '2026-01-02', '2026-01-09');
+    expect([...new Set(escalonada.novas.filter((o) => o.tipo === 'VENDA').map((o) => o.ticker))].sort()).toEqual(['X', 'Y']);
+    expect(definicao('COMPRA_EM_QUEDAS').schema.safeParse({ ativos: [], queda: 3, percentualDoCaixa: 10, caixaMinimo: 0 }).success).toBe(true);
+  });
+
   it('rebalanceamento por banda volta para o alvo', () => {
     const tab = precos({
       A: [['2026-01-05', 10], ['2026-01-06', 10], ['2026-01-07', 15], ['2026-01-08', 15]],
