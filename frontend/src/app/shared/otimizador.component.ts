@@ -94,10 +94,10 @@ const TIPOS = [
     }
   `,
   styles: `
-    .estr-card { border: 1px solid var(--borda); border-radius: var(--raio); padding: 10px 12px; margin-top: 10px; }
-    .estr-card.recomendada { border-color: #169b2b; background: #eef8ef; }
+    .estr-card { border: 1px solid var(--cor-borda); border-radius: var(--raio); padding: 10px 12px; margin-top: 10px; }
+    .estr-card.recomendada { border-color: var(--cor-acao); background: var(--cor-recomendado-fundo); }
     .estr-topo { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
-    tr.robusta td:first-child { box-shadow: inset 3px 0 0 #169b2b; }
+    tr.robusta td:first-child { box-shadow: inset 3px 0 0 var(--cor-acao); }
   `,
 })
 export class OtimizadorComponent {

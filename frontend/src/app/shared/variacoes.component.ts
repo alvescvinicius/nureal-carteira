@@ -3,6 +3,7 @@ import { msgErro } from '../core/api.service';
 import { Campo, ConfigBacktest, LaboratorioService } from '../core/laboratorio';
 import { fmtPct, FORMATOS, sinalClasse } from './formatos';
 import { GraficoComponent } from './grafico.component';
+import { GRAFICO } from '../core/tema';
 
 interface Linha {
   valor: number;
@@ -62,9 +63,9 @@ interface Linha {
     </div>
   `,
   styles: `
-    .variacoes { border-top: 1px dashed var(--borda); margin-top: 10px; padding-top: 10px; }
-    tr.atual td { background: var(--azul-claro); }
-    tr.melhor td:first-child strong::after { content: ' ★'; color: #169b2b; }
+    .variacoes { border-top: 1px dashed var(--cor-borda); margin-top: 10px; padding-top: 10px; }
+    tr.atual td { background: var(--cor-acao-suave); }
+    tr.melhor td:first-child strong::after { content: ' ★'; color: var(--cor-acao); }
   `,
 })
 export class VariacoesComponent {
@@ -142,10 +143,10 @@ export class VariacoesComponent {
         datasets: [
           {
             type: 'bar' as const, label: 'Resultado', data: l.map((x) => x.resultado * 100),
-            backgroundColor: l.map((x) => (x.valor === atual ? '#e0a800' : x.resultado >= 0 ? '#169b2b' : '#dc2626')), borderRadius: 4, maxBarThickness: 34,
+            backgroundColor: l.map((x) => (x.valor === atual ? GRAFICO.atual : x.resultado >= 0 ? GRAFICO.positivo : GRAFICO.negativo)), borderRadius: 4, maxBarThickness: 34,
           },
-          { type: 'line' as const, label: 'Sem estratégias', data: l.map((x) => x.semEstrategias * 100), borderColor: '#111827', borderDash: [6, 3], borderWidth: 1.5, pointRadius: 0 },
-          { type: 'line' as const, label: 'CDI', data: l.map((x) => x.cdi * 100), borderColor: '#98a2b3', borderDash: [2, 3], borderWidth: 1.5, pointRadius: 0 },
+          { type: 'line' as const, label: 'Sem estratégias', data: l.map((x) => x.semEstrategias * 100), borderColor: GRAFICO.referencia, borderDash: [6, 3], borderWidth: 1.5, pointRadius: 0 },
+          { type: 'line' as const, label: 'CDI', data: l.map((x) => x.cdi * 100), borderColor: GRAFICO.cdi, borderDash: [2, 3], borderWidth: 1.5, pointRadius: 0 },
         ],
       },
       options: {

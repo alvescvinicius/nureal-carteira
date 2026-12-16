@@ -3,6 +3,7 @@ import { Opcao } from '../core/periodo';
 import { fmtBRL, fmtCompacto, sinalClasse } from './formatos';
 import { SegmentosComponent } from './segmentos.component';
 import { CORES, GraficoComponent } from './grafico.component';
+import { GRAFICO } from '../core/tema';
 
 export interface EvolucaoAtivos {
   datas: string[];
@@ -17,7 +18,7 @@ type Modo = 'resultado' | 'valor' | 'peso';
 export function corAtivo(i: number): string {
   return i < CORES.length ? CORES[i] : `hsl(${(i * 47) % 360} 55% 45%)`;
 }
-const COR_CAIXA = '#98a2b3';
+const COR_CAIXA = GRAFICO.cdi;
 const dataBr = (d: string) => d.split('-').reverse().join('/');
 
 /** Evolução de cada ativo no período: resultado acumulado, valor na carteira (empilhado) ou peso. */
@@ -147,7 +148,7 @@ export class ResultadoAtivosComponent {
       type: 'bar' as const,
       data: {
         labels: l.map((x) => x.nome),
-        datasets: [{ label: 'Resultado', data: l.map((x) => x.valor), backgroundColor: l.map((x) => (x.valor >= 0 ? '#169b2b' : '#dc2626')), borderRadius: 4, maxBarThickness: 22 }],
+        datasets: [{ label: 'Resultado', data: l.map((x) => x.valor), backgroundColor: l.map((x) => (x.valor >= 0 ? GRAFICO.positivo : GRAFICO.negativo)), borderRadius: 4, maxBarThickness: 22 }],
       },
       options: {
         indexAxis: 'y' as const,
@@ -233,9 +234,9 @@ export class PrecosOperacoesComponent {
       data: {
         labels: d.datas.map(dataBr),
         datasets: [
-          { label: t ?? '', data: a.preco, borderColor: '#111311', backgroundColor: '#111311', borderWidth: 2, pointRadius: 0, tension: 0.1, spanGaps: true },
-          { label: 'Compras', data: compras.arr, showLine: false, pointStyle: 'triangle', pointRadius: 8, pointHoverRadius: 10, backgroundColor: '#169b2b', borderColor: '#065f46' },
-          { label: 'Vendas', data: vendas.arr, showLine: false, pointStyle: 'triangle', rotation: 180, pointRadius: 8, pointHoverRadius: 10, backgroundColor: '#dc2626', borderColor: '#7f1d1d' },
+          { label: t ?? '', data: a.preco, borderColor: GRAFICO.preco, backgroundColor: GRAFICO.preco, borderWidth: 2, pointRadius: 0, tension: 0.1, spanGaps: true },
+          { label: 'Compras', data: compras.arr, showLine: false, pointStyle: 'triangle', pointRadius: 8, pointHoverRadius: 10, backgroundColor: GRAFICO.positivo, borderColor: GRAFICO.compraBorda },
+          { label: 'Vendas', data: vendas.arr, showLine: false, pointStyle: 'triangle', rotation: 180, pointRadius: 8, pointHoverRadius: 10, backgroundColor: GRAFICO.negativo, borderColor: GRAFICO.vendaBorda },
         ],
       },
       options: {

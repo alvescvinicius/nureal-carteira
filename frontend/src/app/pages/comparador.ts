@@ -12,10 +12,11 @@ import { FolhaComponent } from '../shared/folha.component';
 import { SegmentosComponent } from '../shared/segmentos.component';
 import { fmtBRL, FORMATOS, hojeISO, sinalClasse } from '../shared/formatos';
 import { CORES, GraficoComponent } from '../shared/grafico.component';
+import { GRAFICO, PALETA_EXTRA } from '../core/tema';
 
 /** Carteira real sempre escura e mais grossa; demais séries com cores que não se repetem tão cedo. */
-const COR_REAL = '#111827';
-const PALETA = [...CORES.slice(0, 6), '#65a30d', '#ea580c', '#4f46e5', '#be123c', '#0d9488', '#a16207'];
+const COR_REAL = GRAFICO.referencia;
+const PALETA = [...CORES.slice(0, 6), ...PALETA_EXTRA];
 const SUGESTOES = ['IBOV', 'BOVA11', 'IVVB11', 'WRLD11', 'NASD11', 'SMAL11', 'DIVO11', 'XFIX11', 'GOLD11', 'HASH11'];
 const CHAVE = 'comparador:v1';
 
@@ -144,9 +145,9 @@ function lerPreferencias(): Partial<Preferencias> {
     }
   `,
   styles: `
-    .escolhidos { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; margin-bottom: 10px; padding: 0 4px; border: none; background: none; font: inherit; font-size: 13px; color: var(--suave); text-align: left; cursor: pointer; }
+    .escolhidos { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; margin-bottom: 10px; padding: 0 4px; border: none; background: none; font: inherit; font-size: 13px; color: var(--cor-texto-suave); text-align: left; cursor: pointer; }
     .escolhidos span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .escolhidos strong { color: var(--nureal-verde-escuro); }
+    .escolhidos strong { color: var(--cor-acao-forte); }
     .marcar { min-height: 48px; cursor: pointer; }
     .linha-campo { display: flex; gap: 8px; }
     .linha-campo input { flex: 1; }

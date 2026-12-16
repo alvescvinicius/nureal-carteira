@@ -1,0 +1,27 @@
+// Pontos de quebra do app (só mixins, não gera CSS).
+// Uso: .card { padding: 20px; @include celular { padding: 16px; } }
+//
+// Hoje o app tem um corte principal (860 px: abaixo dele é a moldura de celular) e três ajustes finos.
+// A proposta é chegar a três layouts (compacto < 600, médio 600–1023, amplo >= 1024): quando isso
+// acontecer, muda-se só este arquivo e quem usa os mixins acompanha.
+
+$celular: 860px; // moldura de celular: barra inferior, topo, painéis que sobem
+$coluna-unica: 1000px; // grades de duas colunas viram uma
+$celular-estreito: 380px;
+$celular-minimo: 360px;
+
+@mixin celular {
+  @media (max-width: $celular) { @content; }
+}
+@mixin coluna-unica {
+  @media (max-width: $coluna-unica) { @content; }
+}
+@mixin celular-estreito {
+  @media (max-width: $celular-estreito) { @content; }
+}
+@mixin celular-minimo {
+  @media (max-width: $celular-minimo) { @content; }
+}
+@mixin sem-movimento {
+  @media (prefers-reduced-motion: reduce) { @content; }
+}

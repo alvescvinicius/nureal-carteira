@@ -7,10 +7,11 @@ import { AuthService } from './core/auth';
 import { AcaoTela, TelaService } from './core/tela.service';
 import { FolhaComponent } from './shared/folha.component';
 import { RecadoComponent } from './shared/recado.component';
+import { IconeComponent } from './ui/icone.component';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, FolhaComponent, RecadoComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, FolhaComponent, RecadoComponent, IconeComponent],
   templateUrl: './app.html',
 })
 export class App {

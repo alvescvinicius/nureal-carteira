@@ -23,7 +23,7 @@ import { AuthService } from '../core/auth';
   `,
   styles: `
     .tela-login { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 20px;
-      background: radial-gradient(120% 60% at 0% 0%, rgba(22, 155, 43, 0.10), transparent 60%), radial-gradient(90% 50% at 100% 100%, rgba(255, 199, 0, 0.14), transparent 60%), var(--bg); }
+      background: radial-gradient(120% 60% at 0% 0%, var(--cor-login-brilho-verde), transparent 60%), radial-gradient(90% 50% at 100% 100%, var(--cor-login-brilho-amarelo), transparent 60%), var(--cor-fundo); }
     .caixa { width: 100%; max-width: 380px; padding: 32px 28px; border-radius: 22px; box-shadow: var(--sombra-alta); }
     .caixa .marca { margin-bottom: 18px; }
     .campo input { width: 100%; }

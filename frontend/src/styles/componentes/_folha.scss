@@ -1,0 +1,30 @@
+@use '../midia' as *;
+
+/* Painel: janela no computador, folha que sobe de baixo no celular */
+html:has(dialog[open]) { overflow: hidden; }
+dialog.folha { width: min(560px, calc(100vw - 40px)); max-height: min(86dvh, 820px); margin: auto; padding: 0; border: none; border-radius: 20px; background: var(--cor-superficie); color: var(--cor-texto); box-shadow: var(--sombra-alta); overflow: hidden; }
+dialog.folha::backdrop { background: var(--cor-veu-painel); }
+.folha-caixa { display: flex; flex-direction: column; max-height: inherit; }
+.folha-topo { display: flex; align-items: center; gap: 12px; flex: none; padding: 12px 12px 8px 20px; h2 { flex: 1; min-width: 0; margin: 0; font-size: 18px; overflow-wrap: anywhere; } }
+.folha-alca { display: none; }
+.folha-corpo { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 20px; }
+.folha-rodape { flex: none; padding: 12px 20px; border-top: 1px solid var(--cor-borda); &:empty { display: none; } .acoes { justify-content: flex-end; flex-wrap: nowrap; } }
+.folha .chips { margin: 0; padding: 0; flex-wrap: wrap; }
+.folha .form-linha + .form-linha, .folha .campo + .form-linha, .folha .campo + .campo, .folha app-parametros { margin-top: 12px; }
+.folha .form-linha > .campo + .campo { margin-top: 0; }
+
+@include celular {
+  dialog.folha { position: fixed; inset: auto 0 0; width: 100%; max-width: none; max-height: 90dvh; margin: 0; border-radius: 22px 22px 0 0; transition: transform 0.2s; animation: subir 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  @keyframes subir { from { transform: translateY(100%); } }
+  .folha-topo { position: relative; padding-top: 20px; touch-action: none; }
+  .folha-alca { display: block; position: absolute; left: 50%; top: 8px; width: 40px; height: 4px; margin-left: -20px; border-radius: 4px; background: var(--cor-borda-forte); }
+  .folha-corpo { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+  .folha-caixa:has(.folha-rodape:not(:empty)) .folha-corpo { padding-bottom: 16px; }
+  .folha-rodape { padding-bottom: calc(12px + env(safe-area-inset-bottom)); .acoes > .btn { flex: 1 1 0; padding: 10px 12px; } }
+
+  /* Formulários dentro dos painéis: números e datas em pares, textos e listas na largura toda */
+  .folha .form-linha > .campo { flex: 1 1 calc(50% - 5px); }
+  .folha .form-linha > .campo:has(select), .folha .form-linha > .campo:has(input[type='text']) { flex: 1 1 100%; }
+  .folha input[type='number'] { text-align: left; }
+  .folha dd input[type='number'] { text-align: right; }
+}

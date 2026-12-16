@@ -1,4 +1,5 @@
 import { afterNextRender, Component, ElementRef, input, OnDestroy, output, viewChild } from '@angular/core';
+import { IconeComponent } from '../ui/icone.component';
 
 /**
  * Painel: no celular sobe de baixo (arraste para baixo, toque fora ou "voltar" fecham); no computador é uma janela no centro.
@@ -6,13 +7,14 @@ import { afterNextRender, Component, ElementRef, input, OnDestroy, output, viewC
  */
 @Component({
   selector: 'app-folha',
+  imports: [IconeComponent],
   template: `
     <dialog #d class="folha" [attr.aria-label]="titulo()" (cancel)="$event.preventDefault(); fechar.emit()" (close)="fechar.emit()" (click)="fora($event)">
       <div class="folha-caixa">
         <header class="folha-topo" (touchstart)="pegar($event)" (touchmove)="mover($event)" (touchend)="soltar()" (touchcancel)="soltar()">
           <span class="folha-alca"></span>
           <h2>{{ titulo() }}</h2>
-          <button class="btn-icone" type="button" aria-label="Fechar" (click)="fechar.emit()"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
+          <button class="btn-icone" type="button" aria-label="Fechar" (click)="fechar.emit()"><svg appIcone="fechar"></svg></button>
         </header>
         <div class="folha-corpo"><ng-content /></div>
         <footer class="folha-rodape"><ng-content select="[rodape]" /></footer>

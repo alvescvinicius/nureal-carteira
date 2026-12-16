@@ -143,7 +143,7 @@ const ESPERA_MS = 800;
         @if (!criando()) {
           <ul class="menu-acoes">
             @for (d of disponiveis(); track d.versaoId) { <li><button type="button" (click)="incluir(d.versaoId)">{{ d.nome }}<small>{{ tipoDe(d.tipo)?.nome }}</small></button></li> }
-            <li><button type="button" (click)="abrirNova()" style="color: var(--nureal-verde-escuro)">Criar uma nova</button></li>
+            <li><button type="button" (click)="abrirNova()" style="color: var(--cor-acao-forte)">Criar uma nova</button></li>
           </ul>
         } @else {
           <div class="form-linha">
@@ -176,7 +176,7 @@ const ESPERA_MS = 800;
           @for (x of mudancas().novas; track x.versaoId) { <li>Adicionar {{ x.nome }}{{ x.ajustada ? ' com os parâmetros novos' : '' }}</li> }
           @for (x of mudancas().removidas; track x.versaoId) { <li>Desativar {{ x.nome }}</li> }
         </ul>
-        @if (outrosAfetados().length) { <p class="pequeno" style="color: var(--ambar); margin-top: 10px">A alteração de parâmetros também vale em {{ outrosAfetados().join(', ') }}.</p> }
+        @if (outrosAfetados().length) { <p class="pequeno" style="color: var(--cor-alerta); margin-top: 10px">A alteração de parâmetros também vale em {{ outrosAfetados().join(', ') }}.</p> }
         <div class="campo" style="margin-top: 14px"><label for="bt-desde">Valer</label>
           <select id="bt-desde" #de (change)="desde.set($any(de.value))">
             <option value="inicio" [selected]="desde() === 'inicio'">Desde o começo (refaz o cenário)</option>
@@ -187,28 +187,28 @@ const ESPERA_MS = 800;
     }
   `,
   styles: `
-    .placar { display: flex; gap: 8px; margin-bottom: 14px; padding: 10px 16px; border-radius: var(--raio); background: var(--nureal-preto); color: #fff; }
+    .placar { display: flex; gap: 8px; margin-bottom: 14px; padding: 10px 16px; border-radius: var(--raio); background: var(--cor-escuro); color: var(--cor-sobre-escuro); }
     .placar > div { flex: 1 1 0; min-width: 0; }
-    .placar span { display: block; font-size: 11px; color: rgba(255, 255, 255, 0.66); white-space: nowrap; }
+    .placar span { display: block; font-size: 11px; color: var(--cor-sobre-escuro-suave); white-space: nowrap; }
     .placar strong { font-size: 17px; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
-    .placar .pos { color: #74e086; }
-    .placar .neg { color: #ff9a8c; }
+    .placar .pos { color: var(--cor-positivo-sobre-escuro); }
+    .placar .neg { color: var(--cor-negativo-sobre-escuro); }
     .velho { opacity: 0.65; transition: opacity 0.2s; }
     .placar.velho { opacity: 1; }
     .placar.velho strong { opacity: 0.5; }
     .estr { display: flex; align-items: center; gap: 12px; }
     .estr .item { flex: 1; min-width: 0; }
     .estr.desligada .item { opacity: 0.5; }
-    .seta { color: var(--suave); font-size: 20px !important; font-weight: 400 !important; }
+    .seta { color: var(--cor-texto-suave); font-size: 20px !important; font-weight: 400 !important; }
     .partida { display: block; min-height: 40px; text-align: left; }
     .chave { position: relative; flex: none; width: 44px; height: 26px; cursor: pointer; }
     .chave input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-    .chave span { display: block; width: 44px; height: 26px; border-radius: 999px; background: var(--borda-forte); transition: background 0.15s; pointer-events: none; }
-    .chave span::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: transform 0.15s; }
-    .chave input:checked + span { background: var(--nureal-verde); }
+    .chave span { display: block; width: 44px; height: 26px; border-radius: 999px; background: var(--cor-borda-forte); transition: background 0.15s; pointer-events: none; }
+    .chave span::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--cor-superficie); box-shadow: var(--sombra-chave); transition: transform 0.15s; }
+    .chave input:checked + span { background: var(--cor-acao); }
     .chave input:checked + span::after { transform: translateX(18px); }
-    .chave input:focus-visible + span { box-shadow: 0 0 0 3px rgba(22, 155, 43, 0.3); }
-    .aplicar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--nureal-verde) !important; }
+    .chave input:focus-visible + span { box-shadow: 0 0 0 3px var(--cor-foco-chave); }
+    .aplicar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--cor-acao) !important; }
     .rodape-placar { display: flex; align-items: center; gap: 16px; }
     .rodape-placar .faixa { flex: 1; }
     @media (max-width: 860px) {
