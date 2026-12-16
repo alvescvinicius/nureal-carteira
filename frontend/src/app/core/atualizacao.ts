@@ -41,8 +41,14 @@ export class AtualizacaoService {
     }
   }
 
-  /** Pede ao servidor para atualizar só as cotações velhas; recarrega as telas se alguma mudou. */
-  atualizarCotacoes() {
+  private ultimoPedidoCotacoes = 0;
+  /**
+   * Pede ao servidor para atualizar só as cotações velhas (da carteira e dos cenários), rodar as estratégias pendentes e
+   * pôr o CDI em dia; recarrega as telas se algo mudou. `intervaloMinimoMs`: não repete se pediu há menos tempo que isso.
+   */
+  atualizarCotacoes(intervaloMinimoMs = 0) {
+    if (Date.now() - this.ultimoPedidoCotacoes < intervaloMinimoMs) return;
+    this.ultimoPedidoCotacoes = Date.now();
     this.http.post<{ atualizadas: number }>(`${API}/cotacoes/atualizar-automatico`, {}).subscribe({
       next: (r) => r.atualizadas > 0 && this.recarregarTudo(),
       error: () => undefined, // sem token/sem rede: segue com as cotações que já existem

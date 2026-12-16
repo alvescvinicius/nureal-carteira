@@ -745,6 +745,42 @@ export async function executarPendentes(opcoes: { intervaloMinimoMs?: number } =
   return execucaoEmAndamento;
 }
 
+/**
+ * Ativos com posição aberta em algum cenário não arquivado e os que as estratégias ativas operam. Entram na atualização
+ * automática de cotações junto com a carteira real: sem isso, um ativo que só existe num cenário ficava com o último
+ * fechamento e o patrimônio do cenário não acompanhava o pregão.
+ */
+export async function tickersEmCenarios(): Promise<string[]> {
+  const tickers = new Set<string>();
+  const semCdi = criarIndiceCdi([], 0);
+  for (const cv of await listarCarteiras()) {
+    for (const e of ativas(cv)) definicao(e.tipo).tickers(e.parametros).forEach((t) => tickers.add(t));
+    const { livro } = reproduzir(await listarOps(cv.id), semCdi);
+    for (const [t, p] of livro.posicoes) if (p.quantidade > 0) tickers.add(t);
+  }
+  return [...tickers];
+}
+
+let ultimaBuscaCdiCenarios = 0;
+/**
+ * O caixa dos cenários rende CDI: garante o CDI publicado desde o início do cenário mais antigo, mesmo nos cenários
+ * sem estratégia (que a execução automática não visita). No máximo uma busca a cada 30 minutos. Devolve true se buscou.
+ */
+export async function manterCdiDosCenarios(hoje = hojeISO()): Promise<boolean> {
+  const cenarios = await listarCarteiras();
+  if (!cenarios.length || Date.now() - ultimaBuscaCdiCenarios < 30 * 60_000) return false;
+  const inicio = cenarios.reduce((m, c) => (c.dataInicio < m ? c.dataInicio : m), hoje);
+  if (cdiCobre(await listarCdi(), inicio, hoje)) return false;
+  ultimaBuscaCdiCenarios = Date.now();
+  try {
+    await atualizarCdi(inicio, hoje);
+    return true;
+  } catch (e) {
+    console.error('CDI dos cenários:', (e as Error).message);
+    return false;
+  }
+}
+
 /** Verifica a cada 15 minutos se fechou um pregão novo (com o backend ligado). */
 export function agendarExecucaoAutomatica() {
   const rodar = () => void executarPendentes();

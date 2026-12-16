@@ -1,4 +1,4 @@
-import { executarPendentes } from '../services/laboratorio.service';
+import { executarPendentes, manterCdiDosCenarios, tickersEmCenarios } from '../services/laboratorio.service';
 import { Router } from 'express';
 import { z } from 'zod';
 import { classificarAtivo } from '../domain/classificacao';
@@ -63,13 +63,17 @@ cadastrosRoutes.post('/cotacoes/atualizar', async (req, res) => {
 /** Chamado pelo app automaticamente: atualiza só as cotações velhas das posições abertas de renda variável. */
 cadastrosRoutes.post('/cotacoes/atualizar-automatico', async (_req, res) => {
   const { carteira } = await calcularTudo();
-  const tickers = carteira.posicoes
+  const reais = carteira.posicoes
     .filter((p) => p.quantidade > 0 && ['ACAO', 'FII', 'ETF', 'BDR'].includes(p.tipo))
     .map((p) => p.ticker);
-  const r = await atualizarCotacoesSeAntigas(tickers);
-  // Com cotações novas, as estratégias dos cenários avançam sozinhas (em segundo plano).
-  void executarPendentes({ intervaloMinimoMs: 60_000 });
-  res.json(r);
+  // Os ativos dos cenários também: o patrimônio deles acompanha o pregão como o da carteira real
+  const r = await atualizarCotacoesSeAntigas([...reais, ...(await tickersEmCenarios())]);
+  // Com cotações novas, as estratégias avançam e o CDI do caixa fica em dia. Espera terminar para que a tela,
+  // ao recarregar, já mostre as operações novas.
+  const exec = await executarPendentes({ intervaloMinimoMs: 60_000 });
+  const cdi = await manterCdiDosCenarios();
+  const mudou = r.atualizadas + (exec?.novas ?? 0) + (cdi ? 1 : 0);
+  res.json({ ...r, atualizadas: mudou });
 });
 
 /* Movimentações */
