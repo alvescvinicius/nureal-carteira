@@ -67,13 +67,14 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
             <label class="check pequeno" style="margin-top: 8px"><input type="checkbox" [checked]="ed.reprocessar" (change)="edicao.set({ ...ed, reprocessar: !ed.reprocessar })" /> Refazer as operações das estratégias desde o início com essas configurações</label>
           }
           <details class="nota pequeno suave"><summary>Como ler</summary>O % do CDI vale para todo o histórico do caixa; o custo por operação vale para as próximas operações (ou para todas, refazendo).
-            A data de início ({{ v.carteira.dataInicio | dataBr }}) não muda — o histórico do cenário está ancorado nela; para testar outra data use o <a href="" (click)="$event.preventDefault(); aba.set('backtest')">backtest</a>.
+            A data de início ({{ v.carteira.dataInicio | dataBr }}) não muda — o histórico do cenário está ancorado nela; para testar outra data use o <a href="" (click)="$event.preventDefault(); abrirAba('backtest')">backtest</a>.
             Os parâmetros de cada estratégia são editados na tabela "Estratégias do cenário".</details>
           <div class="acoes"><button class="btn btn-primario" type="button" (click)="salvarEdicao()" [disabled]="ocupado()">Salvar</button><button class="btn" type="button" (click)="edicao.set(null)">Cancelar</button></div>
         </section>
       }
       @if (msg(); as m) { <div class="aviso" [class]="m.tipo">{{ m.texto }}</div> }
 
+      @if (aba() !== 'backtest') {
       <section class="grid kpis">
         <div class="card kpi"><div class="rotulo">Patrimônio</div><div class="valor">{{ v.resumo.patrimonio | brl }}</div>
           <div class="sub">aportes {{ v.resumo.aportes | brl }}@if (v.resumo.retiradas) { · retiradas {{ v.resumo.retiradas | brl }} }</div></div>
@@ -86,6 +87,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
         <div class="card kpi"><div class="rotulo">Lucro realizado</div><div class="valor" [class]="cls(v.resumo.lucroRealizado)">{{ v.resumo.lucroRealizado | brl: true }}</div>
           <div class="sub">custos {{ v.resumo.taxas | brl }}@if (v.resumo.proventos) { · proventos {{ v.resumo.proventos | brl }} }</div></div>
       </section>
+      }
 
       @if (proposta(); as p) {
         <section class="card">
@@ -110,7 +112,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
 
       <nav class="abas" aria-label="Seções do cenário">
         @for (a of abas; track a.id) {
-          <button class="aba" type="button" [class.ativa]="aba() === a.id" (click)="aba.set(a.id)">{{ a.rotulo }}@if (a.id === 'operacoes') { <span class="contador">{{ v.operacoes.length }}</span> }@if (a.id === 'estrategias') { <span class="contador">{{ ativasCount() }}</span> }</button>
+          <button class="aba" type="button" [class.ativa]="aba() === a.id" (click)="abrirAba(a.id); $any($event.currentTarget).scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })">{{ a.rotulo }}@if (a.id === 'operacoes') { <span class="contador">{{ v.operacoes.length }}</span> }@if (a.id === 'estrategias') { <span class="contador">{{ ativasCount() }}</span> }</button>
         }
       </nav>
 
@@ -225,22 +227,6 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
           </section>
         }
         @case ('estrategias') {
-          <section class="grid duas">
-            <div class="card">
-              <h2>Execução das estratégias</h2>
-              <p class="pequeno">Avaliadas até: <strong>{{ v.carteira.processadoAte ? (v.carteira.processadoAte | dataBr) : 'ainda não avaliadas' }}</strong> (último pregão fechado).</p>
-              <p class="pequeno"><strong>Rodam sozinhas:</strong> a cada pregão fechado (a partir das 19h) o sistema lê o histórico e insere as operações em que as regras bateram —
-                com o backend ligado, ao abrir o app ou esta tela. "Executar agora" só adianta isso.
-                Várias estratégias dividem o mesmo caixa e as mesmas posições; cada operação mostra qual estratégia a fez.</p>
-              <p class="pequeno"><a href="" (click)="$event.preventDefault(); abrirAdicionar()">+ Adicionar estratégia</a> · {{ ativasCount() }} ativa(s)</p>
-              <div class="acoes" style="margin-top: 8px">
-                <button class="btn" type="button" (click)="executar()" [disabled]="ocupado() || !temAtivas()">Executar agora</button>
-                <button class="btn" type="button" (click)="reprocessar()" [disabled]="ocupado() || !temAtivas()">Reprocessar do início</button>
-              </div>
-              <details class="nota pequeno suave" style="margin-top: 8px"><summary>Como ler</summary>Uma data já avaliada (ou "início do cenário") refaz o cenário desde o começo com as estratégias ativas.
-                "Reprocessar" apaga as operações das estratégias e roda de novo; operações manuais e do clone ficam.</details>
-            </div>
-          </section>
           <section class="card" id="estrategias-do-cenario">
             <div class="page-header" style="margin-bottom: 8px">
               <h2 style="margin: 0">Estratégias do cenário</h2>
@@ -248,7 +234,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
             </div>
 
             @if (painelAdicionar()) {
-              <div class="card" style="background: #fafbfc; box-shadow: none">
+              <div class="card" style="background: var(--bg); box-shadow: none">
                 <div class="chips" style="margin-bottom: 10px">
                   <button class="chip" type="button" [class.ativo]="modoAdicionar() === 'existente'" (click)="modoAdicionar.set('existente')">Usar uma existente ({{ disponiveis().length }})</button>
                   <button class="chip" type="button" [class.ativo]="modoAdicionar() === 'nova'" (click)="modoAdicionar.set('nova')">Criar uma nova</button>
@@ -301,60 +287,77 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
                   }
                 </div>
                 @if (erroEstr(); as e) { <div class="aviso aviso-erro" style="margin-top: 10px">{{ e }}</div> }
-                <p class="pequeno suave" style="margin-top: 8px">"Início do cenário" ou uma data já avaliada refaz o cenário desde o começo com todas as estratégias ativas (novo backtest).</p>
+                <p class="pequeno suave" style="margin-top: 8px">"Início do cenário" ou uma data já avaliada refaz o cenário desde o começo com todas as estratégias ativas. Para só testar, use a aba Backtest.</p>
               </div>
             }
 
             @if (v.estrategias.length) {
-              <div class="tabela-wrap"><table>
-                <thead><tr><th>Estratégia</th><th>Desde</th><th class="num">Operações</th><th class="num">Lucro realizado</th><th>Última operação</th><th>Ordens para o próximo pregão</th><th></th></tr></thead>
-                <tbody>
-                  @for (e of v.estrategias; track e.id) {
-                    <tr [class.inativa]="!e.ativa">
-                      <td><strong>{{ e.nome }}</strong> @if (!e.ativa) { <span class="badge">desativada</span> }
-                        <div class="pequeno suave">{{ e.nomeTipo }}</div></td>
-                      <td>{{ e.desde | dataBr }}</td>
-                      <td class="num">{{ e.operacoes }}<div class="pequeno suave">{{ e.compras }} compra(s) · {{ e.vendas }} venda(s)</div></td>
-                      <td class="num" [class]="cls(e.lucroRealizado)">{{ e.lucroRealizado | brl: true }}</td>
-                      <td>{{ e.ultimaOperacao ? (e.ultimaOperacao | dataBr) : '—' }}</td>
-                      <td class="pequeno">@for (o of e.pendentes; track $index) { <div>@if (o.tipo === 'APORTE') { Aportar {{ o.valor | brl }} } @else { {{ o.tipo === 'COMPRA' ? 'Comprar' : 'Vender' }} {{ o.quantidade | qtd }} {{ o.ticker }} } — {{ o.motivo }}</div> } @empty { <span class="suave">—</span> }</td>
-                      <td class="num" style="white-space: nowrap">
-                        @if (e.ativa) { <button class="btn btn-mini" type="button" (click)="editarParametros(e.id, e.tipo, e.parametros)">Editar parâmetros</button> }
-                        <button class="btn btn-mini" type="button" (click)="filtroLivro.set('e' + e.id)">Ver operações</button>
-                        @if (e.ativa) { <button class="btn btn-mini btn-perigo" type="button" (click)="desativar(e.id, e.nome)">Desativar</button> }
-                      </td>
-                    </tr>
+              <ul class="lista-estrategias">
+                @for (e of v.estrategias; track e.id) {
+                  <li [class.inativa]="!e.ativa">
+                    <div class="linha-dupla">
+                      <div><strong>{{ e.nome }}</strong> @if (!e.ativa) { <span class="badge">desativada</span> }
+                        <div class="pequeno suave">{{ e.nomeTipo }} · desde {{ e.desde | dataBr }}</div></div>
+                      @if (e.ativa) {
+                        <button class="btn btn-mini" type="button" (click)="editandoEstr()?.ceId === e.id ? editandoEstr.set(null) : editarParametros(e.id, e.tipo, e.parametros)">{{ editandoEstr()?.ceId === e.id ? 'Fechar' : 'Editar' }}</button>
+                      }
+                    </div>
                     @if (editandoEstr()?.ceId === e.id) {
-                      <tr><td colspan="7" style="background: #fafbfc">
-                        <p class="pequeno"><strong>Parâmetros de {{ e.nome }}</strong> — a mudança vale para a estratégia em todos os cenários e simulações que a usam.</p>
-                        @if (tipoDe(e.tipo); as t) { <app-parametros [campos]="t.campos" [(valor)]="paramsEdicao" /><app-explicacao [tipo]="t.tipo" [parametros]="paramsEdicao()" /> }
-                        <div class="form-linha" style="margin-top: 10px">
+                      <div class="painel-edicao">
+                        @if (tipoDe(e.tipo); as t) { <app-parametros [campos]="t.campos" [(valor)]="paramsEdicao" /><app-explicacao [tipo]="t.tipo" [parametros]="paramsEdicao()" [compacto]="true" /> }
+                        <div class="form-linha" style="margin-top: 12px">
                           <div class="campo"><label for="ep-desde">Aplicar</label>
                             <select id="ep-desde" #epd (change)="editandoEstr.set({ ...editandoEstr()!, desde: epd.value })">
                               <option value="inicio">Desde o começo (refaz os cenários que usam a estratégia)</option>
                               <option value="hoje">Daqui para frente (o que já foi feito fica)</option>
                             </select>
                           </div>
-                          <button class="btn btn-primario" type="button" (click)="salvarParametros()" [disabled]="ocupado()">{{ ocupado() ? 'Refazendo…' : 'Salvar' }}</button>
-                          <button class="btn" type="button" (click)="editandoEstr.set(null)">Cancelar</button>
+                          <button class="btn btn-primario" type="button" (click)="salvarParametros()" [disabled]="ocupado()">{{ ocupado() ? 'Salvando…' : 'Salvar' }}</button>
                         </div>
-                      </td></tr>
+                        <p class="pequeno suave" style="margin-top: 8px">Salvar muda a estratégia em todos os cenários que a usam. Para testar antes, sem mudar nada, use a aba
+                          <a href="" (click)="$event.preventDefault(); abrirAba('backtest')">Backtest</a>.</p>
+                      </div>
+                    } @else {
+                      <p class="pequeno suave" style="margin: 6px 0 0">{{ resumo(e.tipo, e.parametros) }}</p>
+                      <div class="metricas-mini pequeno">
+                        <span><em>Lucro realizado</em> <span [class]="cls(e.lucroRealizado)">{{ e.lucroRealizado | brl: true }}</span></span>
+                        <span><em>Compras</em> {{ e.compras }}</span><span><em>Vendas</em> {{ e.vendas }}</span>
+                        @if (e.ultimaOperacao) { <span><em>Última</em> {{ e.ultimaOperacao | dataBr }}</span> }
+                      </div>
+                      @for (o of e.pendentes; track $index) {
+                        <div class="pequeno aprox" style="margin: 6px 0 0">Próximo pregão: @if (o.tipo === 'APORTE') { aportar {{ o.valor | brl }} } @else { {{ o.tipo === 'COMPRA' ? 'comprar' : 'vender' }} {{ o.quantidade | qtd }} {{ o.ticker }} } — {{ o.motivo }}</div>
+                      }
+                      <div class="acoes" style="margin-top: 10px">
+                        <button class="btn btn-mini" type="button" (click)="verOperacoes(e.id)">Ver operações</button>
+                        @if (e.ativa) { <button class="btn btn-mini btn-perigo" type="button" (click)="desativar(e.id, e.nome)">Desativar</button> }
+                      </div>
                     }
-                  }
-                </tbody>
-              </table></div>
+                  </li>
+                }
+              </ul>
               <p class="pequeno suave" style="margin-top: 8px">Lucro realizado = vendas feitas pela estratégia contra o preço médio do momento. Desativar para a estratégia daqui para frente; o que ela já fez continua no livro.</p>
             } @else if (!painelAdicionar()) {
               <p class="vazio">Nenhuma estratégia: este cenário é operado à mão. Clique em "+ Adicionar estratégia" para automatizar.</p>
             }
           </section>
+          <details class="card recolhivel">
+            <summary><h2>Execução automática</h2></summary>
+            <p class="pequeno">Avaliadas até <strong>{{ v.carteira.processadoAte ? (v.carteira.processadoAte | dataBr) : 'ainda não avaliadas' }}</strong>. Depois de cada pregão fechado (a partir das 19h), as estratégias ativas
+              rodam sozinhas e registram as operações no livro. Elas dividem o mesmo caixa e as mesmas posições.</p>
+            <div class="acoes" style="margin-top: 8px">
+              <button class="btn" type="button" (click)="executar()" [disabled]="ocupado() || !temAtivas()">Executar agora</button>
+              <button class="btn" type="button" (click)="reprocessar()" [disabled]="ocupado() || !temAtivas()">Refazer desde o começo</button>
+            </div>
+            <p class="pequeno suave" style="margin-top: 8px">"Refazer" apaga as operações das estratégias e roda de novo com as ativas; operações manuais e do clone ficam.</p>
+          </details>
         }
         @case ('rentabilidade') {
           <app-rentabilidade [serie]="v.carteira.id" />
         }
-        @case ('backtest') {
-          <app-backtest [cenarioId]="v.carteira.id" [versoesIniciais]="versoesAtivas()" />
-        }
+      }
+      <!-- Fica montado depois da primeira visita: trocar de aba não perde o que está sendo testado -->
+      @if (backtestAberto()) {
+        <div [hidden]="aba() !== 'backtest'"><app-backtest [cenarioId]="v.carteira.id" [doCenario]="ativas()" /></div>
       }
     }
   `,
@@ -375,6 +378,15 @@ export class CenarioPage {
     { id: 'estrategias', rotulo: 'Estratégias' }, { id: 'rentabilidade', rotulo: 'Rentabilidade' }, { id: 'backtest', rotulo: 'Backtest' },
   ] as const;
   protected readonly aba = signal<'resumo' | 'ativos' | 'operacoes' | 'estrategias' | 'rentabilidade' | 'backtest'>('resumo');
+  protected readonly backtestAberto = signal(false);
+  protected abrirAba(id: 'resumo' | 'ativos' | 'operacoes' | 'estrategias' | 'rentabilidade' | 'backtest') {
+    if (id === 'backtest') this.backtestAberto.set(true);
+    this.aba.set(id);
+  }
+  protected verOperacoes(ceId: number) {
+    this.filtroLivro.set('e' + ceId);
+    this.abrirAba('operacoes');
+  }
   protected readonly msg = signal<{ tipo: string; texto: string } | null>(null);
   protected readonly erroOp = signal<string | null>(null);
   protected readonly proposta = signal<Proposta | null>(null);
@@ -443,7 +455,10 @@ export class CenarioPage {
   protected readonly edicao = signal<{ nome: string; descricao: string; caixaPctCdi: number; custoOperacaoPct: number; reprocessar: boolean } | null>(null);
   protected readonly editandoEstr = signal<{ ceId: number; desde: string } | null>(null);
   protected readonly paramsEdicao = signal<Record<string, unknown>>({});
-  protected readonly versoesAtivas = computed(() => (this.res.value()?.estrategias ?? []).filter((e) => e.ativa).map((e) => e.versaoId));
+  protected readonly ativas = computed(() => (this.res.value()?.estrategias ?? []).filter((e) => e.ativa));
+  protected resumo(tipo: string, parametros: Record<string, unknown>) {
+    return resumoParametros(this.tipoDe(tipo), parametros);
+  }
   protected tipoDe(tipo: string) {
     return this.tipos.value()?.find((t) => t.tipo === tipo);
   }
