@@ -592,7 +592,7 @@ export class CenarioPage {
   protected readonly disponiveis = computed(() => {
     const ativasNoCenario = new Set((this.res.value()?.estrategias ?? []).filter((e) => e.ativa).map((e) => e.versaoId));
     return (this.todasEstrategias.value() ?? [])
-      .filter((s) => s.atual && !ativasNoCenario.has(s.atual.id))
+      .filter((s) => s.atual && s.ativa !== false && !ativasNoCenario.has(s.atual.id))
       .map((s) => ({ versaoId: s.atual!.id, versao: s.atual!.versao, nome: s.nome, tipo: s.tipo, parametros: s.atual!.parametros }));
   });
   protected readonly escolhida = computed(() => {

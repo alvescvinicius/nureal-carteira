@@ -210,11 +210,21 @@ export async function listarEstrategias() {
     `SELECT v.*, (SELECT COUNT(DISTINCT ce.carteira_id) FROM cenario_estrategias ce WHERE ce.estrategia_versao_id = v.id) AS cenarios
      FROM estrategia_versoes v ORDER BY v.estrategia_id, v.versao DESC`,
   );
+  // Em quais cenários cada estratégia está (e se lá ela está decidindo)
+  const [us] = await pool.query<RowDataPacket[]>(
+    `SELECT v.estrategia_id, cv.id, cv.nome, cv.arquivada, MAX(ce.ativa) AS ativa
+     FROM cenario_estrategias ce JOIN estrategia_versoes v ON v.id = ce.estrategia_versao_id JOIN carteiras_virtuais cv ON cv.id = ce.carteira_id
+     GROUP BY v.estrategia_id, cv.id, cv.nome, cv.arquivada ORDER BY cv.nome`,
+  );
   return es.map((e) => {
     const versoes = vs
       .filter((v) => v.estrategia_id === e.id)
       .map((v) => ({ id: v.id, versao: v.versao, parametros: json(v.parametros), criadoEm: String(v.criado_em), cenarios: Number(v.cenarios) }));
-    return { id: e.id, codigo: codigoEstrategia(e.id), nome: e.nome, tipo: e.tipo, descricao: e.descricao, atual: versoes[0] ?? null, versoes };
+    const cenarios = us.filter((u) => u.estrategia_id === e.id).map((u) => ({ id: Number(u.id), nome: String(u.nome), arquivado: !!u.arquivada, ativa: !!Number(u.ativa) }));
+    return {
+      id: e.id, codigo: codigoEstrategia(e.id), nome: e.nome, tipo: e.tipo, descricao: e.descricao, ativa: e.ativa === undefined ? true : !!e.ativa,
+      criadoEm: String(e.criado_em), atual: versoes[0] ?? null, versoes, cenarios,
+    };
   });
 }
 
@@ -278,6 +288,63 @@ export async function atualizarEstrategia(id: number, d: { parametros: unknown; 
     }
   }
   return { ...r, reprocessados };
+}
+
+/** Nome livre a partir de "<nome> (cópia)", "(cópia 2)"… */
+async function nomeDeCopia(c: Conn, tabela: 'estrategias' | 'carteiras_virtuais', nome: string): Promise<string> {
+  const raiz = nome.replace(/ \(cópia(?: \d+)?\)$/, '');
+  for (let n = 1; ; n++) {
+    const candidato = `${raiz} (cópia${n > 1 ? ` ${n}` : ''})`.slice(0, 120);
+    const [dup] = await c.query<RowDataPacket[]>(`SELECT id FROM ${tabela} WHERE nome = ?`, [candidato]);
+    if (!dup.length) return candidato;
+  }
+}
+
+/** Nova estratégia com o mesmo tipo e parâmetros (para variar uma que já está em uso sem mexer nos cenários dela). */
+export async function duplicarEstrategia(id: number, nome?: string) {
+  const [[e]] = await pool.query<RowDataPacket[]>('SELECT * FROM estrategias WHERE id = ?', [id]);
+  if (!e) throw erro(404, 'Estratégia não encontrada.');
+  const [[v]] = await pool.query<RowDataPacket[]>('SELECT parametros FROM estrategia_versoes WHERE estrategia_id = ? ORDER BY id DESC LIMIT 1', [id]);
+  const novo = nome?.trim() || (await nomeDeCopia(pool, 'estrategias', e.nome));
+  const r = await criarEstrategia({ nome: novo, tipo: e.tipo, descricao: e.descricao, parametros: json(v?.parametros) ?? definicao(e.tipo).padrao });
+  return { ...r, nome: novo, codigo: codigoEstrategia(r.id) };
+}
+
+/**
+ * Desativa (ou reativa) a estratégia em todo lugar: desativada, ela para de decidir em todos os cenários que a usam
+ * (as ordens pendentes dela são canceladas; as operações já feitas ficam) e some da lista para novos cenários.
+ * Reativar volta a ligar só os cenários que foram pausados por aqui, a partir do próximo pregão.
+ */
+export async function ativarEstrategia(id: number, ativa: boolean) {
+  return emTransacao(async (c) => {
+    const [[e]] = await c.query<RowDataPacket[]>('SELECT * FROM estrategias WHERE id = ? FOR UPDATE', [id]);
+    if (!e) throw erro(404, 'Estratégia não encontrada.');
+    await c.query('UPDATE estrategias SET ativa = ? WHERE id = ?', [ativa ? 1 : 0, id]);
+    const [ces] = await c.query<RowDataPacket[]>(
+      `SELECT ce.id, ce.carteira_id, ce.memoria FROM cenario_estrategias ce JOIN estrategia_versoes v ON v.id = ce.estrategia_versao_id
+       WHERE v.estrategia_id = ? AND ${ativa ? 'ce.pausada_pela_estrategia = 1' : 'ce.ativa = 1'}`,
+      [id],
+    );
+    for (const ce of ces) {
+      if (ativa) {
+        await c.query('UPDATE cenario_estrategias SET ativa = 1, pausada_pela_estrategia = 0 WHERE id = ?', [ce.id]);
+      } else {
+        const mem = json<MemoriaExecucao>(ce.memoria);
+        await c.query('UPDATE cenario_estrategias SET ativa = 0, pausada_pela_estrategia = 1, memoria = ? WHERE id = ?', [
+          mem ? JSON.stringify({ ...mem, pendentes: [] }) : null, ce.id,
+        ]);
+      }
+    }
+    return { id, ativa, cenarios: [...new Set(ces.map((x) => Number(x.carteira_id)))] };
+  });
+}
+
+async function exigirAtivas(versaoIds: number[]) {
+  if (!versaoIds.length) return;
+  const [rows] = await pool.query<RowDataPacket[]>(
+    'SELECT e.id, e.nome FROM estrategia_versoes v JOIN estrategias e ON e.id = v.estrategia_id WHERE v.id IN (?) AND e.ativa = 0', [versaoIds],
+  );
+  if (rows.length) throw erro(409, `${rows.map((r) => `${codigoEstrategia(r.id)} ${r.nome}`).join(', ')}: estratégia desativada. Reative na tela de Estratégias para usar.`);
 }
 
 export async function excluirEstrategia(id: number) {
@@ -364,6 +431,7 @@ export async function criarCarteira(d: NovaCarteira) {
   const avisos: string[] = [];
 
   const versoes = await versoesAtuais([...new Set([...(d.estrategiaVersaoIds ?? []), ...(d.estrategiaVersaoId ? [d.estrategiaVersaoId] : [])])]);
+  await exigirAtivas(versoes);
   const configs = await configDasVersoes(versoes);
   const tickersEstrategia = tickersDe(configs);
 
@@ -680,6 +748,7 @@ export async function reprocessar(carteiraId: number) {
 export async function adicionarEstrategia(carteiraId: number, versaoPedida: number, desde: string | 'inicio' | 'hoje' | null) {
   const hoje = hojeISO();
   const [versaoId] = await versoesAtuais([versaoPedida]);
+  await exigirAtivas([versaoId]);
   const configs = await configDasVersoes([versaoId]);
   const cv = await buscarCarteira(carteiraId);
   const data = !desde || desde === 'inicio' ? cv.dataInicio : desde === 'hoje' ? hoje : desde;
@@ -1440,6 +1509,63 @@ export async function backtest(p: PedidoBacktest) {
     operacoes: r.novas.map((o, i) => ({ ...o, id: ops0.length + i + 1, estrategia: nomes.get(o.estrategiaId!) ?? '', lucro: lucro.get(ops0.length + i + 1) ?? null })).reverse(),
     avisos: [...new Set(avisos)],
   };
+}
+
+export interface BacktestAnual {
+  id: number;
+  inicio: string | null;
+  fim: string | null;
+  /** Com as estratégias ativas do cenário, partindo das posições e do caixa de hoje há 12 meses. */
+  rentabilidade: number | null;
+  /** As mesmas posições paradas (sem estratégia). */
+  semEstrategias: number | null;
+  cdi: number | null;
+  percentualCdi: number | null;
+  drawdownMaximo: number | null;
+  erro?: string;
+}
+
+const cacheBacktestAnual = new Map<number, { chave: string; r: BacktestAnual }>();
+let backtestAnualEmAndamento: Promise<BacktestAnual[]> | null = null;
+
+/**
+ * "Backtest 12 meses" de cada cenário, para comparar no cartão: a carteira de hoje do cenário (posições e caixa) com as
+ * estratégias ativas dele, rodada nos últimos 12 meses (o mesmo que a tela de Backtest faz com "Partida: cenário").
+ * Guardado em memória até mudar o pregão, as estratégias/parâmetros ou as operações do cenário.
+ */
+export function backtestAnual(): Promise<BacktestAnual[]> {
+  backtestAnualEmAndamento ??= (async () => {
+    const out: BacktestAnual[] = [];
+    const pregao = ultimoPregaoFechado();
+    for (const cv of await listarCarteiras()) {
+      const lista = ativas(cv);
+      const ops = await listarOps(cv.id);
+      const chave = JSON.stringify([pregao, lista.map((e) => [e.versaoId, e.parametros]), ops.length, ops.at(-1)?.id ?? 0, cv.caixaPctCdi, cv.custoOperacaoPct]);
+      const salvo = cacheBacktestAnual.get(cv.id);
+      if (salvo?.chave === chave) {
+        out.push(salvo.r);
+        continue;
+      }
+      let r: BacktestAnual;
+      try {
+        const config: ConfigBacktest = { periodo: '1a', partida: 'CENARIO', cenarioId: cv.id, versaoIds: lista.map((e) => e.versaoId) };
+        const b = await backtest({ ...config, inicio: resolverInicio(config) });
+        const m = b.comEstrategias.metricas;
+        r = {
+          id: cv.id, inicio: b.inicio, fim: b.fim, rentabilidade: m?.rentabilidade ?? null, semEstrategias: b.semEstrategias.metricas?.rentabilidade ?? null,
+          cdi: m?.cdiPeriodo ?? null, percentualCdi: m?.percentualCdi ?? null, drawdownMaximo: m?.drawdownMaximo ?? null,
+        };
+      } catch (e) {
+        r = { id: cv.id, inicio: null, fim: null, rentabilidade: null, semEstrategias: null, cdi: null, percentualCdi: null, drawdownMaximo: null, erro: (e as Error).message };
+      }
+      cacheBacktestAnual.set(cv.id, { chave, r });
+      out.push(r);
+    }
+    return out;
+  })().finally(() => {
+    backtestAnualEmAndamento = null;
+  });
+  return backtestAnualEmAndamento;
 }
 
 /**

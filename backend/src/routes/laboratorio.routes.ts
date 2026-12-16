@@ -43,12 +43,31 @@ laboratorioRoutes.put('/estrategias/:id', async (req, res) => {
   res.json(await lab.atualizarEstrategia(validar(id, req.params.id), body));
 });
 
+/** Cópia da estratégia (mesmo tipo e parâmetros), com nome "<nome> (cópia)" se não vier outro. */
+laboratorioRoutes.post('/estrategias/:id/duplicar', async (req, res) => {
+  const body = validar(z.object({ nome: nome.optional() }), req.body ?? {});
+  res.status(201).json(await lab.duplicarEstrategia(validar(id, req.params.id), body.nome));
+});
+
+/** Desativa/reativa a estratégia em todos os cenários que a usam. */
+laboratorioRoutes.post('/estrategias/:id/desativar', async (req, res) => {
+  res.json(await lab.ativarEstrategia(validar(id, req.params.id), false));
+});
+laboratorioRoutes.post('/estrategias/:id/reativar', async (req, res) => {
+  res.json(await lab.ativarEstrategia(validar(id, req.params.id), true));
+});
+
 laboratorioRoutes.delete('/estrategias/:id', async (req, res) => {
   await lab.excluirEstrategia(validar(id, req.params.id));
   res.status(204).end();
 });
 
 /* ---------- Carteiras virtuais (cenários) ---------- */
+
+/** Backtest dos últimos 12 meses de cada cenário (carteira de hoje + estratégias ativas), para os cartões. */
+laboratorioRoutes.get('/carteiras/backtest-anual', async (_req, res) => {
+  res.json(await lab.backtestAnual());
+});
 
 laboratorioRoutes.get('/carteiras', async (_req, res) => {
   await lab.executarPendentes(); // estratégias em dia antes de mostrar (só trabalha se fechou pregão novo)

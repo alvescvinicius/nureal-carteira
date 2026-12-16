@@ -49,8 +49,25 @@ export interface Estrategia {
   nome: string;
   tipo: string;
   descricao: string | null;
+  codigo?: string;
+  /** Desativada na tela de Estratégias: não decide em nenhum cenário. */
+  ativa?: boolean;
   atual: VersaoEstrategia | null;
   versoes: VersaoEstrategia[];
+  cenarios?: { id: number; nome: string; arquivado: boolean; ativa: boolean }[];
+}
+
+/** Backtest dos últimos 12 meses do cenário (carteira de hoje + estratégias ativas). */
+export interface BacktestAnual {
+  id: number;
+  inicio: string | null;
+  fim: string | null;
+  rentabilidade: number | null;
+  semEstrategias: number | null;
+  cdi: number | null;
+  percentualCdi: number | null;
+  drawdownMaximo: number | null;
+  erro?: string;
 }
 
 export interface Metricas {
@@ -241,6 +258,12 @@ export class LaboratorioService {
   }
   atualizarEstrategia(id: number, d: { nome?: string; descricao?: string | null; parametros: unknown; reprocessar?: boolean }) {
     return firstValueFrom(this.http.put<{ id: number; mudou: boolean; cenarios: number[]; reprocessados: number[] }>(`${LAB}/estrategias/${id}`, d));
+  }
+  duplicarEstrategia(id: number, nome?: string) {
+    return firstValueFrom(this.http.post<{ id: number; versaoId: number; nome: string; codigo: string }>(`${LAB}/estrategias/${id}/duplicar`, nome ? { nome } : {}));
+  }
+  ativarEstrategia(id: number, ativa: boolean) {
+    return firstValueFrom(this.http.post<{ id: number; ativa: boolean; cenarios: number[] }>(`${LAB}/estrategias/${id}/${ativa ? 'reativar' : 'desativar'}`, {}));
   }
   excluirEstrategia(id: number) {
     return firstValueFrom(this.http.delete<void>(`${LAB}/estrategias/${id}`));
