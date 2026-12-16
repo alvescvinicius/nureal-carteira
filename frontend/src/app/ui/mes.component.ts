@@ -1,6 +1,6 @@
 import { Component, computed, model } from '@angular/core';
 import { mesAtual, somarMeses } from '../core/periodo';
-import { IconeComponent } from '../ui/icone.component';
+import { IconeComponent } from './icone.component';
 
 const NOMES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 export const nomeDoMes = (m: string) => `${NOMES[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;

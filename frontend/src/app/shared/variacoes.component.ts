@@ -1,7 +1,7 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { msgErro } from '../core/api.service';
 import { Campo, ConfigBacktest, LaboratorioService } from '../core/laboratorio';
-import { fmtPct, FORMATOS, sinalClasse } from './formatos';
+import { fmtPct, FORMATOS, sinalClasse } from '../core/formatos';
 import { GraficoComponent } from './grafico.component';
 import { GRAFICO } from '../core/tema';
 

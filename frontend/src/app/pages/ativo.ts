@@ -5,10 +5,10 @@ import { API, ApiService, msgErro } from '../core/api.service';
 import { DetalheAtivo, NOME_TIPO, TipoAtivo, TIPOS_ATIVO } from '../core/models';
 import { Opcao } from '../core/periodo';
 import { TelaService } from '../core/tela.service';
-import { EstadoComponent } from '../shared/estado.component';
-import { FolhaComponent } from '../shared/folha.component';
-import { SegmentosComponent } from '../shared/segmentos.component';
-import { fmtBRL, FORMATOS, sinalClasse } from '../shared/formatos';
+import { EstadoComponent } from '../ui/estado.component';
+import { FolhaComponent } from '../ui/folha.component';
+import { SegmentosComponent } from '../ui/segmentos.component';
+import { fmtBRL, FORMATOS, sinalClasse } from '../core/formatos';
 import { CORES, GraficoComponent } from '../shared/grafico.component';
 
 @Component({

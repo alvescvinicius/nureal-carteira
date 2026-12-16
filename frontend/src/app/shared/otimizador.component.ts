@@ -2,7 +2,7 @@ import { Component, computed, inject, input, output, signal } from '@angular/cor
 import { msgErro } from '../core/api.service';
 import { CandidataOtimizacao, ConfigBacktest, LaboratorioService, ResultadoOtimizacao, resumoParametros, TipoEstrategia } from '../core/laboratorio';
 import { ExplicacaoComponent } from './explicacao.component';
-import { FORMATOS, sinalClasse } from './formatos';
+import { FORMATOS, sinalClasse } from '../core/formatos';
 
 const TIPOS = [
   { tipo: 'SEGUIR_TENDENCIA', rotulo: 'Sair na queda do pico / voltar na subida', padrao: true },

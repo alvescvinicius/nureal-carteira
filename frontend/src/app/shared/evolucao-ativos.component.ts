@@ -1,7 +1,7 @@
 import { Component, computed, input, signal } from '@angular/core';
 import { Opcao } from '../core/periodo';
-import { fmtBRL, fmtCompacto, sinalClasse } from './formatos';
-import { SegmentosComponent } from './segmentos.component';
+import { fmtBRL, fmtCompacto, sinalClasse } from '../core/formatos';
+import { SegmentosComponent } from '../ui/segmentos.component';
 import { CORES, GraficoComponent } from './grafico.component';
 import { GRAFICO } from '../core/tema';
 

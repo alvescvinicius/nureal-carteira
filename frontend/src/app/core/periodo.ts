@@ -1,4 +1,4 @@
-import { hojeISO } from '../shared/formatos';
+import { hojeISO } from './formatos';
 
 /** Períodos do app. O padrão de toda tela é o mês atual; o do backtest, 12 meses. */
 export type PeriodoTela = 'mes' | '3m' | '6m' | '12m' | 'ano' | 'tudo';

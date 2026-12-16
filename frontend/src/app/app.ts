@@ -5,8 +5,8 @@ import { filter, map } from 'rxjs';
 import { AtualizacaoService } from './core/atualizacao';
 import { AuthService } from './core/auth';
 import { AcaoTela, TelaService } from './core/tela.service';
-import { FolhaComponent } from './shared/folha.component';
-import { RecadoComponent } from './shared/recado.component';
+import { FolhaComponent } from './ui/folha.component';
+import { RecadoComponent } from './ui/recado.component';
 import { IconeComponent } from './ui/icone.component';
 
 @Component({

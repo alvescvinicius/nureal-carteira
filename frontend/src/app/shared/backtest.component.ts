@@ -7,12 +7,12 @@ import {
 import { MESES_BACKTEST, Opcao } from '../core/periodo';
 import { TelaService } from '../core/tela.service';
 import { ExplicacaoComponent } from './explicacao.component';
-import { FolhaComponent } from './folha.component';
-import { FORMATOS, hojeISO, sinalClasse } from './formatos';
+import { FolhaComponent } from '../ui/folha.component';
+import { FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
 import { OtimizadorComponent } from './otimizador.component';
 import { ParametrosComponent } from './parametros.component';
 import { ResultadoBacktestComponent } from './resultado-backtest.component';
-import { SegmentosComponent } from './segmentos.component';
+import { SegmentosComponent } from '../ui/segmentos.component';
 import { VariacoesComponent } from './variacoes.component';
 
 type Partida = 'CENARIO' | 'REAL' | 'CAPITAL';

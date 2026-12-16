@@ -1,10 +1,10 @@
 import { Component, computed, input, signal } from '@angular/core';
 import { recurso } from '../core/atualizacao';
 import { LAB, Rentabilidade } from '../core/laboratorio';
-import { EstadoComponent } from './estado.component';
+import { EstadoComponent } from '../ui/estado.component';
 import { Opcao } from '../core/periodo';
-import { FORMATOS, sinalClasse } from './formatos';
-import { SegmentosComponent } from './segmentos.component';
+import { FORMATOS, sinalClasse } from '../core/formatos';
+import { SegmentosComponent } from '../ui/segmentos.component';
 
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 

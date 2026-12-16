@@ -1,3 +1,4 @@
+import { isDevMode } from '@angular/core';
 import { Routes } from '@angular/router';
 import { logadoGuard } from './core/auth';
 
@@ -12,6 +13,8 @@ const telas: Routes = [
   { path: 'comparador', title: 'Comparador', loadComponent: () => import('./pages/comparador').then((m) => m.ComparadorPage) },
   { path: 'movimentacoes', title: 'Movimentações', loadComponent: () => import('./pages/movimentacoes').then((m) => m.MovimentacoesPage) },
   { path: 'conta', title: 'Minha conta', loadComponent: () => import('./pages/conta').then((m) => m.ContaPage) },
+  // Catálogo de componentes: só em desenvolvimento (ng serve)
+  ...(isDevMode() ? [{ path: 'ui', title: 'Componentes', loadComponent: () => import('./ui/catalogo.page').then((m) => m.CatalogoPage) }] : []),
   { path: '**', redirectTo: 'carteira' },
 ];
 

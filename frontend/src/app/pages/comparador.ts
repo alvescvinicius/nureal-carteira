@@ -7,10 +7,10 @@ import { API } from '../core/api.service';
 import { CenarioResumo, Comparacao, LAB, Metricas, Ranking, SerieComparada } from '../core/laboratorio';
 import { baseDoPeriodo, diaDePregao, NOME_PERIODO, Opcao, PERIODO_PADRAO, PERIODOS_TELA, PeriodoTela } from '../core/periodo';
 import { TelaService } from '../core/tela.service';
-import { EstadoComponent } from '../shared/estado.component';
-import { FolhaComponent } from '../shared/folha.component';
-import { SegmentosComponent } from '../shared/segmentos.component';
-import { fmtBRL, FORMATOS, hojeISO, sinalClasse } from '../shared/formatos';
+import { EstadoComponent } from '../ui/estado.component';
+import { FolhaComponent } from '../ui/folha.component';
+import { SegmentosComponent } from '../ui/segmentos.component';
+import { fmtBRL, FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
 import { CORES, GraficoComponent } from '../shared/grafico.component';
 import { GRAFICO, PALETA_EXTRA } from '../core/tema';
 

@@ -4,10 +4,10 @@ import { API, ApiService, msgErro } from '../core/api.service';
 import { ApuracaoMensal, ConfigIR, RelatorioIR } from '../core/models';
 import { mesAtual } from '../core/periodo';
 import { TelaService } from '../core/tela.service';
-import { EstadoComponent } from '../shared/estado.component';
-import { FolhaComponent } from '../shared/folha.component';
-import { MesComponent, nomeDoMes } from '../shared/mes.component';
-import { FORMATOS, sinalClasse } from '../shared/formatos';
+import { EstadoComponent } from '../ui/estado.component';
+import { FolhaComponent } from '../ui/folha.component';
+import { MesComponent, nomeDoMes } from '../ui/mes.component';
+import { FORMATOS, sinalClasse } from '../core/formatos';
 
 @Component({
   selector: 'app-ir',

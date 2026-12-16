@@ -5,11 +5,11 @@ import { API, ApiService, msgErro } from '../core/api.service';
 import { Categoria, CATEGORIAS, Movimentacao, PaginaMovimentacoes } from '../core/models';
 import { mesAtual, Opcao } from '../core/periodo';
 import { TelaService } from '../core/tela.service';
-import { EstadoComponent } from '../shared/estado.component';
-import { FolhaComponent } from '../shared/folha.component';
-import { MesComponent } from '../shared/mes.component';
-import { SegmentosComponent } from '../shared/segmentos.component';
-import { FORMATOS, hojeISO, NOME_FORMATO } from '../shared/formatos';
+import { EstadoComponent } from '../ui/estado.component';
+import { FolhaComponent } from '../ui/folha.component';
+import { MesComponent } from '../ui/mes.component';
+import { SegmentosComponent } from '../ui/segmentos.component';
+import { FORMATOS, hojeISO, NOME_FORMATO } from '../core/formatos';
 
 const LANCAMENTO: Categoria[] = ['COMPRA', 'VENDA', 'DIVIDENDO', 'JCP', 'RENDIMENTO', 'DESDOBRO', 'GRUPAMENTO', 'BONIFICACAO', 'AMORTIZACAO'];
 const NOME_CATEGORIA: Record<string, string> = {

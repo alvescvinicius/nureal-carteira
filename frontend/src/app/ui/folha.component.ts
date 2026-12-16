@@ -1,5 +1,5 @@
 import { afterNextRender, Component, ElementRef, input, OnDestroy, output, viewChild } from '@angular/core';
-import { IconeComponent } from '../ui/icone.component';
+import { IconeComponent } from './icone.component';
 
 /**
  * Painel: no celular sobe de baixo (arraste para baixo, toque fora ou "voltar" fecham); no computador é uma janela no centro.

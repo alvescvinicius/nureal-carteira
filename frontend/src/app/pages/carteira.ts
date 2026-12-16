@@ -5,11 +5,11 @@ import { API, ApiService, msgErro, resumoCotacoes } from '../core/api.service';
 import { Ativo, CarteiraResp, NOME_TIPO, PERIODOS, PeriodoId, PosicaoPeriodo, TipoAtivo, TIPOS_ATIVO } from '../core/models';
 import { Opcao } from '../core/periodo';
 import { TelaService } from '../core/tela.service';
-import { EstadoComponent } from '../shared/estado.component';
-import { FolhaComponent } from '../shared/folha.component';
-import { SegmentosComponent } from '../shared/segmentos.component';
+import { EstadoComponent } from '../ui/estado.component';
+import { FolhaComponent } from '../ui/folha.component';
+import { SegmentosComponent } from '../ui/segmentos.component';
 import { RentabilidadeComponent } from '../shared/rentabilidade.component';
-import { FORMATOS, sinalClasse } from '../shared/formatos';
+import { FORMATOS, sinalClasse } from '../core/formatos';
 
 type Coluna = keyof PosicaoPeriodo;
 

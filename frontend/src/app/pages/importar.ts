@@ -4,9 +4,9 @@ import { RouterLink } from '@angular/router';
 import { API, ApiService, msgErro } from '../core/api.service';
 import { Importacao, ResultadoImportacao } from '../core/models';
 import { TelaService } from '../core/tela.service';
-import { EstadoComponent } from '../shared/estado.component';
-import { FolhaComponent } from '../shared/folha.component';
-import { FORMATOS, NOME_FORMATO } from '../shared/formatos';
+import { EstadoComponent } from '../ui/estado.component';
+import { FolhaComponent } from '../ui/folha.component';
+import { FORMATOS, NOME_FORMATO } from '../core/formatos';
 
 @Component({
   selector: 'app-importar',

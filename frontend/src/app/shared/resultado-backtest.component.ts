@@ -1,8 +1,8 @@
 import { Component, computed, effect, input, signal, untracked } from '@angular/core';
 import { baixarArquivo, Coluna, copiarTexto, dataBr as dataTxt, nomeArquivo, numBr, tabelaCSV, tabelaTSV } from './exportar';
 import { NOME_PARTIDA, ResultadoBacktest } from '../core/laboratorio';
-import { fmtBRL, FORMATOS, sinalClasse } from './formatos';
-import { FolhaComponent } from './folha.component';
+import { fmtBRL, FORMATOS, sinalClasse } from '../core/formatos';
+import { FolhaComponent } from '../ui/folha.component';
 import { CORES, GraficoComponent } from './grafico.component';
 import { GRAFICO } from '../core/tema';
 import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosComponent } from './evolucao-ativos.component';

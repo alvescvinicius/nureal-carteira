@@ -5,10 +5,10 @@ import { msgErro } from '../core/api.service';
 import { CenarioResumo, Estrategia, LAB, LaboratorioService, Ranking, TipoEstrategia } from '../core/laboratorio';
 import { NOME_PERIODO, Opcao, PERIODO_PADRAO, PERIODOS_TELA, PeriodoTela } from '../core/periodo';
 import { TelaService } from '../core/tela.service';
-import { EstadoComponent } from '../shared/estado.component';
-import { FolhaComponent } from '../shared/folha.component';
-import { SegmentosComponent } from '../shared/segmentos.component';
-import { FORMATOS, hojeISO, sinalClasse } from '../shared/formatos';
+import { EstadoComponent } from '../ui/estado.component';
+import { FolhaComponent } from '../ui/folha.component';
+import { SegmentosComponent } from '../ui/segmentos.component';
+import { FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
 import { ParametrosComponent } from '../shared/parametros.component';
 import { ExplicacaoComponent } from '../shared/explicacao.component';
 
