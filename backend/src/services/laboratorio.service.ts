@@ -4,7 +4,7 @@ import { calcularCarteira } from '../domain/carteira';
 import { ObsCdi } from '../domain/cdi';
 import { definicao, ESTRATEGIAS, executarEstrategias, gerarCombinacoes, MemoriaExecucao, pregoesAntes } from '../domain/estrategias';
 import {
-  amostrar, auditarSimulacao, caixaParaCompra, diasBase, decomporResultado, evolucaoAtivos, calcularCotas, calcularMetricas, criarIndiceCdi, diasUteis, diaUtilAnterior, Livro, Metricas, OperacaoVirtual, ordenarOps, PontoCota,
+  amostrar, auditarSimulacao, caixaParaCompra, diasBase, decomporResultado, evolucaoAtivos, calcularCotas, calcularMetricas, comPontoDePartida, criarIndiceCdi, diasUteis, diaUtilAnterior, Livro, Metricas, OperacaoVirtual, ordenarOps, PontoCota,
   INDICES, janelasRentabilidade, rebasear, serieCdi, rentabilidadeMensal, rentabilidadePorJanela, reproduzir, serieIndiceCdi, seriePreco, serieVirtual,
   TabelaPrecos, TipoOpVirtual, variacaoAtivoPorJanela,
 } from '../domain/laboratorio';
@@ -839,7 +839,7 @@ async function carregarBase(): Promise<Base> {
 
 async function cotasVirtual(cv: CarteiraVirtual, base: Base, ops?: OperacaoVirtual[]): Promise<PontoCota[]> {
   const lista = ops ?? (await listarOps(cv.id));
-  return calcularCotas(serieVirtual(lista, criarIndiceCdi(base.cdiObs, cv.caixaPctCdi), base.precos, base.hoje));
+  return comPontoDePartida(calcularCotas(serieVirtual(lista, criarIndiceCdi(base.cdiObs, cv.caixaPctCdi), base.precos, base.hoje)));
 }
 
 async function cotasReal(base: Base, incluirRendaFixa = true): Promise<PontoCota[]> {

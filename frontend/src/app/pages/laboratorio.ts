@@ -36,7 +36,7 @@ import { ExplicacaoComponent } from '../shared/explicacao.component';
             @for (c of lista(); track c.id) {
               <a class="card cenario" [class.inativa]="c.arquivada" [routerLink]="['/laboratorio', c.id]">
                 <div class="linha-dupla"><strong class="nome-cenario">{{ c.nome }}</strong><strong class="grande" [class]="cls(noPeriodo(c)?.rentabilidade)">{{ noPeriodo(c)?.rentabilidade | pct: true }}</strong></div>
-                <div class="linha-dupla pequeno suave"><span>{{ c.arquivada ? 'Arquivado' : ativasDe(c).length ? (ativasDe(c).length | plural: 'estratégia' : 'estratégias') : 'Operado à mão' }}</span><span>{{ nomePeriodo[periodo()] }}</span></div>
+                <div class="linha-dupla pequeno suave"><span>{{ c.arquivada ? 'Arquivado' : ativasDe(c).length ? (ativasDe(c).length | plural: 'estratégia' : 'estratégias') : 'Operado à mão' }}</span><span><b [class]="cls(noPeriodo(c)?.resultado)">{{ noPeriodo(c)?.resultado | brl: true }}</b> {{ desdeQuando(c) }}</span></div>
                 <div class="faixa">
                   <div><span>Patrimônio</span><b>{{ c.patrimonio | brl }}</b></div>
                   <div><span>CDI</span><b>{{ noPeriodo(c)?.cdiPeriodo | pct: true }}</b></div>
@@ -131,7 +131,7 @@ import { ExplicacaoComponent } from '../shared/explicacao.component';
     .cenario.inativa { opacity: 0.55; }
     .nome-cenario { font-size: 16px; white-space: nowrap; }
     .grande { font-size: 20px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-    .cenario .faixa { margin-top: 12px; }
+    .cenario .faixa { margin-top: 12px; display: grid; grid-template-columns: auto auto auto; justify-content: space-between; gap: 12px; }
     `,
 })
 export class LaboratorioPage {
@@ -153,11 +153,16 @@ export class LaboratorioPage {
 
   /* ---- período dos cartões (padrão: mês atual) ---- */
   protected readonly periodos = PERIODOS_TELA;
-  protected readonly nomePeriodo = NOME_PERIODO;
   protected readonly periodo = signal<PeriodoTela>(PERIODO_PADRAO);
   private readonly ranking = recurso<Ranking>(() => `${LAB}/ranking?janela=${this.periodo() === 'tudo' ? 'total' : this.periodo()}`);
   protected noPeriodo(c: CenarioResumo) {
     return this.ranking.value()?.linhas.find((l) => l.id === c.id)?.metricas ?? (this.periodo() === 'tudo' ? c.metricas : null);
+  }
+
+  /** "neste mês" ou, se o cenário é mais novo que o período, "desde" o dia em que ele começou. */
+  protected desdeQuando(c: CenarioResumo) {
+    const linha = this.ranking.value()?.linhas.find((l) => l.id === c.id);
+    return linha && !linha.cobreJanela ? `desde ${c.dataInicio.split('-').reverse().join('/')}` : NOME_PERIODO[this.periodo()];
   }
 
   protected readonly lista = computed(() => (this.cenarios.value() ?? []).filter((c) => this.verArquivados() || !c.arquivada));

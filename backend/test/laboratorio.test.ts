@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  auditarSimulacao, caixaParaCompra, decomporResultado, evolucaoAtivos, calcularCotas, calcularMetricas, criarIndiceCdi, diasUteis, diaUtilAnterior, OperacaoVirtual, rebasear, reproduzir,
+  auditarSimulacao, caixaParaCompra, decomporResultado, evolucaoAtivos, calcularCotas, calcularMetricas, comPontoDePartida, criarIndiceCdi, diasUteis, diaUtilAnterior, OperacaoVirtual, rebasear, reproduzir,
   serieIndiceCdi, seriePreco, serieVirtual, TabelaPrecos,
 } from '../src/domain/laboratorio';
 import { executarEstrategia, executarEstrategias, definicao, gerarCombinacoes, medirForca, pregoesAntes } from '../src/domain/estrategias';
@@ -114,6 +114,25 @@ describe('cotas e métricas', () => {
     const m = calcularMetricas(cotas, semCdi)!;
     expect(m.rentabilidade).toBeCloseTo(0.1);
     expect(m.resultado).toBeCloseTo(100);
+  });
+
+  it('conta a variação do primeiro dia (cenário clonado com o fechamento anterior)', () => {
+    const p = precos({ X: [['2026-12-15', 149.3], ['2026-12-16', 150.1], ['2026-12-17', 151]] });
+    const ops = [aporte('2026-12-16', 100000), compra('2026-12-16', 'X', 252, 149.3)];
+    const serie = (fim: string) => comPontoDePartida(calcularCotas(serieVirtual(ops, semCdi, p, fim)));
+    const dia1 = calcularMetricas(serie('2026-12-16'), semCdi)!;
+    expect(dia1.resultado).toBeCloseTo(201.6);
+    expect(dia1.rentabilidade).toBeCloseTo(0.002016);
+    expect(serie('2026-12-16').map((c) => c.data)).toEqual(['2026-12-15', '2026-12-16']);
+    const dia2 = calcularMetricas(serie('2026-12-17'), semCdi)!;
+    expect(dia2.resultado).toBeCloseTo(252 * 1.7);
+    expect(dia2.rentabilidade).toBeCloseTo((252 * 1.7) / 100000);
+  });
+
+  it('não mexe na série quando o primeiro dia não teve resultado', () => {
+    const p = precos({ X: [['2026-01-05', 10], ['2026-01-06', 11]] });
+    const cotas = calcularCotas(serieVirtual([aporte('2026-01-05', 1000), compra('2026-01-05', 'X', 100, 10)], semCdi, p, '2026-01-06'));
+    expect(comPontoDePartida(cotas)).toBe(cotas);
   });
 
   it('drawdown máximo e rebase', () => {

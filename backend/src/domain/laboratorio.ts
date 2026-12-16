@@ -581,6 +581,21 @@ export function calcularCotas(serie: PontoSerie[]): PontoCota[] {
   return out;
 }
 
+/**
+ * Conta também o resultado do primeiro dia: se o capital que entrou já terminou o dia valendo outra coisa (cenário
+ * clonado com os preços do fechamento anterior, custos da primeira compra), a série passa a partir do capital, no dia
+ * útil anterior. Sem isso a cota começava no valor do fim do dia e essa variação sumia da rentabilidade para sempre.
+ */
+export function comPontoDePartida(cotas: PontoCota[]): PontoCota[] {
+  const p0 = cotas[0];
+  if (!p0 || p0.fluxo <= EPS || p0.valor <= EPS || Math.abs(p0.valor - p0.fluxo) < 0.01) return cotas;
+  const fator = p0.valor / p0.fluxo;
+  return [
+    { data: diaUtilAnterior(p0.data), valor: p0.fluxo, fluxo: 0, cota: p0.cota },
+    ...cotas.map((p, i) => ({ ...p, fluxo: i ? p.fluxo : 0, cota: p.cota * fator })),
+  ];
+}
+
 /** Recorta a partir de `de` e reescala a cota para 100 nesse ponto. */
 export function rebasear(pontos: PontoCota[], de: string | null): PontoCota[] {
   const r = de ? pontos.filter((p) => p.data >= de) : pontos;

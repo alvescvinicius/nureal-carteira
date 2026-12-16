@@ -421,7 +421,7 @@ export class CenarioPage {
   protected readonly noPeriodo = computed(() => {
     const s = this.seriePeriodo();
     const v = this.res.value();
-    if (s.length < 2 || !v) return null;
+    if (!s.length || !v) return null;
     const [ini, fim] = [s[0], s[s.length - 1]];
     const fluxo = v.operacoes.reduce((t, o) => (o.data <= ini.data ? t : t + (o.tipo === 'APORTE' || o.tipo === 'PROVENTO' ? o.valor : o.tipo === 'RETIRADA' ? -o.valor : 0)), 0);
     let pico = ini.cota;
@@ -433,7 +433,7 @@ export class CenarioPage {
     const base = baseDoPeriodo(this.periodo());
     const inteiro = ini === v.serie[0];
     return {
-      rentabilidade: fim.cota / ini.cota - 1, queda, desde: ini.data, parcial: !!base && ini.data > base,
+      rentabilidade: fim.cota / ini.cota - 1, queda, desde: inteiro ? v.carteira.dataInicio : ini.data, parcial: !!base && ini.data > base,
       resultado: inteiro && v.metricas ? v.metricas.resultado : fim.valor - ini.valor - fluxo,
     };
   });
