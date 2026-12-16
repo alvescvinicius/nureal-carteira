@@ -1723,7 +1723,7 @@ export function backtestAnual(): Promise<BacktestAnual[]> {
       const buscados = [...buscasHistorico.values()].filter((b) => b.ate >= pregao).length;
       const lista = ativas(cv);
       const ops = await listarOps(cv.id);
-      const chave = JSON.stringify([pregao, buscados, lista.map((e) => [e.versaoId, e.parametros]), ops.length, ops.at(-1)?.id ?? 0, cv.caixaPctCdi, cv.custoOperacaoPct, cv.carenciaVendaDias]);
+      const chave = JSON.stringify([pregao, buscados, lista.map((e) => [e.versaoId, e.parametros]), ops.map((o) => [o.id, o.data, o.tipo, o.ticker, o.quantidade, o.preco, o.valor]), cv.caixaPctCdi, cv.custoOperacaoPct, cv.carenciaVendaDias]);
       const salvo = cacheBacktestAnual.get(cv.id);
       if (salvo?.chave === chave) {
         out.push(salvo.r);

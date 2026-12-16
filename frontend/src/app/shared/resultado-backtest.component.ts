@@ -57,8 +57,15 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
           @case ('resumo') {
             <div class="grid principal">
               <div>
-                <h3>Evolução</h3>
+                <div class="cab-grafico"><h3>Evolução</h3>
+                  <div class="modo" role="group" aria-label="Mostrar o gráfico em">
+                    <button type="button" [class.ativo]="modoGrafico() === 'pct'" [attr.aria-pressed]="modoGrafico() === 'pct'" (click)="modoGrafico.set('pct')">Rentabilidade %</button>
+                    <button type="button" [class.ativo]="modoGrafico() === 'brl'" [attr.aria-pressed]="modoGrafico() === 'brl'" (click)="modoGrafico.set('brl')">Patrimônio R$</button>
+                  </div></div>
         @if (grafico(); as cfg) { <app-grafico [config]="cfg" [altura]="280" /> }
+                <p class="pequeno suave" style="margin: 6px 0 0">{{ modoGrafico() === 'pct'
+                  ? 'Rentabilidade acumulada desde a partida: aportes e retiradas não contam como ganho (por isso o % pode ser diferente do patrimônio).'
+                  : 'Patrimônio em reais: inclui os aportes feitos no período. O CDI é o que a partida renderia só no CDI.' }}</p>
               </div>
               <div>
                 <h3>Resultado final por ativo</h3>
@@ -283,6 +290,10 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
       }
   `,
   styles: `
+    .cab-grafico { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .modo { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--cor-fundo); }
+    .modo button { border: none; background: none; font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 6px; cursor: pointer; color: var(--cor-texto-suave); }
+    .modo button.ativo { background: var(--cor-superficie, #fff); color: inherit; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
     .barra-exportar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
   `,
 })
@@ -398,12 +409,17 @@ export class ResultadoBacktestComponent {
     return a === undefined || b === undefined ? null : a - b;
   });
 
+  /** Gráfico em rentabilidade acumulada (%) ou em patrimônio (R$). */
+  protected readonly modoGrafico = signal<'pct' | 'brl'>('pct');
   protected readonly grafico = computed(() => {
     const r = this.r();
     if (!r || r.comEstrategias.pontos.length < 2) return null;
+    const emReais = this.modoGrafico() === 'brl';
     const datas = r.comEstrategias.pontos.map((p) => p.data);
-    const mapa = (pts: { data: string; cota: number }[]) => {
-      const m = new Map(pts.map((p) => [p.data, p.cota]));
+    const partida = r.comEstrategias.pontos[0]?.valor ?? r.capitalInicial;
+    // % = cota − 100; R$ = patrimônio do dia (o CDI em R$ é a partida rendendo só CDI)
+    const mapa = (pts: { data: string; cota: number; valor?: number }[]) => {
+      const m = new Map(pts.map((p) => [p.data, emReais ? (p.valor ?? (partida * p.cota) / 100) : p.cota - 100]));
       return datas.map((d) => m.get(d) ?? null);
     };
     const valores = new Map(r.comEstrategias.pontos.map((p) => [p.data, p.valor]));
@@ -427,12 +443,26 @@ export class ResultadoBacktestComponent {
           tooltip: {
             callbacks: {
               label: (c: { dataset: { label?: string }; parsed: { y: number }; dataIndex: number }) =>
-                ` ${c.dataset.label}: ${(c.parsed.y - 100 >= 0 ? '+' : '') + (c.parsed.y - 100).toFixed(2).replace('.', ',')}%` +
-                (c.dataset.label === 'Com as estratégias' || c.dataset.label === 'Carteira' ? ` · ${fmtBRL(valores.get(datas[c.dataIndex]))}` : ''),
+                emReais
+                  ? ` ${c.dataset.label}: ${fmtBRL(c.parsed.y)}`
+                  : ` ${c.dataset.label}: ${(c.parsed.y >= 0 ? '+' : '') + c.parsed.y.toFixed(2).replace('.', ',')}%` +
+                    (c.dataset.label === 'Com as estratégias' || c.dataset.label === 'Carteira' ? ` · ${fmtBRL(valores.get(datas[c.dataIndex]))}` : ''),
             },
           },
         },
-        scales: { x: { ticks: { maxTicksLimit: 8 } } },
+        scales: {
+          x: { ticks: { maxTicksLimit: 8 } },
+          y: {
+            ticks: {
+              callback: (v: number | string) => {
+                const n = Number(v);
+                return emReais
+                  ? (Math.abs(n) >= 1000 ? `R$ ${(n / 1000).toFixed(0)} mil` : fmtBRL(n))
+                  : `${n > 0 ? '+' : ''}${n.toFixed(0)}%`;
+              },
+            },
+          },
+        },
       },
     };
   });
