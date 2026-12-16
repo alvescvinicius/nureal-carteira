@@ -1,0 +1,62 @@
+import { Pipe, PipeTransform } from '@angular/core';
+
+const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const num = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 8 });
+const pct = new Intl.NumberFormat('pt-BR', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 2 });
+
+export const fmtBRL = (v: number | null | undefined) => (v === null || v === undefined ? '—' : brl.format(v));
+export const fmtPct = (v: number | null | undefined) => (v === null || v === undefined ? '—' : pct.format(v));
+
+@Pipe({ name: 'brl' })
+export class BrlPipe implements PipeTransform {
+  transform(v: number | null | undefined, sinal = false): string {
+    if (v === null || v === undefined) return '—';
+    return (sinal && v > 0 ? '+' : '') + brl.format(v);
+  }
+}
+
+@Pipe({ name: 'pct' })
+export class PctPipe implements PipeTransform {
+  transform(v: number | null | undefined, sinal = false): string {
+    if (v === null || v === undefined) return '—';
+    return (sinal && v > 0 ? '+' : '') + pct.format(v);
+  }
+}
+
+@Pipe({ name: 'qtd' })
+export class QtdPipe implements PipeTransform {
+  transform(v: number | null | undefined): string {
+    return v === null || v === undefined ? '—' : num.format(v);
+  }
+}
+
+/** 'YYYY-MM' -> 'mar/26' ; 'YYYY-MM-DD' -> 'dd/mm/aaaa' */
+@Pipe({ name: 'dataBr' })
+export class DataBrPipe implements PipeTransform {
+  transform(v: string | null | undefined): string {
+    if (!v) return '—';
+    if (/^\d{4}-\d{2}$/.test(v)) return mesCurto(v);
+    const [y, m, d] = v.slice(0, 10).split('-');
+    return `${d}/${m}/${y}`;
+  }
+}
+
+const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+export const mesCurto = (ym: string) => `${MESES[Number(ym.slice(5, 7)) - 1]}/${ym.slice(2, 4)}`;
+
+/** Classe CSS para valores positivos/negativos. */
+export const sinalClasse = (v: number | null | undefined) => (!v ? '' : v > 0 ? 'pos' : 'neg');
+
+/** Data local de hoje (YYYY-MM-DD) sem o desvio de fuso do toISOString(). */
+export const hojeISO = () => {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+
+export const NOME_FORMATO: Record<string, string> = { negociacao: 'Negociação', movimentacao: 'Movimentação' };
+
+const compacto = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
+export const fmtCompacto = (v: number) => compacto.format(v);
+
+export const FORMATOS = [BrlPipe, PctPipe, QtdPipe, DataBrPipe];

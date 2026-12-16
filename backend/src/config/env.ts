@@ -1,0 +1,38 @@
+import 'dotenv/config';
+
+function num(v: string | undefined, def: number): number {
+  const n = Number(v);
+  return Number.isFinite(n) && v !== undefined && v !== '' ? n : def;
+}
+
+export const env = {
+  port: num(process.env.PORT, 3000),
+  db: {
+    host: process.env.DB_HOST ?? 'localhost',
+    port: num(process.env.DB_PORT, 3306),
+    user: process.env.DB_USER ?? 'carteira',
+    password: process.env.DB_PASSWORD ?? 'carteira',
+    database: process.env.DB_NAME ?? 'carteira',
+  },
+  corsOrigin: process.env.CORS_ORIGIN ?? 'http://localhost:4200',
+  /** Quantos proxies na frente (Caddy/nginx): para saber o IP real de quem acessa. */
+  confiarProxies: num(process.env.CONFIAR_PROXIES, 1),
+  brapiToken: process.env.BRAPI_TOKEN ?? '',
+  // Tickers por requisição à brapi. Plano gratuito = 1; planos pagos aceitam vários.
+  brapiLote: Math.max(1, num(process.env.BRAPI_LOTE, 1)),
+  auth: {
+    /** Exige login em toda a API (ligue ao publicar na internet). */
+    obrigatorio: process.env.LOGIN_OBRIGATORIO === 'true',
+    /** Segredo para assinar a sessão (64+ caracteres aleatórios). */
+    segredo: process.env.SESSAO_SEGREDO ?? '',
+    /** Dias que a sessão vale sem precisar entrar de novo. */
+    diasSessao: num(process.env.SESSAO_DIAS, 30),
+    /** Cookie só por HTTPS (desligue apenas para testar sem HTTPS). */
+    cookieSeguro: process.env.COOKIE_SEGURO !== 'false',
+    /** Caminho do cookie: '/' ou, publicado num subcaminho, por exemplo '/carteira'. */
+    cookieCaminho: process.env.COOKIE_CAMINHO || '/',
+    /** Primeiro usuário, criado na subida se ainda não houver nenhum. */
+    adminUsuario: process.env.ADMIN_USUARIO ?? '',
+    adminSenha: process.env.ADMIN_SENHA ?? '',
+  },
+};

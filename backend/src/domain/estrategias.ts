@@ -1,0 +1,1007 @@
+/**
+ * Estratégias parametrizáveis e o motor que as executa sobre uma carteira virtual.
+ *
+ * Um único laço serve para backtest e acompanhamento: ele percorre os dias úteis entre o último dia processado
+ * e o último pregão fechado. Criar um cenário com data de início no passado = backtest; executar de novo amanhã =
+ * acompanhamento. O que já foi processado nunca é recalculado (histórico imutável).
+ *
+ * Sem olhar o futuro: a estratégia decide com o fechamento do dia D e a ordem executa pelo fechamento do
+ * próximo pregão do ativo (D+1 ou depois).
+ */
+import { z } from 'zod';
+import { IndiceCdi, Livro, OperacaoVirtual, ordenarOps, TabelaPrecos, diasUteis } from './laboratorio';
+import { round2 } from './util';
+
+export interface Ordem {
+  tipo: 'COMPRA' | 'VENDA' | 'APORTE';
+  /** Vazio no APORTE. */
+  ticker: string;
+  quantidade: number;
+  /** Só no APORTE: quanto entra de dinheiro novo. */
+  valor?: number;
+  motivo: string;
+}
+
+/** Ordem de execução no pregão: o dinheiro novo entra primeiro, depois as vendas, por último as compras. */
+const PRIORIDADE_ORDEM: Record<Ordem['tipo'], number> = { APORTE: 0, VENDA: 1, COMPRA: 2 };
+
+export interface ContextoDecisao {
+  data: string;
+  caixa: number;
+  patrimonio: number;
+  quantidade(t: string): number;
+  precoMedio(t: string): number;
+  tickersEmCarteira(): string[];
+  /** Último fechamento conhecido até hoje. */
+  preco(t: string): number | null;
+  /** Houve fechamento do ativo hoje (só decide com preço novo). */
+  temPregao(t: string): boolean;
+  /** Último fechamento até `data` (para olhar para trás; nunca para frente). */
+  precoEm(t: string, data: string): number | null;
+  /** Rendimento do CDI (100%) entre `de` (exclusivo) e hoje: 0,031 = 3,1%. */
+  rendimentoCdi(de: string): number;
+}
+
+/** Dia útil (seg–sex) `n` pregões antes de `data`. Feriados contam como pregão: diferença de poucos dias na janela. */
+export function pregoesAntes(data: string, n: number): string {
+  let t = Date.parse(`${data}T12:00:00Z`);
+  let falta = n;
+  while (falta > 0) {
+    t -= 86_400_000;
+    const dow = new Date(t).getUTCDay();
+    if (dow !== 0 && dow !== 6) falta--;
+  }
+  return new Date(t).toISOString().slice(0, 10);
+}
+
+/** Quantos pregões (seg–sex) de `de` (exclusivo) até `ate` (inclusivo). */
+export function pregoesEntre(de: string, ate: string): number {
+  return Math.max(0, diasUteis(de, ate).length - 1);
+}
+
+export type Memoria = Record<string, unknown>;
+
+export interface Campo {
+  chave: string;
+  rotulo: string;
+  tipo: 'numero' | 'ativos' | 'alocacao' | 'opcao' | 'data';
+  ajuda?: string;
+  sufixo?: string;
+  opcoes?: { valor: string; rotulo: string }[];
+  /** O que acontece ao aumentar / diminuir o valor. */
+  efeito?: string;
+  /** Valores típicos para "testar valores" (efeito do parâmetro no backtest). */
+  sugestoes?: number[];
+}
+
+/** A estratégia em português, com os parâmetros dela: o que faz, um exemplo com números e cuidados. */
+export interface Explicacao {
+  regras: string[];
+  exemplo: string[];
+  atencao: string[];
+}
+
+export interface DefinicaoEstrategia<P = unknown> {
+  tipo: string;
+  nome: string;
+  descricao: string;
+  schema: z.ZodType<P>;
+  padrao: P;
+  campos: Campo[];
+  tickers(p: P): string[];
+  decidir(ctx: ContextoDecisao, p: P, mem: Memoria): Ordem[];
+  explicar(p: P): Explicacao;
+}
+
+/* ---------- Textos ---------- */
+
+const n = (x: number, casas = 2) => x.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: casas });
+const reais = (x: number) => `R$ ${x.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const listaAtivos = (l: string[]) => (l.length ? (l.length === 1 ? l[0] : `${l.slice(0, -1).join(', ')} e ${l[l.length - 1]}`) : 'todos os ativos da carteira');
+const descreverAlocacao = (l: { ticker: string; percentual: number }[]) => l.map((a) => `${n(a.percentual)}% em ${a.ticker}`).join(', ');
+const plural = (v: number, um: string, varios: string) => `~${n(v, 1)} ${Math.round(v * 10) / 10 === 1 ? um : varios}`;
+const pregoesEmTempo = (x: number) => (x >= 230 ? plural(x / 252, 'ano', 'anos') : x >= 19 ? plural(x / 21, 'mês', 'meses') : plural(x / 5, 'semana', 'semanas'));
+
+/* ---------- Esquemas comuns ---------- */
+
+const ticker = z.string().trim().min(1).transform((s) => s.toUpperCase());
+const alocacao = z
+  .array(z.object({ ticker, percentual: z.number().gt(0).max(100) }))
+  .min(1)
+  .refine((l) => l.reduce((s, a) => s + a.percentual, 0) <= 100.0001, 'A soma das alocações não pode passar de 100%. O que faltar fica em caixa.')
+  .refine((l) => new Set(l.map((a) => a.ticker)).size === l.length, 'Ativo repetido na alocação.');
+const ativos = z.array(ticker).min(1).refine((l) => new Set(l).size === l.length, 'Ativo repetido.');
+
+const qtdPorValor = (valor: number, preco: number) => (preco > 0 && valor > 0 ? Math.floor(valor / preco) : 0);
+
+/** Ordens para levar a carteira à alocação-alvo (vendas primeiro). O resto fica em caixa. */
+function ordensRebalancear(ctx: ContextoDecisao, alvo: { ticker: string; percentual: number }[], motivo: string): Ordem[] {
+  const vendas: Ordem[] = [];
+  const compras: Ordem[] = [];
+  const alvos = new Map(alvo.map((a) => [a.ticker, a.percentual]));
+  const tickers = new Set([...alvos.keys(), ...ctx.tickersEmCarteira()]);
+  for (const t of tickers) {
+    const p = ctx.preco(t);
+    if (!p) continue;
+    const desejada = qtdPorValor((ctx.patrimonio * (alvos.get(t) ?? 0)) / 100, p);
+    const atual = Math.floor(ctx.quantidade(t));
+    const dif = desejada - atual;
+    if (dif > 0) compras.push({ tipo: 'COMPRA', ticker: t, quantidade: dif, motivo });
+    if (dif < 0) vendas.push({ tipo: 'VENDA', ticker: t, quantidade: alvos.has(t) ? -dif : ctx.quantidade(t), motivo });
+  }
+  return [...vendas, ...compras];
+}
+
+/* ---------- Buy and Hold ---------- */
+
+type ParamsBH = { alocacao: { ticker: string; percentual: number }[] };
+
+const buyAndHold: DefinicaoEstrategia<ParamsBH> = {
+  tipo: 'BUY_AND_HOLD',
+  nome: 'Buy and Hold',
+  descricao: 'Monta a alocação uma vez e mantém as posições. O que não for alocado fica em caixa.',
+  schema: z.object({ alocacao }),
+  padrao: { alocacao: [{ ticker: 'BOVA11', percentual: 50 }, { ticker: 'WRLD11', percentual: 50 }] },
+  campos: [{ chave: 'alocacao', rotulo: 'Alocação', tipo: 'alocacao', ajuda: 'Percentual do patrimônio em cada ativo.' }],
+  tickers: (p) => p.alocacao.map((a) => a.ticker),
+  explicar(p) {
+    const soma = p.alocacao.reduce((s, a) => s + a.percentual, 0);
+    return {
+      regras: [
+        `No primeiro pregão em que todos tiverem cotação, compra para ficar com ${descreverAlocacao(p.alocacao)} do patrimônio.`,
+        'Depois disso não faz mais nada: só mantém, deixando os pesos variarem com os preços.',
+        ...(soma < 99.99 ? [`Os ${n(100 - soma)}% restantes ficam em caixa rendendo o % do CDI do cenário.`] : []),
+      ],
+      exemplo: [`Com R$ 100.000: ${p.alocacao.map((a) => `${reais(1000 * a.percentual)} em ${a.ticker}`).join(', ')}.`],
+      atencao: ['Ativos que já estiverem na carteira e não estiverem na lista são mantidos como estão.'],
+    };
+  },
+  decidir(ctx, p, mem) {
+    if (mem.montada) return [];
+    if (p.alocacao.some((a) => !ctx.preco(a.ticker))) return []; // espera todos terem cotação
+    mem.montada = true;
+    // Ativos fora da alocação (ex.: carteira clonada) são mantidos; só ajusta os da alocação.
+    const naAlocacao = new Set(p.alocacao.map((a) => a.ticker));
+    return ordensRebalancear(ctx, p.alocacao, 'Montagem inicial da carteira').filter((o) => naAlocacao.has(o.ticker));
+  },
+};
+
+/* ---------- Rebalanceamento ---------- */
+
+type ParamsReb = { alocacao: { ticker: string; percentual: number }[]; periodicidade: 'BANDA' | 'MENSAL' | 'TRIMESTRAL'; banda: number };
+
+const rebalanceamento: DefinicaoEstrategia<ParamsReb> = {
+  tipo: 'REBALANCEAMENTO',
+  nome: 'Rebalanceamento',
+  descricao:
+    'Mantém a alocação-alvo. Por banda: rebalanceia quando algum ativo se afasta do alvo mais que a banda. ' +
+    'Mensal/trimestral: rebalanceia no primeiro pregão do período. Ativos fora da alocação são vendidos.',
+  schema: z.object({ alocacao, periodicidade: z.enum(['BANDA', 'MENSAL', 'TRIMESTRAL']), banda: z.number().gt(0).max(50) }),
+  padrao: { alocacao: [{ ticker: 'BOVA11', percentual: 40 }, { ticker: 'WRLD11', percentual: 40 }], periodicidade: 'BANDA', banda: 5 },
+  campos: [
+    { chave: 'alocacao', rotulo: 'Alocação-alvo', tipo: 'alocacao', ajuda: 'O que faltar para 100% fica em caixa rendendo CDI.' },
+    {
+      chave: 'periodicidade', rotulo: 'Quando rebalancear', tipo: 'opcao',
+      opcoes: [{ valor: 'BANDA', rotulo: 'Ao sair da banda' }, { valor: 'MENSAL', rotulo: 'Todo mês' }, { valor: 'TRIMESTRAL', rotulo: 'Todo trimestre' }],
+    },
+    {
+      chave: 'banda', rotulo: 'Banda de tolerância', tipo: 'numero', sufixo: 'p.p.', ajuda: 'Só no modo "ao sair da banda".',
+      efeito: 'Maior = menos operações, a carteira se afasta mais do alvo. Menor = mais operações (mais custos).', sugestoes: [2, 3, 5, 8, 10, 15],
+    },
+  ],
+  tickers: (p) => p.alocacao.map((a) => a.ticker),
+  explicar(p) {
+    const a0 = p.alocacao[0];
+    const quando =
+      p.periodicidade === 'BANDA'
+        ? `A cada pregão confere o peso de cada ativo; se algum se afastar mais de ${n(p.banda)} p.p. do alvo, vende o que passou e compra o que ficou para trás, voltando todos ao alvo.`
+        : `No primeiro pregão de cada ${p.periodicidade === 'MENSAL' ? 'mês' : 'trimestre'}, vende o que passou do alvo e compra o que ficou para trás.`;
+    const soma = p.alocacao.reduce((s, a) => s + a.percentual, 0);
+    return {
+      regras: [
+        `Alvo: ${descreverAlocacao(p.alocacao)}${soma < 99.99 ? ` e ${n(100 - soma)}% em caixa` : ''}.`,
+        quando,
+      ],
+      exemplo: p.periodicidade === 'BANDA' && a0
+        ? [`${a0.ticker} com alvo de ${n(a0.percentual)}%: nada acontece entre ${n(Math.max(0, a0.percentual - p.banda))}% e ${n(a0.percentual + p.banda)}%; fora disso, rebalanceia a carteira toda.`]
+        : [`Se ${a0?.ticker ?? 'um ativo'} subir mais que os outros no ${p.periodicidade === 'MENSAL' ? 'mês' : 'trimestre'}, parte dele é vendida para comprar os demais.`],
+      atencao: [
+        'Ativos da carteira que não estão na alocação são vendidos no primeiro rebalanceamento.',
+        ...(p.periodicidade === 'BANDA' && p.banda < 3 ? ['Banda pequena: muitas operações — confira os custos na aba Precisão.'] : []),
+      ],
+    };
+  },
+  decidir(ctx, p, mem) {
+    if (!p.alocacao.some((a) => ctx.temPregao(a.ticker))) return [];
+    if (p.alocacao.some((a) => !ctx.preco(a.ticker))) return [];
+    const periodo = p.periodicidade === 'MENSAL' ? ctx.data.slice(0, 7) : `${ctx.data.slice(0, 4)}-T${Math.ceil(Number(ctx.data.slice(5, 7)) / 3)}`;
+    let motivo: string | null = null;
+    if (!mem.iniciada) motivo = 'Montagem inicial da carteira';
+    else if (p.periodicidade !== 'BANDA' && mem.ultimoPeriodo !== periodo) motivo = `Rebalanceamento ${p.periodicidade === 'MENSAL' ? 'mensal' : 'trimestral'}`;
+    else if (p.periodicidade === 'BANDA' && ctx.patrimonio > 0) {
+      for (const a of p.alocacao) {
+        const peso = (ctx.quantidade(a.ticker) * (ctx.preco(a.ticker) ?? 0)) / ctx.patrimonio * 100;
+        if (Math.abs(peso - a.percentual) > p.banda) {
+          motivo = `${a.ticker} em ${peso.toFixed(1)}% (alvo ${a.percentual}%, banda ${p.banda} p.p.)`;
+          break;
+        }
+      }
+    }
+    if (!motivo) return [];
+    mem.iniciada = true;
+    mem.ultimoPeriodo = periodo;
+    return ordensRebalancear(ctx, p.alocacao, motivo);
+  },
+};
+
+/* ---------- Compra em quedas ---------- */
+
+type ParamsQuedas = { ativos: string[]; queda: number; percentualDoCaixa: number; caixaMinimo: number; aportePorCompra: number };
+
+const compraEmQuedas: DefinicaoEstrategia<ParamsQuedas> = {
+  tipo: 'COMPRA_EM_QUEDAS',
+  nome: 'Compra em quedas',
+  descricao:
+    'Acompanha o topo de cada ativo desde a última compra. Quando o preço cai a "queda" % abaixo do topo, compra com ' +
+    'uma fatia do caixa e passa a medir a próxima queda a partir desse preço.',
+  schema: z.object({
+    ativos, queda: z.number().gt(0).max(90), percentualDoCaixa: z.number().gt(0).max(100), caixaMinimo: z.number().min(0),
+    aportePorCompra: z.number().min(0).default(0),
+  }),
+  padrao: { ativos: ['WRLD11'], queda: 3, percentualDoCaixa: 10, caixaMinimo: 0, aportePorCompra: 0 },
+  campos: [
+    { chave: 'ativos', rotulo: 'Ativos', tipo: 'ativos' },
+    { chave: 'queda', rotulo: 'Queda a partir do topo', tipo: 'numero', sufixo: '%', efeito: 'Maior = compra menos vezes, só em quedas fundas. Menor = compra em qualquer recuo.', sugestoes: [2, 3, 5, 8, 10, 15] },
+    { chave: 'percentualDoCaixa', rotulo: 'Fatia do caixa por compra', tipo: 'numero', sufixo: '%', efeito: 'Maior = gasta o caixa mais rápido (menos munição para quedas seguintes).', sugestoes: [5, 10, 20, 30, 50] },
+    { chave: 'caixaMinimo', rotulo: 'Caixa mínimo preservado', tipo: 'numero', sufixo: 'R$' },
+    {
+      chave: 'aportePorCompra', rotulo: 'Aportar dinheiro novo a cada compra', tipo: 'numero', sufixo: 'R$',
+      ajuda: '0 = compra com o caixa. Acima de 0: a cada queda aporta esse valor e compra com ele (não mexe no caixa).',
+      efeito: 'Maior = compras maiores em cada queda (mais dinheiro novo).', sugestoes: [0, 500, 1000, 2000, 5000],
+    },
+  ],
+  tickers: (p) => p.ativos,
+  explicar(p) {
+    const topo = 100;
+    const c1 = topo * (1 - p.queda / 100);
+    const usado5 = 1 - Math.pow(1 - p.percentualDoCaixa / 100, 5);
+    return {
+      regras: [
+        `Para ${listaAtivos(p.ativos)}: guarda o maior preço desde a última compra (o topo).`,
+        p.aportePorCompra > 0
+          ? `Quando o preço fica ${n(p.queda)}% abaixo do topo, aporta ${reais(p.aportePorCompra)} de dinheiro novo e compra com ele.`
+          : `Quando o preço fica ${n(p.queda)}% abaixo do topo, compra com ${n(p.percentualDoCaixa)}% do caixa disponível${p.caixaMinimo > 0 ? `, preservando sempre ${reais(p.caixaMinimo)} em caixa` : ''}.`,
+        'Depois de comprar, a próxima queda é medida a partir do preço dessa compra.',
+      ],
+      exemplo: [
+        `Topo ${reais(topo)} → compra a ${reais(c1)} ou menos; a seguinte a ${reais(c1 * (1 - p.queda / 100))}.`,
+        p.aportePorCompra > 0
+          ? `Numa queda longa com 5 compras, aporta ${reais(5 * p.aportePorCompra)} no total.`
+          : `Com R$ 10.000 em caixa: 1ª compra ${reais(100 * p.percentualDoCaixa)}; depois de 5 compras, ~${n(usado5 * 100, 0)}% do caixa foi usado.`,
+      ],
+      atencao: [
+        p.aportePorCompra > 0
+          ? 'Cada compra traz dinheiro novo: o patrimônio cresce com os aportes, que não contam como rentabilidade.'
+          : 'Ela só compra: o caixa precisa existir (aporte, vendas ou outra estratégia — ex.: a estratégia "Aportes").',
+      ],
+    };
+  },
+  decidir(ctx, p, mem) {
+    const ordens: Ordem[] = [];
+    let caixa = ctx.caixa;
+    for (const t of p.ativos) {
+      if (!ctx.temPregao(t)) continue;
+      const preco = ctx.preco(t)!;
+      const m = ((mem[t] as { topo?: number }) ??= {}) as { topo?: number };
+      m.topo = Math.max(m.topo ?? preco, preco);
+      if (preco <= m.topo * (1 - p.queda / 100)) {
+        const motivo = `Queda de ${((1 - preco / m.topo) * 100).toFixed(1)}% desde ${m.topo.toFixed(2)}`;
+        if (p.aportePorCompra > 0) {
+          const q = qtdPorValor(p.aportePorCompra, preco);
+          if (q > 0) {
+            ordens.push({ tipo: 'APORTE', ticker: '', quantidade: 0, valor: p.aportePorCompra, motivo: `${motivo}: aporte para comprar ${t}` });
+            ordens.push({ tipo: 'COMPRA', ticker: t, quantidade: q, motivo });
+            m.topo = preco;
+          }
+          continue;
+        }
+        const valor = Math.min((caixa * p.percentualDoCaixa) / 100, caixa - p.caixaMinimo);
+        const q = qtdPorValor(valor, preco);
+        if (q > 0) {
+          ordens.push({ tipo: 'COMPRA', ticker: t, quantidade: q, motivo });
+          caixa -= q * preco;
+          m.topo = preco;
+        }
+      }
+    }
+    return ordens;
+  },
+};
+
+/* ---------- Venda escalonada ---------- */
+
+type ParamsEscalonada = {
+  ativos: string[];
+  gatilhoInicial: number;
+  incremento: number;
+  percentualVenda: number;
+  reinicio: number;
+  recompraQueda: number;
+  montarPosicao: number;
+};
+
+interface MemEscalonada {
+  montada?: boolean;
+  nivel: number;
+  ultimaVenda: number | null;
+  caixaVendas: number;
+}
+
+const vendaEscalonada: DefinicaoEstrategia<ParamsEscalonada> = {
+  tipo: 'VENDA_ESCALONADA',
+  nome: 'Venda escalonada',
+  descricao:
+    'Vende uma fração da posição a cada degrau de alta sobre o preço médio (ex.: +4%, +6%, +8%…). Um degrau por pregão. ' +
+    'Os degraus voltam ao início quando a alta cai abaixo do nível de reinício. Opcional: recompra com o dinheiro das ' +
+    'vendas quando o preço recua a partir da última venda.',
+  schema: z.object({
+    ativos,
+    gatilhoInicial: z.number().gt(0).max(500),
+    incremento: z.number().gt(0).max(500),
+    percentualVenda: z.number().gt(0).max(100),
+    reinicio: z.number().min(-100).max(500),
+    recompraQueda: z.number().min(0).max(90),
+    montarPosicao: z.number().min(0).max(100).default(0),
+  }),
+  padrao: { ativos: ['WRLD11'], gatilhoInicial: 4, incremento: 2, percentualVenda: 25, reinicio: 0, recompraQueda: 0, montarPosicao: 0 },
+  campos: [
+    { chave: 'ativos', rotulo: 'Ativos', tipo: 'ativos' },
+    { chave: 'gatilhoInicial', rotulo: 'Primeiro degrau', tipo: 'numero', sufixo: '% sobre o preço médio', efeito: 'Maior = espera uma alta maior antes de começar a vender.', sugestoes: [2, 4, 6, 10, 15, 20] },
+    { chave: 'incremento', rotulo: 'Distância entre degraus', tipo: 'numero', sufixo: 'p.p.', efeito: 'Maior = degraus mais espaçados, vende menos vezes na mesma alta.', sugestoes: [1, 2, 3, 5, 10] },
+    { chave: 'percentualVenda', rotulo: 'Venda por degrau', tipo: 'numero', sufixo: '% da posição', efeito: 'Maior = realiza mais rápido e fica com menos do ativo na alta.', sugestoes: [10, 20, 25, 33, 50, 100] },
+    { chave: 'reinicio', rotulo: 'Reiniciar degraus abaixo de', tipo: 'numero', sufixo: '% sobre o preço médio' },
+    { chave: 'recompraQueda', rotulo: 'Recomprar após queda de', tipo: 'numero', sufixo: '% (0 = não recompra)', efeito: 'Maior = só recompra em recuos fundos; 0 = o dinheiro das vendas fica em caixa.', sugestoes: [0, 3, 5, 8, 10, 15] },
+    {
+      chave: 'montarPosicao', rotulo: 'Montar posição inicial', tipo: 'numero', sufixo: '% do patrimônio por ativo',
+      ajuda: 'Se o ativo não estiver na carteira no primeiro pregão, compra esse % do patrimônio. 0 = usa a posição existente.',
+    },
+  ],
+  tickers: (p) => p.ativos,
+  explicar(p) {
+    const degraus = [0, 1, 2, 3].map((k) => p.gatilhoInicial + k * p.incremento);
+    const resta4 = Math.pow(1 - p.percentualVenda / 100, 4);
+    return {
+      regras: [
+        ...(p.montarPosicao > 0 ? [`Se ${listaAtivos(p.ativos)} não estiver na carteira no início, compra ${n(p.montarPosicao)}% do patrimônio em cada um.`] : []),
+        `Para ${listaAtivos(p.ativos)}: quando o preço passar de +${n(p.gatilhoInicial)}% sobre o preço médio, vende ${n(p.percentualVenda)}% da posição.`,
+        `Próximos degraus a cada +${n(p.incremento)} p.p.: ${degraus.map((d) => `+${n(d)}%`).join(', ')}… (no máximo um por pregão).`,
+        `Se a alta voltar para abaixo de ${n(p.reinicio)}% sobre o preço médio, os degraus recomeçam do primeiro.`,
+        p.recompraQueda > 0
+          ? `Recompra: quando o preço cair ${n(p.recompraQueda)}% abaixo da última venda, recompra com o dinheiro das vendas.`
+          : 'Não recompra: o dinheiro das vendas fica em caixa rendendo o CDI.',
+      ],
+      exemplo: [
+        `Preço médio ${reais(100)} → vende a ${degraus.map((d) => reais(100 + d)).join(', ')}…`,
+        `Depois de 4 degraus sobra ~${n(resta4 * 100, 0)}% da posição.`,
+      ],
+      atencao: ['Os degraus são medidos sobre o preço médio: num cenário clonado é o preço médio real da sua carteira.'],
+    };
+  },
+  decidir(ctx, p, mem) {
+    const ordens: Ordem[] = [];
+    for (const t of p.ativos) {
+      if (!ctx.temPregao(t)) continue;
+      const preco = ctx.preco(t)!;
+      const m = ((mem[t] as MemEscalonada) ??= { nivel: 0, ultimaVenda: null, caixaVendas: 0 }) as MemEscalonada;
+      const qtd = Math.floor(ctx.quantidade(t));
+      const pm = ctx.precoMedio(t);
+      if (!m.montada) {
+        m.montada = true;
+        const q = qtd <= 0 && p.montarPosicao > 0 ? qtdPorValor((ctx.patrimonio * p.montarPosicao) / 100, preco) : 0;
+        if (q > 0) {
+          ordens.push({ tipo: 'COMPRA', ticker: t, quantidade: q, motivo: `Posição inicial (${p.montarPosicao}% do patrimônio)` });
+          continue;
+        }
+      }
+
+      if (p.recompraQueda > 0 && m.ultimaVenda && m.caixaVendas > 0 && preco <= m.ultimaVenda * (1 - p.recompraQueda / 100)) {
+        const q = qtdPorValor(Math.min(m.caixaVendas, ctx.caixa), preco);
+        if (q > 0) {
+          ordens.push({ tipo: 'COMPRA', ticker: t, quantidade: q, motivo: `Recompra: ${p.recompraQueda}% abaixo da última venda (${m.ultimaVenda.toFixed(2)})` });
+          m.caixaVendas = 0;
+          m.ultimaVenda = null;
+          m.nivel = 0;
+          continue;
+        }
+      }
+      if (qtd <= 0 || pm <= 0) continue;
+      const alta = (preco / pm - 1) * 100;
+      if (alta < p.reinicio) m.nivel = 0;
+      const gatilho = p.gatilhoInicial + m.nivel * p.incremento;
+      if (alta >= gatilho) {
+        const q = Math.max(1, Math.floor((qtd * p.percentualVenda) / 100));
+        ordens.push({ tipo: 'VENDA', ticker: t, quantidade: Math.min(q, qtd), motivo: `Degrau ${m.nivel + 1}: alta de ${alta.toFixed(1)}% (gatilho ${gatilho}%)` });
+        m.nivel++;
+        m.ultimaVenda = preco;
+        m.caixaVendas += Math.min(q, qtd) * preco;
+      }
+    }
+    return ordens;
+  },
+};
+
+/* ---------- Catálogo ---------- */
+
+
+/* ---------- Realizar o que passar do CDI ---------- */
+
+type ParamsCdi = { ativos: string[]; janela: number; margem: number; carencia: number; valorMinimo: number; somenteComLucro: 'SIM' | 'NAO' };
+
+const realizarAcimaCdi: DefinicaoEstrategia<ParamsCdi> = {
+  tipo: 'REALIZAR_ACIMA_CDI',
+  nome: 'Realizar o que passar do CDI',
+  descricao:
+    'Para cada ativo: se nos últimos N pregões ele rendeu mais que o CDI (mais a margem), vende só o excedente — o ' +
+    'quanto a posição cresceu além do que teria crescido no CDI — e o dinheiro vai para o caixa, que rende o % do CDI ' +
+    'do cenário (100% = um RDB 100% do CDI, sem IR). Abaixo do CDI não faz nada. Depois de realizar, o ativo é ' +
+    'comparado com o CDI a partir daquele dia e só realiza de novo depois da carência.',
+  schema: z.object({
+    ativos: z.array(ticker).refine((l) => new Set(l).size === l.length, 'Ativo repetido.'),
+    janela: z.number().int().min(5).max(756),
+    margem: z.number().min(0).max(100),
+    carencia: z.number().int().min(1).max(504),
+    valorMinimo: z.number().min(0),
+    somenteComLucro: z.enum(['SIM', 'NAO']).default('SIM'),
+  }),
+  padrao: { ativos: [], janela: 63, margem: 1, carencia: 21, valorMinimo: 200, somenteComLucro: 'SIM' },
+  campos: [
+    { chave: 'ativos', rotulo: 'Ativos', tipo: 'ativos', ajuda: 'Vazio = todos os ativos que estiverem na carteira.' },
+    { chave: 'janela', rotulo: 'Comparar nos últimos', tipo: 'numero', sufixo: 'pregões', ajuda: '21 ≈ 1 mês, 63 ≈ 3 meses, 126 ≈ 6 meses, 252 ≈ 1 ano.', efeito: 'Maior = olha um prazo mais longo (realiza menos, deixa a tendência correr).', sugestoes: [21, 42, 63, 126, 252] },
+    { chave: 'margem', rotulo: 'Só realizar se passar do CDI em', tipo: 'numero', sufixo: 'p.p.', ajuda: 'Evita vender por diferenças pequenas.', efeito: 'Maior = só realiza ganhos bem acima do CDI.', sugestoes: [0, 1, 2, 3, 5, 10] },
+    { chave: 'carencia', rotulo: 'Intervalo mínimo entre realizações', tipo: 'numero', sufixo: 'pregões', efeito: 'Maior = menos vendas do mesmo ativo.', sugestoes: [5, 10, 21, 42, 63] },
+    { chave: 'valorMinimo', rotulo: 'Venda mínima', tipo: 'numero', sufixo: 'R$', ajuda: 'Excedente menor que isso fica para depois.' },
+    {
+      chave: 'somenteComLucro', rotulo: 'Abaixo do preço médio', tipo: 'opcao',
+      opcoes: [{ valor: 'SIM', rotulo: 'Não realiza (só vende com lucro)' }, { valor: 'NAO', rotulo: 'Realiza mesmo assim' }],
+    },
+  ],
+  tickers: (p) => p.ativos,
+  explicar(p) {
+    const cdiEx = 3;
+    const ativoEx = Math.max(cdiEx + p.margem + 5, 8);
+    return {
+      regras: [
+        `Para ${listaAtivos(p.ativos)}: compara quanto cada ativo rendeu nos últimos ${n(p.janela)} pregões (${pregoesEmTempo(p.janela)}) com o CDI do mesmo período.`,
+        `Se passou do CDI em mais de ${n(p.margem)} p.p., vende só o excedente; o dinheiro fica no caixa rendendo o CDI.`,
+        `Depois de realizar, espera ${n(p.carencia)} pregões (${pregoesEmTempo(p.carencia)}) para realizar de novo o mesmo ativo.`,
+        p.somenteComLucro !== 'NAO' ? 'Não vende ativo abaixo do preço médio.' : 'Vende mesmo abaixo do preço médio.',
+        ...(p.valorMinimo > 0 ? [`Excedentes menores que ${reais(p.valorMinimo)} ficam para depois.`] : []),
+      ],
+      exemplo: [
+        `${reais(10000)} num ativo que subiu ${n(ativoEx)}% enquanto o CDI rendeu ${n(cdiEx)}%: a posição vale ${reais(10000 * (1 + ativoEx / 100))}; no CDI valeria ${reais(10000 * (1 + cdiEx / 100))} → vende ~${reais(10000 * (ativoEx - cdiEx) / 100)}.`,
+      ],
+      atencao: ['Só vende: em alta forte e longa ela vai tirando dinheiro do ativo que está subindo.'],
+    };
+  },
+  decidir(ctx, p, mem) {
+    const ultima = ((mem.ultima ??= {}) as Record<string, string>);
+    const desde = ((mem.desde ??= {}) as Record<string, string>);
+    const ordens: Ordem[] = [];
+    const lista = p.ativos.length ? p.ativos : ctx.tickersEmCarteira();
+    for (const t of lista) {
+      const q = ctx.quantidade(t);
+      if (!(q > 0)) {
+        delete desde[t];
+        continue;
+      }
+      desde[t] ??= ctx.data; // primeiro dia em que a estratégia viu o ativo na carteira
+      if (!ctx.temPregao(t)) continue;
+      if (ultima[t] && pregoesEntre(ultima[t], ctx.data) < p.carencia) continue;
+
+      // Início da comparação: N pregões atrás, mas não antes de o ativo estar na carteira nem antes da última realização
+      let inicio = pregoesAntes(ctx.data, p.janela);
+      for (const x of [desde[t], ultima[t]]) if (x && x > inicio) inicio = x;
+      if (inicio >= ctx.data) continue;
+      const p0 = ctx.precoEm(t, inicio);
+      const p1 = ctx.preco(t);
+      if (!p0 || !p1) continue;
+      if (p.somenteComLucro !== 'NAO' && p1 <= ctx.precoMedio(t)) continue;
+      const ativo = p1 / p0 - 1;
+      const cdi = ctx.rendimentoCdi(inicio);
+      if (ativo - cdi <= p.margem / 100) continue;
+
+      // Excedente: valor de hoje menos o que a posição valeria se tivesse rendido o CDI no período
+      const excedente = q * p1 - q * p0 * (1 + cdi);
+      const quantidade = Math.min(Math.floor(excedente / p1), Math.floor(q));
+      if (quantidade < 1 || quantidade * p1 < p.valorMinimo) continue;
+      const pct = (x: number) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(2).replace('.', ',')}%`;
+      ordens.push({
+        tipo: 'VENDA', ticker: t, quantidade,
+        motivo: `${t} ${pct(ativo)} vs CDI ${pct(cdi)} desde ${inicio.split('-').reverse().join('/')}: realiza o excedente (~R$ ${(quantidade * p1).toFixed(2).replace('.', ',')}) para o caixa a % do CDI`,
+      });
+      ultima[t] = ctx.data;
+    }
+    return ordens;
+  },
+};
+
+/* ---------- Seguir a tendência: sai na queda do pico, volta na subida do fundo ---------- */
+
+type ParamsTendencia = { ativos: string[]; quedaDoPico: number; subidaDoFundo: number; confirmacao: number; valorEntrada: number };
+
+interface EstadoTendencia {
+  modo: 'COMPRADO' | 'FORA';
+  /** Maior fechamento desde a compra (COMPRADO). */
+  pico?: number;
+  /** Menor fechamento desde a venda (FORA). */
+  fundo?: number;
+  /** Quanto recomprar (o que a venda rendeu, ou o valor de entrada). */
+  valor?: number;
+  /** Fechamentos seguidos que já confirmaram o sinal. */
+  seguidos?: number;
+}
+
+const seguirTendencia: DefinicaoEstrategia<ParamsTendencia> = {
+  tipo: 'SEGUIR_TENDENCIA',
+  nome: 'Sair na queda do pico, voltar na subida do fundo',
+  descricao:
+    'Para cada ativo: enquanto está comprado, acompanha o maior fechamento (pico); quando o preço cai X% abaixo do pico, ' +
+    'vende tudo — não pega o topo, mas não espera o fundo. Fora do ativo, acompanha o menor fechamento (fundo); quando o ' +
+    'preço sobe Y% acima do fundo, recompra com o valor da venda — só entra quando a subida começou. Enquanto está fora, o ' +
+    'dinheiro rende o % do CDI do caixa.',
+  schema: z.object({
+    ativos: z.array(ticker).refine((l) => new Set(l).size === l.length, 'Ativo repetido.'),
+    quedaDoPico: z.number().gt(0).max(90),
+    subidaDoFundo: z.number().gt(0).max(200),
+    confirmacao: z.number().int().min(1).max(20).default(1),
+    valorEntrada: z.number().min(0).default(0),
+  }),
+  padrao: { ativos: [], quedaDoPico: 8, subidaDoFundo: 5, confirmacao: 1, valorEntrada: 0 },
+  campos: [
+    { chave: 'ativos', rotulo: 'Ativos', tipo: 'ativos', ajuda: 'Vazio = todos os ativos que estiverem na carteira.' },
+    { chave: 'quedaDoPico', rotulo: 'Vender quando cair do pico', tipo: 'numero', sufixo: '%', efeito: 'Menor = sai antes (mais vendas em quedas curtas); maior = aguenta mais oscilação.', sugestoes: [3, 5, 8, 10, 12, 15, 20] },
+    { chave: 'subidaDoFundo', rotulo: 'Recomprar quando subir do fundo', tipo: 'numero', sufixo: '%', efeito: 'Menor = volta antes (mais idas e vindas); maior = espera a alta se confirmar.', sugestoes: [2, 3, 5, 8, 10, 15] },
+    { chave: 'confirmacao', rotulo: 'Confirmar por', tipo: 'numero', sufixo: 'fechamentos', efeito: '1 = age no primeiro fechamento que cruzar; 2 ou 3 ignora sinais de um dia só.', sugestoes: [1, 2, 3, 5] },
+    { chave: 'valorEntrada', rotulo: 'Entrada em ativo que não tenho', tipo: 'numero', sufixo: 'R$', ajuda: 'Só para ativos da lista fora da carteira: compra esse valor quando subir do fundo. 0 = não entra.' },
+  ],
+  tickers: (p) => p.ativos,
+  explicar(p) {
+    const pico = 100;
+    const fundo = 80;
+    const confirma = p.confirmacao > 1 ? ` por ${p.confirmacao} fechamentos seguidos` : '';
+    return {
+      regras: [
+        `Para ${listaAtivos(p.ativos)}, enquanto comprado: guarda o maior fechamento (pico); se o preço ficar ${n(p.quedaDoPico)}% abaixo do pico${confirma}, vende tudo.`,
+        `Fora do ativo: guarda o menor fechamento (fundo); quando subir ${n(p.subidaDoFundo)}% acima do fundo${confirma}, recompra com o valor da venda.`,
+        ...(p.valorEntrada > 0 ? [`Ativos da lista que não estão na carteira entram com ${reais(p.valorEntrada)} na primeira subida do fundo.`] : []),
+        'Enquanto está fora, o dinheiro rende o CDI no caixa.',
+      ],
+      exemplo: [
+        `Pico ${reais(pico)} → vende ao fechar a ${reais(pico * (1 - p.quedaDoPico / 100))} ou menos.`,
+        `Depois, fundo ${reais(fundo)} → volta a comprar a ${reais(fundo * (1 + p.subidaDoFundo / 100))} ou mais.`,
+      ],
+      atencao: [
+        `Em mercado de lado, cada saída e volta custa perto de ${n(p.quedaDoPico + p.subidaDoFundo)}% do valor (vende ${n(p.quedaDoPico)}% abaixo do pico e recompra ${n(p.subidaDoFundo)}% acima do fundo).`,
+      ],
+    };
+  },
+  decidir(ctx, p, mem) {
+    const estados = ((mem.ativos ??= {}) as Record<string, EstadoTendencia>);
+    const ordens: Ordem[] = [];
+    const lista = new Set([...(p.ativos.length ? p.ativos : ctx.tickersEmCarteira()), ...Object.keys(estados)]);
+    const pct = (x: number) => `${(x * 100).toFixed(1).replace('.', ',')}%`;
+    const brl = (x: number) => x.toFixed(2).replace('.', ',');
+    for (const t of lista) {
+      const preco = ctx.preco(t);
+      if (!preco || !ctx.temPregao(t)) continue;
+      const q = ctx.quantidade(t);
+      let e = estados[t];
+      // Começo, ou a carteira mudou por fora (operação manual): alinha o estado com a posição
+      if (!e || (e.modo === 'COMPRADO' && !(q > 0))) {
+        if (q > 0) e = { modo: 'COMPRADO', pico: preco };
+        else if (p.ativos.includes(t) && p.valorEntrada > 0) e = { modo: 'FORA', fundo: preco, valor: e?.valor ?? p.valorEntrada };
+        else if (e) e = { modo: 'FORA', fundo: preco, valor: 0 };
+        else continue;
+      } else if (e.modo === 'FORA' && q > 0) {
+        e = { modo: 'COMPRADO', pico: preco };
+      }
+      estados[t] = e;
+
+      if (e.modo === 'COMPRADO') {
+        e.pico = Math.max(e.pico ?? preco, preco);
+        const queda = 1 - preco / e.pico;
+        e.seguidos = queda >= p.quedaDoPico / 100 ? (e.seguidos ?? 0) + 1 : 0;
+        if (e.seguidos >= p.confirmacao) {
+          ordens.push({ tipo: 'VENDA', ticker: t, quantidade: q, motivo: `${t} caiu ${pct(queda)} do pico (R$ ${brl(e.pico)} → R$ ${brl(preco)}): sai e espera a volta` });
+          estados[t] = { modo: 'FORA', fundo: preco, valor: q * preco };
+        }
+      } else {
+        e.fundo = Math.min(e.fundo ?? preco, preco);
+        const alta = preco / e.fundo - 1;
+        e.seguidos = alta >= p.subidaDoFundo / 100 ? (e.seguidos ?? 0) + 1 : 0;
+        if (e.seguidos >= p.confirmacao && (e.valor ?? 0) > 0) {
+          const valor = Math.min(e.valor!, ctx.caixa);
+          const quantidade = Math.floor(valor / preco);
+          if (quantidade >= 1) {
+            ordens.push({ tipo: 'COMPRA', ticker: t, quantidade, motivo: `${t} subiu ${pct(alta)} do fundo (R$ ${brl(e.fundo)} → R$ ${brl(preco)}): volta a comprar` });
+            estados[t] = { modo: 'COMPRADO', pico: preco };
+          }
+        }
+      }
+    }
+    return ordens;
+  },
+};
+
+/* ---------- Aportes (mensal e estratégico) ---------- */
+
+type ParamsAportes = {
+  valorMensal: number;
+  diaDoMes: number;
+  extraValor: number;
+  extraQuando: 'MES' | 'DATA' | 'QUEDA';
+  extraMes: number;
+  extraData: string;
+  extraQueda: number;
+  destino: 'CAIXA' | 'ALOCACAO' | 'MAIS_ABAIXO';
+  alocacao: { ticker: string; percentual: number }[];
+};
+
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+interface MemAportes {
+  ultimoMes?: string;
+  extraAnos?: string[];
+  extraDataFeito?: boolean;
+  topos?: Record<string, { topo: number; armado: boolean }>;
+}
+
+/** Compras para investir `valor` conforme o destino (com os preços de hoje; a execução é no pregão seguinte). */
+function comprasDoAporte(ctx: ContextoDecisao, p: ParamsAportes, valor: number, motivo: string, so?: string): Ordem[] {
+  const alvo = (so ? p.alocacao.filter((a) => a.ticker === so) : p.alocacao).filter((a) => ctx.preco(a.ticker));
+  if (p.destino === 'CAIXA' || !alvo.length || valor <= 0) return [];
+  const soma = alvo.reduce((s, a) => s + a.percentual, 0) || 1;
+  let partes = alvo.map((a) => ({ ticker: a.ticker, valor: (valor * a.percentual) / soma }));
+  if (p.destino === 'MAIS_ABAIXO' && !so) {
+    // Leva cada ativo para perto do alvo: o dinheiro vai para quem está mais abaixo do peso desejado
+    const total = ctx.patrimonio + valor;
+    const deficits = alvo.map((a) => ({
+      ticker: a.ticker,
+      falta: Math.max(0, (total * a.percentual) / 100 - ctx.quantidade(a.ticker) * (ctx.preco(a.ticker) ?? 0)),
+    }));
+    const totalFalta = deficits.reduce((s, x) => s + x.falta, 0);
+    if (totalFalta > 0) partes = deficits.map((x) => ({ ticker: x.ticker, valor: (valor * x.falta) / totalFalta }));
+  }
+  return partes
+    .map((x) => ({ tipo: 'COMPRA' as const, ticker: x.ticker, quantidade: qtdPorValor(x.valor, ctx.preco(x.ticker)!), motivo }))
+    .filter((o) => o.quantidade > 0);
+}
+
+const aportes: DefinicaoEstrategia<ParamsAportes> = {
+  tipo: 'APORTES',
+  nome: 'Aportes (mensal e estratégico)',
+  descricao:
+    'Coloca dinheiro novo na carteira: um aporte todo mês e/ou um aporte estratégico maior (num mês do ano, numa data ' +
+    'ou quando um ativo cair do topo). O dinheiro pode ficar em caixa para as outras estratégias de compra usarem, ser ' +
+    'investido pela alocação ou ir para os ativos mais abaixo do alvo. Aportes não contam como rentabilidade.',
+  schema: z.object({
+    valorMensal: z.number().min(0),
+    diaDoMes: z.number().int().min(1).max(28).default(1),
+    extraValor: z.number().min(0).default(0),
+    extraQuando: z.enum(['MES', 'DATA', 'QUEDA']).default('MES'),
+    extraMes: z.number().int().min(1).max(12).default(12),
+    extraData: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/, 'Data no formato AAAA-MM-DD').default(''),
+    extraQueda: z.number().gt(0).max(90).default(15),
+    destino: z.enum(['CAIXA', 'ALOCACAO', 'MAIS_ABAIXO']).default('CAIXA'),
+    alocacao: z
+      .array(z.object({ ticker, percentual: z.number().gt(0).max(100) }))
+      .refine((l) => l.reduce((s, a) => s + a.percentual, 0) <= 100.0001, 'A soma das alocações não pode passar de 100%.')
+      .default([]),
+  }).refine((p) => p.destino === 'CAIXA' || p.alocacao.length > 0, { message: 'Para investir o aporte, informe a alocação.', path: ['alocacao'] })
+    .refine((p) => !(p.extraValor > 0 && p.extraQuando === 'QUEDA' && !p.alocacao.length), { message: 'O aporte na queda precisa da alocação (os ativos que ele acompanha).', path: ['alocacao'] }),
+  padrao: {
+    valorMensal: 1000, diaDoMes: 5, extraValor: 0, extraQuando: 'MES', extraMes: 12, extraData: '', extraQueda: 15,
+    destino: 'MAIS_ABAIXO', alocacao: [{ ticker: 'WRLD11', percentual: 50 }, { ticker: 'BOVA11', percentual: 50 }],
+  },
+  campos: [
+    { chave: 'valorMensal', rotulo: 'Aporte mensal', tipo: 'numero', sufixo: 'R$', ajuda: '0 = sem aporte mensal.', efeito: 'Maior = mais dinheiro novo todo mês (o resultado em R$ cresce; a rentabilidade não conta o aporte).', sugestoes: [0, 500, 1000, 2000, 5000] },
+    { chave: 'diaDoMes', rotulo: 'A partir do dia', tipo: 'numero', ajuda: 'Aporta no primeiro pregão a partir desse dia do mês (ex.: dia do salário).' },
+    { chave: 'extraValor', rotulo: 'Aporte estratégico', tipo: 'numero', sufixo: 'R$', ajuda: 'Valor maior, de vez em quando. 0 = sem.', sugestoes: [0, 5000, 10000, 20000, 50000] },
+    {
+      chave: 'extraQuando', rotulo: 'Aporte estratégico quando', tipo: 'opcao',
+      opcoes: [
+        { valor: 'MES', rotulo: 'Todo ano, num mês (ex.: 13º)' },
+        { valor: 'DATA', rotulo: 'Uma vez, numa data' },
+        { valor: 'QUEDA', rotulo: 'Quando um ativo da alocação cair do topo' },
+      ],
+    },
+    { chave: 'extraMes', rotulo: 'Mês do aporte estratégico', tipo: 'numero', sufixo: '1 a 12', ajuda: 'Para "todo ano, num mês". 12 = dezembro.' },
+    { chave: 'extraData', rotulo: 'Data do aporte estratégico', tipo: 'data', ajuda: 'Para "uma vez, numa data".' },
+    { chave: 'extraQueda', rotulo: 'Queda que dispara o aporte estratégico', tipo: 'numero', sufixo: '% do topo', efeito: 'Menor = aporta em quedas menores (mais vezes); maior = só em quedas fortes.', sugestoes: [5, 10, 15, 20, 30] },
+    {
+      chave: 'destino', rotulo: 'O que fazer com o dinheiro', tipo: 'opcao',
+      opcoes: [
+        { valor: 'CAIXA', rotulo: 'Deixar em caixa (outras estratégias de compra usam)' },
+        { valor: 'ALOCACAO', rotulo: 'Comprar pela alocação' },
+        { valor: 'MAIS_ABAIXO', rotulo: 'Comprar o que está mais abaixo do alvo' },
+      ],
+    },
+    { chave: 'alocacao', rotulo: 'Alocação', tipo: 'alocacao', ajuda: 'Para onde vai o aporte (e quais ativos o aporte na queda acompanha).' },
+  ],
+  tickers: (p) => p.alocacao.map((a) => a.ticker),
+  explicar(p) {
+    const destino =
+      p.destino === 'CAIXA'
+        ? 'O dinheiro fica em caixa rendendo o CDI, para outras estratégias de compra do cenário usarem (ex.: Compra em quedas).'
+        : p.destino === 'ALOCACAO'
+          ? `O dinheiro é investido pela alocação: ${descreverAlocacao(p.alocacao)}.`
+          : `O dinheiro vai para os ativos mais abaixo do alvo (${descreverAlocacao(p.alocacao)}), aproximando a carteira dos pesos sem precisar vender.`;
+    const extra =
+      p.extraValor <= 0
+        ? null
+        : p.extraQuando === 'MES'
+          ? `Aporte estratégico de ${reais(p.extraValor)} todo ano em ${MESES[p.extraMes - 1]}.`
+          : p.extraQuando === 'DATA'
+            ? p.extraData ? `Aporte estratégico de ${reais(p.extraValor)} uma vez, em ${p.extraData.split('-').reverse().join('/')}.` : 'Aporte estratégico numa data: informe a data.'
+            : `Aporte estratégico de ${reais(p.extraValor)} quando ${listaAtivos(p.alocacao.map((a) => a.ticker))} cair ${n(p.extraQueda)}% do topo${p.destino === 'CAIXA' ? '' : ', comprando o ativo que caiu'}; volta a valer quando o ativo bater um topo novo.`;
+    const meses12 = p.valorMensal * 12 + (p.extraValor > 0 && p.extraQuando === 'MES' ? p.extraValor : 0);
+    return {
+      regras: [
+        ...(p.valorMensal > 0 ? [`Aporta ${reais(p.valorMensal)} todo mês, no primeiro pregão a partir do dia ${p.diaDoMes}.`] : []),
+        ...(extra ? [extra] : []),
+        ...(p.valorMensal <= 0 && !extra ? ['Nenhum aporte configurado: informe o aporte mensal e/ou o estratégico.'] : []),
+        destino,
+      ],
+      exemplo: meses12 > 0 ? [`Em 12 meses entram ${reais(meses12)}${p.extraQuando !== 'MES' && p.extraValor > 0 ? ' mais o aporte estratégico' : ''}.`] : [],
+      atencao: [
+        'Aportes são dinheiro novo: o patrimônio final cresce com eles, mas a rentabilidade (cota) não conta aporte como ganho.',
+        ...(p.destino === 'CAIXA' ? ['Sem outra estratégia de compra no cenário, o aporte fica parado em caixa (rendendo CDI).'] : []),
+      ],
+    };
+  },
+  decidir(ctx, p, memoria) {
+    const mem = memoria as MemAportes;
+    const ordens: Ordem[] = [];
+    const mes = ctx.data.slice(0, 7);
+    const dia = Number(ctx.data.slice(8, 10));
+    // Mensal: primeiro pregão a partir do dia escolhido
+    if (p.valorMensal > 0 && mem.ultimoMes !== mes && dia >= p.diaDoMes) {
+      mem.ultimoMes = mes;
+      const motivo = `Aporte mensal de ${reais(p.valorMensal)}`;
+      ordens.push({ tipo: 'APORTE', ticker: '', quantidade: 0, valor: p.valorMensal, motivo });
+      ordens.push(...comprasDoAporte(ctx, p, p.valorMensal, `${motivo} investido`));
+    }
+    // Estratégico
+    if (p.extraValor > 0) {
+      let motivo: string | null = null;
+      let so: string | undefined;
+      if (p.extraQuando === 'MES') {
+        const ano = ctx.data.slice(0, 4);
+        mem.extraAnos ??= [];
+        if (Number(ctx.data.slice(5, 7)) === p.extraMes && dia >= p.diaDoMes && !mem.extraAnos.includes(ano)) {
+          mem.extraAnos.push(ano);
+          motivo = `Aporte estratégico de ${MESES[p.extraMes - 1]}`;
+        }
+      } else if (p.extraQuando === 'DATA') {
+        if (p.extraData && ctx.data >= p.extraData && !mem.extraDataFeito) {
+          mem.extraDataFeito = true;
+          motivo = `Aporte estratégico (${p.extraData.split('-').reverse().join('/')})`;
+        }
+      } else {
+        mem.topos ??= {};
+        for (const a of p.alocacao) {
+          if (!ctx.temPregao(a.ticker)) continue;
+          const preco = ctx.preco(a.ticker)!;
+          const t = (mem.topos[a.ticker] ??= { topo: preco, armado: true });
+          if (preco >= t.topo) {
+            t.topo = preco;
+            t.armado = true;
+          } else if (t.armado && !motivo && preco <= t.topo * (1 - p.extraQueda / 100)) {
+            t.armado = false;
+            so = a.ticker;
+            motivo = `Aporte estratégico: ${a.ticker} caiu ${n((1 - preco / t.topo) * 100, 1)}% do topo (${reais(t.topo)} → ${reais(preco)})`;
+          }
+        }
+      }
+      if (motivo) {
+        ordens.push({ tipo: 'APORTE', ticker: '', quantidade: 0, valor: p.extraValor, motivo });
+        ordens.push(...comprasDoAporte(ctx, p, p.extraValor, `${motivo} investido`, so));
+      }
+    }
+    return ordens;
+  },
+};
+
+export const ESTRATEGIAS: DefinicaoEstrategia<any>[] = [buyAndHold, rebalanceamento, compraEmQuedas, vendaEscalonada, realizarAcimaCdi, seguirTendencia, aportes]; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+export function definicao(tipo: string): DefinicaoEstrategia<unknown> {
+  const d = ESTRATEGIAS.find((e) => e.tipo === tipo);
+  if (!d) throw Object.assign(new Error(`Estratégia desconhecida: ${tipo}`), { status: 400 });
+  return d as DefinicaoEstrategia<unknown>;
+}
+
+/* ---------- Motor ---------- */
+
+export interface MemoriaExecucao {
+  estado: Memoria;
+  pendentes: Ordem[];
+}
+
+export interface EstrategiaEmExecucao {
+  /** id da estratégia no cenário (vai para cada operação gerada). */
+  id: number;
+  definicao: DefinicaoEstrategia<unknown>;
+  parametros: unknown;
+  memoria: MemoriaExecucao | null;
+  /** Primeiro pregão em que a estratégia decide. */
+  desde: string;
+}
+
+export interface ResultadoExecucaoMultipla {
+  novas: OperacaoVirtual[];
+  memorias: Map<number, MemoriaExecucao>;
+  processadoAte: string | null;
+  diasProcessados: number;
+}
+
+/**
+ * Executa várias estratégias sobre o MESMO cenário (mesmo caixa e posições), pregão a pregão:
+ *   1) cada estratégia executa, no fechamento de hoje, as ordens que decidiu antes (vendas primeiro);
+ *   2) cada estratégia (a partir do seu `desde`) decide com o fechamento de hoje; as ordens vão para o próximo pregão.
+ * A ordem da lista define a prioridade quando duas disputam o mesmo caixa. Cada operação leva o id da estratégia.
+ */
+export function executarEstrategias(a: {
+  estrategias: EstrategiaEmExecucao[];
+  operacoes: OperacaoVirtual[];
+  cdi: IndiceCdi;
+  /** CDI 100% para as estratégias compararem (o `cdi` acima é o rendimento do caixa, que pode ser outro %). */
+  cdiReferencia?: IndiceCdi;
+  precos: TabelaPrecos;
+  inicio: string;
+  processadoAte: string | null;
+  ate: string;
+  custoOperacaoPct: number;
+}): ResultadoExecucaoMultipla {
+  const cdiRef = a.cdiReferencia ?? a.cdi;
+  const est = a.estrategias.map((e) => ({
+    ...e,
+    params: e.definicao.schema.parse(e.parametros),
+    mem: e.memoria
+      ? { estado: structuredClone(e.memoria.estado ?? {}), pendentes: [...(e.memoria.pendentes ?? [])] }
+      : ({ estado: {}, pendentes: [] } as MemoriaExecucao),
+  }));
+  const ops = ordenarOps(a.operacoes);
+  const livro = new Livro(a.cdi);
+  const novas: OperacaoVirtual[] = [];
+  let i = 0;
+  let processadoAte = a.processadoAte;
+  let diasProcessados = 0;
+  const fatorCusto = 1 + a.custoOperacaoPct / 100;
+
+  for (const d of diasUteis(a.inicio, a.ate)) {
+    while (i < ops.length && ops[i].data <= d) livro.aplicar(ops[i++]);
+    livro.avancar(d);
+    if (processadoAte && d <= processadoAte) continue;
+
+    // 1) execução das ordens pendentes de todas as estratégias: aportes, depois vendas, depois compras
+    const fila = est.flatMap((e) => e.mem.pendentes.map((o, k) => ({ e, o, k })));
+    fila.sort((x, y) => PRIORIDADE_ORDEM[x.o.tipo] - PRIORIDADE_ORDEM[y.o.tipo] || est.indexOf(x.e) - est.indexOf(y.e) || x.k - y.k);
+    const aindaPendentes = new Map(est.map((e) => [e, [] as Ordem[]]));
+    for (const { e, o } of fila) {
+      {
+        if (o.tipo === 'APORTE') {
+          const valor = round2(o.valor ?? 0);
+          if (valor > 0) {
+            const op: OperacaoVirtual = {
+              data: d, tipo: 'APORTE', ticker: null, quantidade: 0, preco: null, valor, taxas: 0, origem: 'ESTRATEGIA', estrategiaId: e.id, motivo: o.motivo,
+            };
+            if (!livro.aplicar(op)) novas.push(op);
+          }
+          continue;
+        }
+        const preco = a.precos.exato(o.ticker, d);
+        if (preco === null) {
+          aindaPendentes.get(e)!.push(o);
+          continue;
+        }
+        const q =
+          o.tipo === 'VENDA'
+            ? Math.min(o.quantidade, livro.quantidade(o.ticker)) // vender tudo pode envolver fração (carteira clonada)
+            : Math.min(Math.floor(o.quantidade), Math.floor(livro.caixa / (preco * fatorCusto)));
+        if (!(q > 0)) continue;
+        const valor = round2(q * preco);
+        const op: OperacaoVirtual = {
+          data: d, tipo: o.tipo, ticker: o.ticker, quantidade: q, preco, valor,
+          taxas: round2((valor * a.custoOperacaoPct) / 100), origem: 'ESTRATEGIA', estrategiaId: e.id, motivo: o.motivo,
+        };
+        if (!livro.aplicar(op)) novas.push(op);
+      }
+    }
+    for (const e of est) e.mem.pendentes = aindaPendentes.get(e)!;
+
+    // 2) decisões com o fechamento de hoje
+    for (const e of est) {
+      if (d < e.desde) continue;
+      const ctx: ContextoDecisao = {
+        data: d,
+        caixa: livro.caixa,
+        patrimonio: livro.patrimonio((t) => a.precos.em(t, d)),
+        quantidade: (t) => livro.quantidade(t),
+        precoMedio: (t) => livro.precoMedio(t),
+        tickersEmCarteira: () => [...livro.posicoes.keys()],
+        preco: (t) => a.precos.em(t, d),
+        temPregao: (t) => a.precos.exato(t, d) !== null,
+        precoEm: (t, x) => a.precos.em(t, x <= d ? x : d),
+        rendimentoCdi: (de) => cdiRef.fator(de, d) - 1,
+      };
+      e.mem.pendentes.push(...e.definicao.decidir(ctx, e.params, e.mem.estado));
+    }
+    processadoAte = d;
+    diasProcessados++;
+  }
+  return { novas, memorias: new Map(est.map((e) => [e.id, e.mem])), processadoAte, diasProcessados };
+}
+
+export interface ResultadoExecucao {
+  novas: OperacaoVirtual[];
+  memoria: MemoriaExecucao;
+  processadoAte: string | null;
+  diasProcessados: number;
+}
+
+/** Uma estratégia só (mantido para testes e usos simples). */
+export function executarEstrategia(a: {
+  definicao: DefinicaoEstrategia<unknown>;
+  parametros: unknown;
+  memoria: MemoriaExecucao | null;
+  operacoes: OperacaoVirtual[]; // já gravadas (todas as origens)
+  cdi: IndiceCdi;
+  precos: TabelaPrecos;
+  inicio: string;
+  processadoAte: string | null;
+  ate: string; // último pregão fechado
+  custoOperacaoPct: number;
+}): ResultadoExecucao {
+  const r = executarEstrategias({
+    estrategias: [{ id: 0, definicao: a.definicao, parametros: a.parametros, memoria: a.memoria, desde: a.inicio }],
+    operacoes: a.operacoes, cdi: a.cdi, precos: a.precos, inicio: a.inicio, processadoAte: a.processadoAte,
+    ate: a.ate, custoOperacaoPct: a.custoOperacaoPct,
+  });
+  return {
+    novas: r.novas.map(({ estrategiaId: _id, ...o }) => o),
+    memoria: r.memorias.get(0)!,
+    processadoAte: r.processadoAte,
+    diasProcessados: r.diasProcessados,
+  };
+}
+
+/* ---------- Otimização: combinações de parâmetros ---------- */
+
+export interface Combinacao {
+  parametros: Record<string, unknown>;
+  /** Posição de cada parâmetro variado na lista de valores (para achar vizinhos). */
+  indices: Record<string, number>;
+}
+
+/**
+ * Todas as combinações dos valores sugeridos dos parâmetros numéricos (os outros ficam como em `base`).
+ * Acima de `maximo`, escolhe uma amostra espalhada e determinística (sempre a mesma).
+ */
+/** Parâmetros que trazem dinheiro novo: não entram na busca (o otimizador compara estratégias com o mesmo capital). */
+const NAO_OTIMIZAR = new Set(['aportePorCompra', 'valorMensal', 'extraValor', 'valorEntrada']);
+
+export function gerarCombinacoes(d: DefinicaoEstrategia<unknown>, base: Record<string, unknown>, maximo = 400): Combinacao[] {
+  const variar = d.campos.filter((c) => c.tipo === 'numero' && c.sugestoes && c.sugestoes.length > 1 && !NAO_OTIMIZAR.has(c.chave));
+  let combos: Combinacao[] = [{ parametros: { ...base }, indices: {} }];
+  for (const c of variar) {
+    const prox: Combinacao[] = [];
+    for (const k of combos) c.sugestoes!.forEach((v, i) => prox.push({ parametros: { ...k.parametros, [c.chave]: v }, indices: { ...k.indices, [c.chave]: i } }));
+    combos = prox;
+  }
+  const validas = combos.filter((k) => d.schema.safeParse(k.parametros).success);
+  if (validas.length <= maximo) return validas;
+  // amostra espalhada: passo fixo com deslocamento (determinístico)
+  const passo = validas.length / maximo;
+  return Array.from({ length: maximo }, (_, i) => validas[Math.floor(i * passo + passo / 2)]);
+}
+

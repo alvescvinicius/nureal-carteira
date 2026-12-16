@@ -1,0 +1,110 @@
+# Carteira B3 — acompanhamento, IR e simulações
+
+- `backend/`  Node + TypeScript + Express + MySQL (pronto e testado)
+- `frontend/` Angular
+- `exemplos/` planilhas fictícias nos formatos da B3
+- `docker-compose.yml` MySQL 8.4 local
+
+
+> **Publicar na internet (VPS, HTTPS, login, celular):** veja [PUBLICAR.md](PUBLICAR.md).
+
+## Subir o backend
+```bash
+docker compose up -d                 # MySQL (usuário/senha/banco: carteira)
+cd backend && cp .env.example .env && npm install
+npm run dev                          # aplica as migrações sozinho e sobe em :3000
+npm test                             # testes unitários
+npm run test:db                      # + integração da importação (usa o banco carteira_teste)
+```
+
+## Importação da B3 (`POST /api/importacoes`, multipart, campo `arquivo`)
+Aceita `.xlsx`/`.csv` de **Extratos > Negociação** e **Extratos > Movimentação**.
+Parâmetros: `?previa=true` (analisa sem gravar), `?incluirOutroFormato=true`.
+
+Proteção contra duplicidade, em camadas:
+1. **Arquivo** — SHA-256; reenviar o mesmo arquivo não grava nada (`ARQUIVO_JA_IMPORTADO`).
+2. **Linha** — hash canônico (data, tipo, código, mercado, prazo, corretora, qtd, preço, valor + nº da ocorrência).
+   Mesmo período em xlsx e csv, ou períodos sobrepostos, só gravam o que é novo. `UNIQUE(hash)` no banco garante sob concorrência.
+3. **Entre extratos** — a Movimentação traz compras/vendas *agregadas por ativo e pregão* (data de liquidação, D+2 ou mais),
+   a Negociação traz cada negócio. Quando a soma dos negócios fecha com a liquidação, a linha da Movimentação fica
+   **inativa** (guardada, ignorada nos cálculos). Funciona em qualquer ordem de importação; excluir a importação de
+   Negociação reativa as linhas da Movimentação. Recomendado: importe **as duas** (Negociação dá o detalhe das operações;
+   Movimentação traz proventos, bonificações, desdobramentos, renda fixa).
+4. **Transação** — o arquivo entra inteiro ou não entra. Linhas inválidas são listadas com número da linha e motivo.
+Excluir uma importação (`DELETE /api/importacoes/:id`) remove suas operações e permite reimportar.
+
+Particularidades da B3 tratadas: sufixo `F` (fracionário) e `L` no ticker, CDB/LCI com e sem nome do emissor,
+ETFs distintos de FIIs (lista de ETFs conhecidos; corrija o tipo de qualquer ativo em `PUT /api/ativos/:ticker`),
+`APLICAÇÃO`/`RESGATE` de renda fixa, bonificação, fração e leilão de fração.
+
+**Avisos de histórico incompleto:** venda maior que a posição conhecida (compra anterior ao período exportado,
+conversão de ticker como JBSS3 -> JBSS32, etc.) tem a parte sem custo tratada como *lucro zero* — nunca como lucro
+integral — e aparece em `avisos` no `/api/dashboard`. Complete com um lançamento manual (`POST /api/movimentacoes`).
+
+Principais endpoints (carteira real): `/api/dashboard`, `/api/carteira[/:ticker]`, `/api/ir?ano=`, `/api/metas/:ano`,
+`/api/simulacao` (POST), `/api/simulacao/plano-meta`, `/api/cotacoes`, `/api/movimentacoes`.
+
+> O IR é uma **estimativa** (15% ações/ETF/BDR, 20% FII e day trade, isenção de R$ 20 mil/mês só em ações, compensação de prejuízo por classe, IRRF, DARF mínimo de R$ 10, alerta da Lei 15.270 para dividendos > R$ 50 mil/mês por empresa). Confira com seu informe/contador.
+
+## Cotações automáticas (brapi.dev)
+
+1. Crie um token gratuito em https://brapi.dev e coloque em `backend/.env`: `BRAPI_TOKEN=seu_token`.
+2. Reinicie a API. Na tela **Carteira**, o botão "Atualizar cotações (brapi)" busca todas as posições abertas de ações/FII/ETF/BDR; na tela de cada **Ativo**, "Buscar na brapi" atualiza só aquele.
+3. Plano gratuito = 1 ticker por requisição (padrão, `BRAPI_LOTE=1`). Em plano pago, aumente `BRAPI_LOTE` para agrupar tickers.
+4. Renda fixa e tesouro não são cotados: o valor vem das operações. Tickers que a brapi não conhece (ex.: JBSS32) aparecem como falha; informe o preço manualmente.
+
+## Laboratório: cenários, estratégias e comparação
+
+Telas **Laboratório** e **Comparador** no menu. Nada aqui mexe na carteira real: os cenários só compartilham cotações e CDI.
+
+- **Cenário** = carteira virtual com livro de operações próprio (aporte, retirada, compra, venda, provento).
+  Nasce **zerado** (capital fictício) ou **clonado** da carteira real numa data (posições pelo preço de mercado do dia;
+  renda fixa vira caixa). O caixa rende um % do CDI (o "RDB" do cenário). Compra sem caixa ou venda sem posição é
+  recusada em qualquer data.
+- **Várias estratégias por cenário**: dividem o mesmo caixa e as mesmas posições; cada operação registra qual
+  estratégia a fez (coluna "Feita por" no livro, com o motivo e o lucro da venda). Adicione uma estratégia a um cenário
+  existente "a partir de hoje" ou "desde o início" (refaz o backtest); desative para ela parar (o histórico fica).
+- **Editar cenário**: nome, descrição, % do CDI do caixa e custo por operação (opcional: refazer as operações das
+  estratégias com as novas configurações). "Editar parâmetros" altera a própria estratégia (vale em todos os cenários
+  que a usam); por padrão os cenários são refeitos desde o começo. A data de início não muda — use o backtest.
+- **Backtest (simulação)**: na tela do cenário, escolha a data de início (1/3/6/12 meses ou qualquer data), as
+  estratégias e o ponto de partida (posições do cenário, carteira real na data ou capital fictício). Mostra com ×
+  sem estratégias × CDI, resultado por estratégia e as operações que teriam sido feitas. **Nada é gravado.**
+  A **Conferência dos dados** lista os dias de maior variação com o ativo responsável e os fechamentos usados (para
+  conferir num gráfico de cotações), além de saltos de mais de 12% num dia e faltas de cotação por 3+ pregões.
+  Fechamentos oficiais são buscados de novo uma vez por dia (corrige dias sem cotação e preços do meio do pregão) e o
+  CDI vem do Banco Central (SGS 12, grátis, sem limite de período; a brapi fica de reserva).
+- **Backtest (tela própria, menu "Backtest")**: monte uma simulação sem criar cenário — carteira montada (ativos e %
+  de um capital), carteira real na data, posições de um cenário ou só capital em caixa; estratégias opcionais; período
+  "últimos 1m/3m/6m/1a/2a/3a/5a" (a janela anda com o tempo) ou data fixa, sempre até o último pregão. Salve, rode de
+  novo, compare várias lado a lado e, se quiser, "Virar cenário" (passa a ser acompanhado a cada pregão).
+- **Estratégia** = regras com parâmetros: Buy and Hold, Rebalanceamento (banda/mensal/trimestral), Compra em quedas,
+  Venda escalonada (degraus sobre o preço médio, reinício e recompra opcionais), Realizar o que passar do CDI e Sair na
+  queda do pico / voltar na subida do fundo e **Aportes** (mensal e estratégico: num mês do ano, numa data ou na queda de
+  um ativo; o dinheiro fica em caixa, compra pela alocação ou o que está mais abaixo do alvo). Compra em quedas também
+  pode aportar dinheiro novo a cada compra. Aportes não contam como rentabilidade. **Sem versões**: editar muda a estratégia em todos os cenários e simulações
+  que a usam; por padrão os cenários são refeitos desde o começo (ou, se preferir, só daqui para frente). A adição de
+  uma estratégia a um cenário também vale desde o começo por padrão.
+- **Backtest e acompanhamento são o mesmo laço**: cenário com data de início no passado + estratégia = backtest; depois
+  ele segue sendo avaliado a cada pregão. A estratégia decide com o fechamento do dia e executa no fechamento do pregão
+  seguinte (sem olhar o futuro). Dias já processados nunca são recalculados ("Reprocessar" refaz do início).
+- **Comparador**: carteira real × cenários em base 100 (cotas: aportes não contam como ganho), CDI de referência,
+  rentabilidade, % do CDI, maior queda, volatilidade, retorno/risco e ranking por janela (1, 3, 6, 12 meses, tudo).
+  Rentabilidade só de preço: proventos (dividendos, JCP, rendimentos) NÃO contam como ganho, nem na carteira real nem
+  nos cenários. Na carteira real, compras contam como dinheiro entrando e vendas como saindo; renda fixa manual entra pelo
+  valor bruto. Tudo bruto de IR.
+- **Aplicar na carteira real**: na tela do cenário, mostra quanto comprar/vender de cada ativo para a carteira real
+  ficar com os mesmos pesos. Você executa no banco e importa a planilha da B3.
+
+Dados de mercado: o botão **"Atualizar cotações e executar"** busca na brapi o histórico de todos os ativos usados e o
+CDI, e roda todas as estratégias. No plano gratuito da brapi o histórico vai só até 3 meses: backtests mais longos
+precisam de um plano pago (ou de histórico carregado por outra fonte em `cotacoes_historico`). Proventos nos cenários
+são lançados à mão (operação "Provento").
+
+Endpoints em `/api/laboratorio`: `estrategias[/tipos|/:id]`, `carteiras[/:id]`, `carteiras/:id/operacoes`,
+`carteiras/:id/estrategias` (POST adiciona; DELETE `/:ceId` desativa), `carteiras/:id/executar`, `carteiras/:id/reprocessar`, `carteiras/:id/proposta`, `atualizar`, `executar`,
+`carteiras/:id/estrategias/:ceId/parametros`, `backtest` (POST, não grava), `comparar?ids=real,1,2&ativos=IBOV,BOVA11&cdi=100&de=AAAA-MM-DD`, `ranking?janela=6m`.
+
+**Comparador**: junte no mesmo gráfico a carteira real, cenários, qualquer ativo da B3 (ação, FII, ETF, BDR), o
+Ibovespa (IBOV) e o CDI a um percentual (100%, 110%…). Atalhos de período (1, 3, 6, 12 meses, no ano, tudo) ou data
+livre; a seleção fica salva no navegador. O histórico de ativos que faltar é buscado na brapi (3 meses no plano gratuito).

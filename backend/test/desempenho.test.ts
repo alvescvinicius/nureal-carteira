@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import { desempenhoPeriodo, estadoEm } from '../src/domain/desempenho';
+import { resolverPeriodo } from '../src/domain/periodo';
+import { Movimentacao, PontoHistoricoAtivo } from '../src/domain/types';
+
+const pt = (data: string, quantidade: number, custo: number, categoria: PontoHistoricoAtivo['categoria'] = 'COMPRA'): PontoHistoricoAtivo => ({
+  data, categoria, quantidade, precoMedio: quantidade ? custo / quantidade : 0, custo,
+});
+const compra = (data: string, q: number, p: number): Movimentacao => ({
+  data, categoria: 'COMPRA', ticker: 'X', quantidade: q, preco: p, valor: q * p, taxas: 0, entradaSaida: 'CREDITO',
+});
+
+describe('desempenho no período', () => {
+  const hoje = '2026-11-16';
+  // 100 cotas compradas a 10 em janeiro; mais 100 a 12 em outubro
+  const historico = [pt('2026-01-10', 100, 1000), pt('2026-10-05', 200, 2200)];
+  const movs = [compra('2026-01-10', 100, 10), compra('2026-10-05', 100, 12)];
+  const precos = [
+    { data: '2026-09-30', preco: 11 },
+    { data: '2026-10-31', preco: 13 },
+  ];
+
+  it('estado em uma data usa o último ponto até ela', () => {
+    expect(estadoEm(historico, '2026-09-30')).toEqual({ quantidade: 100, custo: 1000 });
+    expect(estadoEm(historico, '2026-12-01')).toEqual({ quantidade: 200, custo: 2200 });
+    expect(estadoEm(historico, '2025-01-01')).toEqual({ quantidade: 0, custo: 0 });
+  });
+
+  it('mês anterior: usa os fechamentos de início e fim e a quantidade de cada data', () => {
+    const d = desempenhoPeriodo({ tipo: 'ETF', historico, movimentacoes: movs, precos, cotacaoAtual: 15,
+      realizadoPeriodo: 0, periodo: resolverPeriodo('mes_anterior', hoje), hoje });
+    // início = 30/09 (100 × 11 = 1100, custo 1000 → NR 100); fim = 31/10 (200 × 13 = 2600, custo 2200 → NR 400)
+    expect(d.valorInicio).toBe(1100);
+    expect(d.valorFim).toBe(2600);
+    expect(d.resultadoPeriodo).toBe(300);
+    expect(d.comprasPeriodo).toBe(1200);
+    expect(d.rentabilidadePeriodo).toBeCloseTo(300 / (1100 + 1200));
+    expect(d.precoAproximado).toBe(false);
+  });
+
+  it('mês atual termina na cotação de hoje, não no histórico', () => {
+    const d = desempenhoPeriodo({ tipo: 'ETF', historico, movimentacoes: movs, precos, cotacaoAtual: 15,
+      realizadoPeriodo: 0, periodo: resolverPeriodo('mes', hoje), hoje });
+    expect(d.valorFim).toBe(3000);
+    expect(d.valorInicio).toBe(2600); // 200 × 13 (fechamento de 31/10)
+    expect(d.resultadoPeriodo).toBe(400); // (3000 − 2200) − (2600 − 2200)
+  });
+
+  it('sem histórico de cotação do início, o resultado do período fica indisponível (não inventa ganho)', () => {
+    const d = desempenhoPeriodo({ tipo: 'ETF', historico, movimentacoes: movs, precos: [], cotacaoAtual: 15,
+      realizadoPeriodo: 0, periodo: resolverPeriodo('3m', hoje), hoje });
+    expect(d.valorInicio).toBe(1000); // 100 cotas × último preço negociado até 31/08 (R$ 10)
+    expect(d.precoAproximado).toBe(true);
+    expect(d.resultadoIndisponivel).toBe(true);
+    expect(d.resultadoPeriodo).toBe(0);
+  });
+
+  it('renda fixa vale o que foi aplicado: sem variação', () => {
+    const rf = [pt('2026-01-10', 1, 5000)];
+    const d = desempenhoPeriodo({ tipo: 'RENDA_FIXA', historico: rf, movimentacoes: [], precos: [], cotacaoAtual: null,
+      realizadoPeriodo: 0, periodo: resolverPeriodo('ano', hoje), hoje });
+    expect(d.resultadoPeriodo).toBe(0);
+    expect(d.valorFim).toBe(5000);
+  });
+});

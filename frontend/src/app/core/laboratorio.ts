@@ -1,0 +1,451 @@
+import type { EvolucaoAtivos } from '../shared/evolucao-ativos.component';
+import { HttpClient } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { API } from './api.service';
+
+/* ---------- Modelos ---------- */
+
+export type TipoOpVirtual = 'APORTE' | 'RETIRADA' | 'COMPRA' | 'VENDA' | 'PROVENTO';
+
+export interface Campo {
+  chave: string;
+  rotulo: string;
+  tipo: 'numero' | 'ativos' | 'alocacao' | 'opcao' | 'data';
+  ajuda?: string;
+  sufixo?: string;
+  opcoes?: { valor: string; rotulo: string }[];
+  /** O que acontece ao aumentar / diminuir o valor. */
+  efeito?: string;
+  /** Valores típicos para testar o efeito no backtest. */
+  sugestoes?: number[];
+}
+
+export interface Explicacao {
+  regras: string[];
+  exemplo: string[];
+  atencao: string[];
+  erro?: string;
+}
+
+export interface TipoEstrategia {
+  tipo: string;
+  nome: string;
+  descricao: string;
+  padrao: Record<string, unknown>;
+  campos: Campo[];
+}
+
+export interface VersaoEstrategia {
+  id: number;
+  versao: number;
+  parametros: Record<string, unknown>;
+  criadoEm: string;
+  cenarios: number;
+}
+
+export interface Estrategia {
+  id: number;
+  nome: string;
+  tipo: string;
+  descricao: string | null;
+  atual: VersaoEstrategia | null;
+  versoes: VersaoEstrategia[];
+}
+
+export interface Metricas {
+  inicio: string;
+  fim: string;
+  diasUteis: number;
+  patrimonioInicial: number;
+  patrimonioFinal: number;
+  fluxoLiquido: number;
+  resultado: number;
+  rentabilidade: number;
+  rentabilidadeAnualizada: number | null;
+  volatilidadeAnual: number;
+  drawdownMaximo: number;
+  cdiPeriodo: number;
+  percentualCdi: number | null;
+  retornoRisco: number | null;
+}
+
+/** Estratégia associada a um cenário (um cenário pode ter várias). `id` = id da associação. */
+export interface EstrategiaDoCenario {
+  id: number;
+  versaoId: number;
+  estrategiaId: number;
+  nome: string;
+  tipo: string;
+  versao: number;
+  parametros: Record<string, unknown>;
+  desde: string;
+  ativa: boolean;
+}
+
+export interface Ordem {
+  tipo: 'COMPRA' | 'VENDA' | 'APORTE';
+  ticker: string;
+  quantidade: number;
+  valor?: number;
+  motivo: string;
+}
+
+/** Estratégia no detalhe do cenário, com o que ela já fez. */
+export interface EstrategiaNoCenario extends EstrategiaDoCenario {
+  nomeTipo: string;
+  descricaoTipo: string;
+  pendentes: Ordem[];
+  operacoes: number;
+  compras: number;
+  vendas: number;
+  lucroRealizado: number;
+  ultimaOperacao: string | null;
+}
+
+export interface CenarioResumo {
+  id: number;
+  nome: string;
+  descricao: string | null;
+  origem: 'ZERADA' | 'CLONE';
+  dataInicio: string;
+  caixaPctCdi: number;
+  custoOperacaoPct: number;
+  processadoAte: string | null;
+  arquivada: boolean;
+  estrategias: EstrategiaDoCenario[];
+  patrimonio: number;
+  caixa: number;
+  operacoes: number;
+  pendentes: number;
+  metricas: Metricas | null;
+}
+
+export interface OperacaoVirtual {
+  id: number;
+  data: string;
+  tipo: TipoOpVirtual;
+  ticker: string | null;
+  quantidade: number;
+  preco: number | null;
+  valor: number;
+  taxas: number;
+  origem: 'MANUAL' | 'ESTRATEGIA' | 'CLONE';
+  /** id da estratégia do cenário que fez a operação. */
+  estrategiaId: number | null;
+  /** "Nome vN" da estratégia que fez a operação. */
+  estrategia: string | null;
+  /** Vendas: lucro/prejuízo pelo preço médio na hora da venda. */
+  lucro: number | null;
+  motivo: string | null;
+}
+
+export interface PosicaoVirtual {
+  ticker: string;
+  nome: string;
+  quantidade: number;
+  precoMedio: number;
+  custo: number;
+  cotacao: number | null;
+  dataCotacao: string | null;
+  valor: number;
+  resultado: number;
+  rentabilidade: number;
+  peso: number;
+}
+
+export interface DetalheCenario {
+  evolucaoAtivos: EvolucaoAtivos;
+  carteira: Omit<CenarioResumo, 'patrimonio' | 'caixa' | 'operacoes' | 'pendentes' | 'metricas' | 'estrategias'>;
+  estrategias: EstrategiaNoCenario[];
+  resumo: {
+    patrimonio: number; caixa: number; investido: number; aportes: number; retiradas: number; proventos: number;
+    taxas: number; lucroRealizado: number; rendimentoCaixa: number; pesoCaixa: number;
+  };
+  posicoes: PosicaoVirtual[];
+  operacoes: OperacaoVirtual[];
+  metricas: Metricas | null;
+  serie: { data: string; cota: number; valor: number }[];
+  avisos: string[];
+}
+
+export interface SerieComparada {
+  id: string;
+  tipo: 'carteira' | 'cenario' | 'ativo' | 'indice';
+  nome: string;
+  inicio: string | null;
+  pontos: { data: string; cota: number; valor: number }[];
+  metricas: Metricas | null;
+}
+
+export interface Comparacao {
+  desde: string | null;
+  series: SerieComparada[];
+  avisos: string[];
+  cdiDisponivelAte: string | null;
+}
+
+export interface Ranking {
+  janela: string;
+  de: string | null;
+  linhas: { id: 'real' | number; nome: string; estrategia: string | null; metricas: Metricas | null; cobreJanela: boolean }[];
+}
+
+export interface Proposta {
+  cenario: string;
+  totalReal: number;
+  itens: {
+    ativo: string; pesoReal: number; pesoCenario: number; valorAtual: number; valorAlvo: number; diferenca: number;
+    acao: 'MANTER' | 'COMPRAR' | 'VENDER' | 'APLICAR' | 'RESGATAR'; cotacao: number | null; quantidadeAproximada: number | null;
+  }[];
+}
+
+export interface Execucao {
+  novas: number;
+  processadoAte: string | null;
+  diasProcessados: number;
+}
+
+export interface NovoCenario {
+  nome: string;
+  descricao?: string | null;
+  origem: 'ZERADA' | 'CLONE';
+  dataInicio?: string;
+  capitalInicial?: number;
+  caixaExtra?: number;
+  caixaPctCdi?: number;
+  custoOperacaoPct?: number;
+  estrategiaVersaoIds?: number[];
+  incluirRendaFixa?: boolean;
+}
+
+export const LAB = `${API}/laboratorio`;
+
+/* ---------- Escritas ---------- */
+
+@Injectable({ providedIn: 'root' })
+export class LaboratorioService {
+  private http = inject(HttpClient);
+
+  criarEstrategia(d: { nome: string; tipo: string; descricao?: string | null; parametros: unknown }) {
+    return firstValueFrom(this.http.post<{ id: number; versaoId: number }>(`${LAB}/estrategias`, d));
+  }
+  atualizarEstrategia(id: number, d: { nome?: string; descricao?: string | null; parametros: unknown; reprocessar?: boolean }) {
+    return firstValueFrom(this.http.put<{ id: number; mudou: boolean; cenarios: number[]; reprocessados: number[] }>(`${LAB}/estrategias/${id}`, d));
+  }
+  excluirEstrategia(id: number) {
+    return firstValueFrom(this.http.delete<void>(`${LAB}/estrategias/${id}`));
+  }
+
+  criarCenario(d: NovoCenario) {
+    return firstValueFrom(this.http.post<{ id: number; avisos: string[]; execucao: Execucao | null }>(`${LAB}/carteiras`, d));
+  }
+  atualizarCenario(id: number, d: { nome?: string; descricao?: string | null; arquivada?: boolean; caixaPctCdi?: number; custoOperacaoPct?: number; reprocessar?: boolean }) {
+    return firstValueFrom(this.http.put<DetalheCenario>(`${LAB}/carteiras/${id}`, d));
+  }
+  excluirCenario(id: number) {
+    return firstValueFrom(this.http.delete<void>(`${LAB}/carteiras/${id}`));
+  }
+  operar(id: number, d: { data?: string; tipo: TipoOpVirtual; ticker?: string | null; quantidade?: number; preco?: number; valor?: number; motivo?: string | null }) {
+    return firstValueFrom(this.http.post<OperacaoVirtual>(`${LAB}/carteiras/${id}/operacoes`, d));
+  }
+  excluirOperacao(id: number, opId: number) {
+    return firstValueFrom(this.http.delete<void>(`${LAB}/carteiras/${id}/operacoes/${opId}`));
+  }
+  executar(id: number) {
+    return firstValueFrom(this.http.post<Execucao>(`${LAB}/carteiras/${id}/executar`, {}));
+  }
+  reprocessar(id: number) {
+    return firstValueFrom(this.http.post<Execucao>(`${LAB}/carteiras/${id}/reprocessar`, {}));
+  }
+  adicionarEstrategia(id: number, estrategiaVersaoId: number, desde: string | 'inicio' | 'hoje') {
+    return firstValueFrom(
+      this.http.post<{ reprocessado: boolean; execucao: Execucao; avisos: string[] }>(`${LAB}/carteiras/${id}/estrategias`, { estrategiaVersaoId, desde }),
+    );
+  }
+  trocarParametros(id: number, ceId: number, parametros: unknown, desde: 'inicio' | 'hoje') {
+    return firstValueFrom(
+      this.http.post<{ reprocessado: boolean; execucao: Execucao; outrosCenarios: number }>(`${LAB}/carteiras/${id}/estrategias/${ceId}/parametros`, { parametros, desde }),
+    );
+  }
+  backtest(d: ConfigBacktest) {
+    return firstValueFrom(this.http.post<ResultadoBacktest>(`${LAB}/backtest`, d));
+  }
+  otimizar(d: { config: ConfigBacktest; tipos: string[]; ativos: string[] }) {
+    return firstValueFrom(this.http.post<ResultadoOtimizacao>(`${LAB}/otimizar`, d));
+  }
+  salvarBacktest(d: { nome: string; descricao?: string | null; config: ConfigBacktest }, id?: number) {
+    return firstValueFrom(id ? this.http.put<BacktestSalvo>(`${LAB}/backtests/${id}`, d) : this.http.post<BacktestSalvo>(`${LAB}/backtests`, d));
+  }
+  excluirBacktest(id: number) {
+    return firstValueFrom(this.http.delete<void>(`${LAB}/backtests/${id}`));
+  }
+  simularSalvo(id: number) {
+    return firstValueFrom(this.http.post<ResultadoBacktest & { backtestId: number; nome: string }>(`${LAB}/backtests/${id}/simular`, {}));
+  }
+  cenarioDeBacktest(d: { nome: string; descricao?: string | null; config: ConfigBacktest }) {
+    return firstValueFrom(this.http.post<{ id: number; avisos: string[] }>(`${LAB}/backtest/cenario`, d));
+  }
+  desativarEstrategia(id: number, ceId: number) {
+    return firstValueFrom(this.http.delete<void>(`${LAB}/carteiras/${id}/estrategias/${ceId}`));
+  }
+  proposta(id: number) {
+    return firstValueFrom(this.http.get<Proposta>(`${LAB}/carteiras/${id}/proposta`));
+  }
+  atualizarTudo() {
+    return firstValueFrom(
+      this.http.post<{ avisos: string[]; execucoes: ({ id: number; nome: string; erro?: string } & Partial<Execucao>)[]; tickers: number }>(`${LAB}/atualizar`, {}),
+    );
+  }
+}
+
+/* ---------- Apoio ---------- */
+
+export const NOME_ESTRATEGIA: Record<string, string> = {
+  BUY_AND_HOLD: 'Buy and Hold',
+  REBALANCEAMENTO: 'Rebalanceamento',
+  COMPRA_EM_QUEDAS: 'Compra em quedas',
+  VENDA_ESCALONADA: 'Venda escalonada',
+};
+
+/** Resumo de uma linha dos parâmetros (ex.: "BOVA11 40% · WRLD11 40% · banda 5 p.p."). */
+export function resumoParametros(tipo: TipoEstrategia | undefined, p: Record<string, unknown>): string {
+  if (!tipo) return '';
+  return tipo.campos
+    .map((c) => {
+      const v = p[c.chave];
+      if (c.tipo === 'alocacao') return (v as { ticker: string; percentual: number }[]).map((a) => `${a.ticker} ${a.percentual}%`).join(' · ');
+      if (c.tipo === 'ativos') return (v as string[]).length ? (v as string[]).join(', ') : 'todos os ativos';
+      if (c.tipo === 'opcao') return c.opcoes?.find((o) => o.valor === v)?.rotulo ?? String(v);
+      if (v === 0 && /reinici|recompr|montar/i.test(c.chave)) return '';
+      if (c.sufixo === 'R$') return `${c.rotulo.toLowerCase()} R$ ${v}`;
+      return `${c.rotulo.toLowerCase()} ${v}${c.sufixo?.startsWith('%') ? '%' : c.sufixo ? ` ${c.sufixo}` : ''}`;
+    })
+    .filter(Boolean)
+    .join(' · ');
+}
+
+export interface Rentabilidade {
+  serie: 'real' | number;
+  nome: string;
+  inicio: string | null;
+  historicoDesde: string | null;
+  semHistorico: string[];
+  cdiDisponivelAte: string | null;
+  janelas: { id: string; rotulo: string; rentabilidade: number | null; cdi: number | null; parcial: boolean }[];
+  mensal: { ano: number; meses: (number | null)[]; cdiMeses: (number | null)[]; noAno: number | null; cdiNoAno: number | null; acumulado: number | null }[];
+  ativos: { ticker: string; nome: string; variacoes: (number | null)[] }[];
+  avisos: string[];
+}
+
+export type PartidaBacktest = 'REAL' | 'CENARIO' | 'CAPITAL' | 'ALOCACAO';
+export type PeriodoBacktest = '1m' | '3m' | '6m' | 'ano' | '1a' | '2a' | '3a' | '5a' | 'data';
+
+/** Configuração de uma simulação (o que fica salvo). O fim é sempre o último pregão. */
+export interface ConfigBacktest {
+  periodo?: PeriodoBacktest;
+  inicio?: string;
+  versaoIds: number[];
+  partida: PartidaBacktest;
+  cenarioId?: number;
+  capital?: number;
+  alocacao?: { ticker: string; percentual: number }[];
+  caixaPctCdi?: number;
+  custoOperacaoPct?: number;
+  /** Parâmetros ajustados só nesta simulação, por id da estratégia. */
+  parametros?: Record<string, unknown>;
+}
+
+export interface CandidataOtimizacao {
+  tipo: string;
+  nomeTipo: string;
+  parametros: Record<string, unknown>;
+  rentabilidade: number;
+  h1: number;
+  h2: number;
+  drawdown: number;
+  operacoes: number;
+  /** Média do resultado das combinações vizinhas (um parâmetro um passo acima/abaixo). */
+  vizinhos: number | null;
+  /** Bateu o "manter" nas duas metades do período. */
+  robusta: boolean;
+}
+
+export interface ResultadoOtimizacao {
+  inicio: string;
+  fim: string;
+  meio: string;
+  simulacoes: number;
+  ativos: string[];
+  manter: { rentabilidade: number; h1: number; h2: number; drawdown: number };
+  cdi: number;
+  melhores: CandidataOtimizacao[];
+  quantasBatem: number;
+  quantasRobustas: number;
+  recomendada: CandidataOtimizacao | null;
+  avisos: string[];
+}
+
+export interface ResumoBacktest {
+  rodadoEm: string;
+  inicio: string;
+  fim: string | null;
+  capitalInicial: number;
+  patrimonioFinal: number;
+  com: number | null;
+  sem: number | null;
+  cdi: number | null;
+  drawdown: number | null;
+}
+
+export interface BacktestSalvo {
+  id: number;
+  nome: string;
+  descricao: string | null;
+  config: ConfigBacktest;
+  inicio: string | null;
+  ultimoResultado: ResumoBacktest | null;
+  atualizadoEm: string;
+}
+
+export const NOME_PARTIDA: Record<PartidaBacktest, string> = {
+  ALOCACAO: 'carteira montada', CAPITAL: 'capital em caixa', REAL: 'carteira real na data', CENARIO: 'posições de um cenário',
+};
+export const NOME_PERIODO: Record<PeriodoBacktest, string> = {
+  '1m': '1 mês', '3m': '3 meses', '6m': '6 meses', ano: 'Este ano', '1a': '1 ano', '2a': '2 anos', '3a': '3 anos', '5a': '5 anos', data: 'Data',
+};
+
+export interface ResultadoBacktest {
+  inicio: string;
+  fim: string | null;
+  partida: PartidaBacktest;
+  capitalInicial: number;
+  comEstrategias: { metricas: Metricas | null; pontos: { data: string; cota: number; valor: number }[] };
+  semEstrategias: { metricas: Metricas | null; pontos: { data: string; cota: number; valor: number }[] };
+  cdi: { data: string; cota: number }[];
+  estrategias: { versaoId: number; nome: string; versao: number; tipo: string; nomeTipo: string; parametros?: Record<string, unknown>; ajustada?: boolean; operacoes: number; compras: number; vendas: number; lucroRealizado: number; pendentes: Ordem[] }[];
+  posicoesFinais: { ticker: string; quantidade: number; precoMedio: number; valor: number; peso: number }[];
+  caixaFinal: number;
+  patrimonioFinal: number;
+  operacoes: (OperacaoVirtual & { estrategia: string; lucro: number | null })[];
+  avisos: string[];
+  /** Primeiro dia com CDI no banco. */
+  cdiDesde: string | null;
+  evolucaoAtivos: EvolucaoAtivos;
+  precisao: {
+    porAtivo: { ticker: string; com: number; sem: number; diferenca: number; operacoes: number; quantidadeFinalCom: number; quantidadeFinalSem: number; variacaoPreco: number | null }[];
+    caixa: { com: number; sem: number; diferenca: number };
+    diferencaTotal: number;
+    aportesEstrategias: number;
+    conferencia: { patrimonioSerie: number | null; patrimonioRecalculado: number; diferenca: number | null };
+    foraDoCalculo: {
+      operacoes: number; giro: number; custoConfigurado: number; custo01: number; custo05: number; custo01pp: number; custo05pp: number;
+      lucroRealizado: number; irMin: number; irMax: number; irMaxPp: number; semCotacaoNoInicio: string[]; ativos: number;
+    };
+  };
+  auditoria: {
+    maioresDias: { data: string; anterior: string; variacao: number; contribuicoes: { ticker: string; de: number; para: number; variacaoAtivo: number; contribuicao: number }[] }[];
+    saltos: { ticker: string; data: string; anterior: string; de: number; para: number; variacao: number }[];
+    lacunas: { ticker: string; de: string; ate: string; dias: number }[];
+  };
+}

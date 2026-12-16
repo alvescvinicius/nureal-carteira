@@ -1,0 +1,426 @@
+import { Component, computed, effect, input, signal, untracked } from '@angular/core';
+import { baixarArquivo, Coluna, copiarTexto, dataBr as dataTxt, nomeArquivo, numBr, tabelaCSV, tabelaTSV } from './exportar';
+import { NOME_PARTIDA, ResultadoBacktest } from '../core/laboratorio';
+import { fmtBRL, FORMATOS, sinalClasse } from './formatos';
+import { CORES, GraficoComponent } from './grafico.component';
+import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosComponent } from './evolucao-ativos.component';
+
+/** Resultado de um backtest: indicadores, gráfico, estratégias, operações e conferência dos dados. */
+@Component({
+  selector: 'app-resultado-backtest',
+  imports: [GraficoComponent, EvolucaoAtivosComponent, ResultadoAtivosComponent, PrecosOperacoesComponent, ...FORMATOS],
+  template: `
+      @if (r(); as r) {
+        <div class="aviso aviso-info" style="margin-top: 14px">Simulação de {{ r.inicio | dataBr }} a {{ r.fim | dataBr }} — nada foi gravado.
+          @if (r.avisos.length) {
+            <details style="margin-top: 4px"><summary class="pequeno">{{ r.avisos.length }} aviso(s) sobre os dados</summary>
+              @for (a of r.avisos; track $index) { <div class="pequeno">• {{ a }}</div> }</details>
+          }
+        </div>
+
+        @if (!comEstrategias()) {
+          <div class="grid kpis">
+            <div class="card kpi"><div class="rotulo">Partida</div><div class="valor">{{ r.capitalInicial | brl }}</div><div class="sub">{{ nomePartida[r.partida] }}</div></div>
+            <div class="card kpi"><div class="rotulo">Rentabilidade no período</div>
+              <div class="valor" [class]="cls(r.semEstrategias.metricas?.rentabilidade)">{{ r.semEstrategias.metricas?.rentabilidade | pct: true }}</div>
+              <div class="sub">final {{ r.patrimonioFinal | brl }}</div></div>
+            <div class="card kpi"><div class="rotulo">CDI no período</div>
+              <div class="valor">{{ r.semEstrategias.metricas?.cdiPeriodo | pct: true }}</div>
+              <div class="sub">a carteira fez {{ r.semEstrategias.metricas?.percentualCdi | pct }} do CDI</div></div>
+            <div class="card kpi"><div class="rotulo">Maior queda</div>
+              <div class="valor neg">{{ r.semEstrategias.metricas?.drawdownMaximo | pct }}</div>
+              <div class="sub">volatilidade {{ r.semEstrategias.metricas?.volatilidadeAnual | pct }} a.a.</div></div>
+          </div>
+        } @else {
+        <div class="grid kpis">
+          <div class="card kpi"><div class="rotulo">Partida</div><div class="valor">{{ r.capitalInicial | brl }}</div><div class="sub">{{ nomePartida[r.partida] }}</div></div>
+          <div class="card kpi"><div class="rotulo">Com as estratégias</div>
+            <div class="valor" [class]="cls(r.comEstrategias.metricas?.rentabilidade)">{{ r.comEstrategias.metricas?.rentabilidade | pct: true }}</div>
+            <div class="sub">final {{ r.patrimonioFinal | brl }}@if (r.precisao.aportesEstrategias) { (com {{ r.precisao.aportesEstrategias | brl }} de aportes) } · maior queda {{ r.comEstrategias.metricas?.drawdownMaximo | pct }}</div></div>
+          <div class="card kpi"><div class="rotulo">Sem estratégias (manter)</div>
+            <div class="valor" [class]="cls(r.semEstrategias.metricas?.rentabilidade)">{{ r.semEstrategias.metricas?.rentabilidade | pct: true }}</div>
+            <div class="sub">maior queda {{ r.semEstrategias.metricas?.drawdownMaximo | pct }}</div></div>
+          <div class="card kpi"><div class="rotulo">Diferença das estratégias</div>
+            <div class="valor" [class]="cls(diferenca())">{{ diferenca() === null ? '—' : ((diferenca()! * 100).toFixed(2).replace('.', ',') + ' p.p.') }}</div>
+            <div class="sub">CDI no período {{ r.comEstrategias.metricas?.cdiPeriodo | pct }}</div></div>
+        </div>
+        }
+
+        <nav class="abas" aria-label="Seções do resultado">
+          @for (a of abas(); track a.id) {
+            <button class="aba" type="button" [class.ativa]="aba() === a.id" (click)="aba.set(a.id)">{{ a.rotulo }}@if (a.id === 'operacoes') { <span class="contador">{{ r.operacoes.length }}</span> }@if (a.id === 'precisao' && alertasDados()) { <span class="contador" style="background: var(--ambar-claro); color: var(--ambar)">{{ alertasDados() }}</span> }</button>
+          }
+        </nav>
+
+        @switch (aba()) {
+          @case ('resumo') {
+            <div class="grid principal">
+              <div>
+                <h3>Evolução</h3>
+        @if (grafico(); as cfg) { <app-grafico [config]="cfg" [altura]="280" /> }
+              </div>
+              <div>
+                <h3>Resultado final por ativo</h3>
+                <app-resultado-ativos [dados]="r.evolucaoAtivos" />
+              </div>
+            </div>
+            @if (comEstrategias()) {
+        <h3 style="margin-top: 16px">Por estratégia</h3>
+        <div class="tabela-wrap"><table>
+          <thead><tr><th>Estratégia</th><th class="num">Operações</th><th class="num">Lucro realizado</th><th>Ordens que ficariam para o próximo pregão</th></tr></thead>
+          <tbody>
+            @for (e of r.estrategias; track e.versaoId) {
+              <tr>
+                <td><strong>{{ e.nome }}</strong><div class="pequeno suave">{{ e.nomeTipo }}</div></td>
+                <td class="num">{{ e.operacoes }}<div class="pequeno suave">{{ e.compras }} compra(s) · {{ e.vendas }} venda(s)</div></td>
+                <td class="num" [class]="cls(e.lucroRealizado)">{{ e.lucroRealizado | brl: true }}</td>
+                <td class="pequeno">@for (o of e.pendentes; track $index) { <div>@if (o.tipo === 'APORTE') { Aportar {{ o.valor | brl }} } @else { {{ o.tipo === 'COMPRA' ? 'Comprar' : 'Vender' }} {{ o.quantidade | qtd }} {{ o.ticker }} }</div> } @empty { <span class="suave">—</span> }</td>
+              </tr>
+            }
+          </tbody>
+        </table></div>
+
+            }
+          }
+          @case ('ativos') {
+            <h3>Preço e operações</h3>
+            <app-precos-operacoes [dados]="r.evolucaoAtivos" [operacoes]="r.operacoes" />
+            <h3 style="margin-top: 16px">Evolução por ativo</h3>
+            <app-evolucao-ativos [dados]="r.evolucaoAtivos" [altura]="320" />
+            @if (r.precisao; as pr) {
+              <div style="margin-top: 16px">
+          <h3>De onde veio o resultado</h3>
+          <div class="aviso" [class]="pr.conferencia.diferenca !== null && abs(pr.conferencia.diferenca) < 1 ? 'aviso-ok' : 'aviso-alerta'" style="margin-bottom: 10px">
+            <strong>Prova dos números:</strong> patrimônio final pela série dia a dia {{ pr.conferencia.patrimonioSerie | brl }} ·
+            recalculado operação por operação (compras, vendas, taxas, rendimento do caixa e preço final de cada ativo) {{ pr.conferencia.patrimonioRecalculado | brl }}
+            @if (pr.conferencia.diferenca !== null && abs(pr.conferencia.diferenca) < 1) { — bate ✓ } @else { — diferença de {{ pr.conferencia.diferenca | brl }}: me avise. }
+          </div>
+          <div class="tabela-wrap"><table>
+            <thead><tr>
+              <th>Ativo</th><th class="num">Variação do preço</th>
+              @if (comEstrategias()) { <th class="num">Resultado com estratégias</th><th class="num">Sem estratégias</th><th class="num">Diferença</th><th class="num">Operações das estratégias</th> }
+              @else { <th class="num">Resultado</th> }
+            </tr></thead>
+            <tbody>
+              @for (l of pr.porAtivo; track l.ticker) {
+                <tr>
+                  <td><strong>{{ l.ticker }}</strong>
+                    @if (comEstrategias()) { <div class="pequeno suave">fim: {{ l.quantidadeFinalCom | qtd }} com · {{ l.quantidadeFinalSem | qtd }} sem</div> }</td>
+                  <td class="num" [class]="cls(l.variacaoPreco)">{{ l.variacaoPreco | pct: true }}</td>
+                  @if (comEstrategias()) {
+                    <td class="num" [class]="cls(l.com)">{{ l.com | brl: true }}</td>
+                    <td class="num" [class]="cls(l.sem)">{{ l.sem | brl: true }}</td>
+                    <td class="num" [class]="cls(l.diferenca)"><strong>{{ l.diferenca | brl: true }}</strong></td>
+                    <td class="num">{{ l.operacoes || '—' }}</td>
+                  } @else {
+                    <td class="num" [class]="cls(l.sem)">{{ l.sem | brl: true }}</td>
+                  }
+                </tr>
+              }
+              <tr>
+                <td><strong>Caixa rendendo CDI</strong></td><td></td>
+                @if (comEstrategias()) {
+                  <td class="num pos">{{ pr.caixa.com | brl: true }}</td><td class="num pos">{{ pr.caixa.sem | brl: true }}</td>
+                  <td class="num" [class]="cls(pr.caixa.diferenca)"><strong>{{ pr.caixa.diferenca | brl: true }}</strong></td><td></td>
+                } @else { <td class="num pos">{{ pr.caixa.sem | brl: true }}</td> }
+              </tr>
+            </tbody>
+            @if (comEstrategias()) {
+              <tfoot><tr><td colspan="4"><strong>Diferença total no resultado</strong>@if (pr.aportesEstrategias) { <div class="pequeno suave">sem contar {{ pr.aportesEstrategias | brl }} de aportes das estratégias (dinheiro novo, não é ganho)</div> }</td>
+                <td class="num" [class]="cls(pr.diferencaTotal)"><strong>{{ pr.diferencaTotal | brl: true }}</strong></td><td></td></tr></tfoot>
+            }
+          </table></div>
+          <p class="pequeno suave" style="margin-top: 4px">Resultado de cada ativo = valor final + vendas − compras − custos, desde a partida. A diferença mostra
+            em que ativos as estratégias ganharam ou perderam em relação a só manter.</p>
+
+              </div>
+            }
+        <div style="margin-top: 14px">
+          <h3>Carteira no fim da simulação ({{ r.posicoesFinais.length }} ativo(s) + caixa {{ r.caixaFinal | brl }})</h3>
+          <table>
+            <thead><tr><th>Ativo</th><th class="num">Quantidade</th><th class="num">Preço médio</th><th class="num">Valor</th><th class="num">Peso</th></tr></thead>
+            <tbody>
+              @for (p of r.posicoesFinais; track p.ticker) {
+                <tr><td>{{ p.ticker }}</td><td class="num">{{ p.quantidade | qtd }}</td><td class="num">{{ p.precoMedio | brl }}</td><td class="num">{{ p.valor | brl }}</td><td class="num">{{ p.peso | pct }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+          }
+          @case ('operacoes') {
+        <h3 style="margin-top: 16px">Por estratégia</h3>
+        <div class="tabela-wrap"><table>
+          <thead><tr><th>Estratégia</th><th class="num">Operações</th><th class="num">Lucro realizado</th><th>Ordens que ficariam para o próximo pregão</th></tr></thead>
+          <tbody>
+            @for (e of r.estrategias; track e.versaoId) {
+              <tr>
+                <td><strong>{{ e.nome }}</strong><div class="pequeno suave">{{ e.nomeTipo }}</div></td>
+                <td class="num">{{ e.operacoes }}<div class="pequeno suave">{{ e.compras }} compra(s) · {{ e.vendas }} venda(s)</div></td>
+                <td class="num" [class]="cls(e.lucroRealizado)">{{ e.lucroRealizado | brl: true }}</td>
+                <td class="pequeno">@for (o of e.pendentes; track $index) { <div>@if (o.tipo === 'APORTE') { Aportar {{ o.valor | brl }} } @else { {{ o.tipo === 'COMPRA' ? 'Comprar' : 'Vender' }} {{ o.quantidade | qtd }} {{ o.ticker }} }</div> } @empty { <span class="suave">—</span> }</td>
+              </tr>
+            }
+          </tbody>
+        </table></div>
+
+        <div style="margin-top: 14px">
+          <div class="barra-exportar">
+            <h3 style="margin: 0">Operações que teriam sido feitas ({{ r.operacoes.length }})</h3>
+            <div class="acoes" style="margin: 0">
+              <button class="btn btn-mini" type="button" (click)="copiarTabela()" [disabled]="!r.operacoes.length">Copiar tabela</button>
+              <button class="btn btn-mini" type="button" (click)="copiarComResumo()">Copiar com resumo</button>
+              <button class="btn btn-mini" type="button" (click)="baixarCsv()" [disabled]="!r.operacoes.length">Baixar CSV</button>
+              @if (copiado(); as c) { <span class="pequeno pos">{{ c }}</span> }
+            </div>
+          </div>
+          <div class="tabela-wrap rolagem"><table>
+            <thead><tr><th>Data</th><th>Operação</th><th>Ativo</th><th class="num">Quantidade</th><th class="num">Preço</th><th class="num">Valor</th><th class="num">Lucro</th><th>Feita por</th></tr></thead>
+            <tbody>
+              @for (o of r.operacoes; track o.id) {
+                <tr>
+                  <td>{{ o.data | dataBr }}</td><td>{{ nomeOp[o.tipo] ?? o.tipo }}</td><td>{{ o.ticker }}</td>
+                  <td class="num">{{ o.quantidade ? (o.quantidade | qtd) : '' }}</td><td class="num">{{ o.preco ? (o.preco | brl) : '' }}</td><td class="num">{{ o.valor | brl }}</td>
+                  <td class="num" [class]="cls(o.lucro)">{{ o.lucro === null ? '' : (o.lucro | brl: true) }}</td>
+                  <td><span class="badge t-ETF">{{ o.estrategia }}</span>@if (o.motivo) { <div class="pequeno suave">{{ o.motivo }}</div> }</td>
+                </tr>
+              } @empty { <tr><td colspan="8" class="suave">Nenhuma operação: as regras não dispararam no período.</td></tr> }
+            </tbody>
+          </table></div>
+        </div>
+          }
+          @case ('precisao') {
+            @if (r.precisao; as pr) {
+          <h3>O que a simulação não inclui</h3>
+          <div class="tabela-wrap"><table>
+            <tbody>
+              <tr><td><strong>Custos das operações</strong></td>
+                <td class="pequeno">{{ pr.foraDoCalculo.operacoes }} operação(ões) das estratégias, giro de {{ pr.foraDoCalculo.giro | brl }}; custo configurado {{ pr.foraDoCalculo.custoConfigurado }}% por operação.
+                  A 0,1% seriam {{ pr.foraDoCalculo.custo01 | brl }} ({{ pp(-pr.foraDoCalculo.custo01pp) }}); a 0,5% (spread em ativo pouco negociado), {{ pr.foraDoCalculo.custo05 | brl }} ({{ pp(-pr.foraDoCalculo.custo05pp) }}).</td></tr>
+              <tr><td><strong>Imposto de renda</strong></td>
+                <td class="pequeno">Lucro realizado pelas estratégias: {{ pr.foraDoCalculo.lucroRealizado | brl: true }}. IR de 15% a 20% sobre as vendas com lucro:
+                  {{ pr.foraDoCalculo.irMin | brl }} a {{ pr.foraDoCalculo.irMax | brl }} (até {{ pp(-pr.foraDoCalculo.irMaxPp) }}), sem compensar prejuízos nem a isenção de R$ 20 mil/mês em ações.
+                  O CDI e o caixa também estão brutos (sem IR).</td></tr>
+              <tr><td><strong>Proventos</strong></td>
+                <td class="pequeno">Não entram (só preço). Quem fica mais tempo em FIIs e ações deixa de receber dividendos no cálculo, e o caixa recebe o CDI inteiro:
+                  isso <strong>favorece as estratégias que vendem e ficam em caixa</strong>. Em FIIs, conte ~0,8% a 1% ao mês de rendimento não considerado em quem manteve.</td></tr>
+              <tr><td><strong>Preço de execução</strong></td>
+                <td class="pequeno">Fechamento oficial do pregão seguinte à decisão, sem deslizamento: na vida real a ordem sai um pouco pior, principalmente em ativos com pouco volume.</td></tr>
+              <tr><td><strong>Dados de cotação</strong></td>
+                <td class="pequeno">
+                  @if (pr.foraDoCalculo.semCotacaoNoInicio.length) {
+                    {{ pr.foraDoCalculo.semCotacaoNoInicio.length }} de {{ pr.foraDoCalculo.ativos }} ativo(s) sem cotação desde o início ({{ pr.foraDoCalculo.semCotacaoNoInicio.join(', ') }}): eles só entram onde há dados.
+                  } @else { Todos os {{ pr.foraDoCalculo.ativos }} ativo(s) têm cotação desde o início do período. }
+                  Veja também a Conferência dos dados abaixo.</td></tr>
+            </tbody>
+          </table></div>
+            }
+        <h3 style="margin-top: 18px">Conferência dos dados</h3>
+        <p class="pequeno suave" style="margin: 0 0 8px">Os dias em que a carteira simulada mais se moveu e o ativo que causou cada movimento, com os fechamentos usados.
+          Confira esses preços num gráfico de cotações (B3, Google, TradingView): se baterem, a simulação está certa.</p>
+        @if (r.auditoria.saltos.length || r.auditoria.lacunas.length) {
+          <div class="aviso aviso-alerta" style="margin-bottom: 10px">
+            @for (s of r.auditoria.saltos; track s.ticker + s.data) {
+              <div>• <strong>{{ s.ticker }}</strong> {{ s.variacao | pct: true }} de {{ s.anterior | dataBr }} ({{ s.de | brl }}) para {{ s.data | dataBr }} ({{ s.para | brl }}): variação grande para um dia. Pode ser desdobramento/grupamento ou cotação errada — confira.</div>
+            }
+            @for (l of r.auditoria.lacunas; track l.ticker + l.de) {
+              <div>• <strong>{{ l.ticker }}</strong> sem cotação de {{ l.de | dataBr }} a {{ l.ate | dataBr }} ({{ l.dias }} pregões): o valor fica parado e pula quando a cotação volta.</div>
+            }
+          </div>
+        } @else {
+          <div class="pequeno pos" style="margin-bottom: 8px">✓ Nenhum salto acima de 12% num dia e nenhuma falta de cotação por 3 pregões ou mais.</div>
+        }
+        <div class="tabela-wrap"><table>
+          <thead><tr><th>Dia</th><th class="num">Carteira</th><th>Principais responsáveis (fechamento anterior → do dia)</th></tr></thead>
+          <tbody>
+            @for (d of r.auditoria.maioresDias; track d.data) {
+              <tr>
+                <td>{{ d.data | dataBr }}<div class="pequeno suave">vs. {{ d.anterior | dataBr }}</div></td>
+                <td class="num" [class]="cls(d.variacao)">{{ d.variacao | pct: true }}</td>
+                <td class="pequeno">
+                  @for (c of d.contribuicoes; track c.ticker) {
+                    <div><strong>{{ c.ticker }}</strong> {{ c.de | brl }} → {{ c.para | brl }} ({{ c.variacaoAtivo | pct: true }}) =
+                      <span [class]="cls(c.contribuicao)">{{ pp(c.contribuicao) }}</span> na carteira</div>
+                  } @empty { <span class="suave">rendimento do caixa</span> }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table></div>
+
+        <details style="margin-top: 10px" open>
+          <summary>Como esta simulação é calculada</summary>
+          <ul class="pequeno" style="margin: 6px 0 0; padding-left: 18px; line-height: 1.6">
+            <li>Preços de fechamento oficiais da brapi (buscados de novo a cada dia) e CDI do Banco Central{{ r.cdiDesde ? ' (disponível desde ' + (r.cdiDesde | dataBr) + ')' : '' }}.</li>
+            <li>As estratégias decidem no fechamento de um dia e executam no fechamento do pregão seguinte: nada usa preço que ainda não existia.</li>
+            <li><strong>Só preço:</strong> dividendos e rendimentos não entram. O CDI inclui todos os juros, então ativos que pagam muito provento (FIIs, por exemplo) aparecem abaixo do que de fato renderam.</li>
+            @if (r.partida === 'CENARIO') {
+              <li><strong>Visão em retrospecto:</strong> a partida usa as posições que o cenário tem <em>hoje</em>, compradas a preços de {{ r.inicio | dataBr }}. Mostra como esta carteira teria ido, não como você teria escolhido na época.</li>
+            }
+            @if (r.partida === 'REAL') {
+              <li>A partida é a sua carteira real como ela estava em {{ r.inicio | dataBr }}; renda fixa vira caixa rendendo o % do CDI do cenário.</li>
+            }
+            @if (r.partida === 'ALOCACAO') {
+              <li>A carteira montada compra cotas inteiras no fechamento de {{ r.inicio | dataBr }} (ativo sem cotação nessa data: no primeiro pregão com cotação); a sobra fica em caixa rendendo o % do CDI.</li>
+            }
+            @if (comEstrategias()) {
+            <li>As duas linhas ficam iguais até a primeira operação de alguma estratégia{{ primeiraOp() ? ' (' + (primeiraOp()! | dataBr) + ')' : '' }}.</li>
+            }
+          </ul>
+        </details>
+          }
+        }
+      }
+  `,
+  styles: `
+    .barra-exportar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  `,
+})
+export class ResultadoBacktestComponent {
+  readonly r = input<ResultadoBacktest | null>(null);
+  /** Nome da simulação (para o resumo e o arquivo). */
+  readonly titulo = input<string>('');
+  protected readonly copiado = signal<string | null>(null);
+  protected readonly nomeOp: Record<string, string> = { COMPRA: 'Compra', VENDA: 'Venda', APORTE: 'Aporte', RETIRADA: 'Retirada', PROVENTO: 'Provento' };
+
+  private readonly colunas: Coluna<ResultadoBacktest['operacoes'][number]>[] = [
+    { titulo: 'Data', valor: (o) => dataTxt(o.data) },
+    { titulo: 'Operação', valor: (o) => this.nomeOp[o.tipo] ?? o.tipo },
+    { titulo: 'Ativo', valor: (o) => o.ticker },
+    { titulo: 'Quantidade', valor: (o) => (o.quantidade ? numBr(o.quantidade, 4).replace(/,?0+$/, '') : '') },
+    { titulo: 'Preço', valor: (o) => numBr(o.preco) },
+    { titulo: 'Valor', valor: (o) => numBr(o.valor) },
+    { titulo: 'Custos', valor: (o) => numBr(o.taxas) },
+    { titulo: 'Lucro', valor: (o) => numBr(o.lucro) },
+    { titulo: 'Estratégia', valor: (o) => o.estrategia },
+    { titulo: 'Motivo', valor: (o) => o.motivo },
+  ];
+
+  private avisar(texto: string) {
+    this.copiado.set(texto);
+    setTimeout(() => this.copiado.set(null), 2500);
+  }
+  /** Do mais antigo para o mais novo (melhor para analisar). */
+  private ops() {
+    return [...(this.r()?.operacoes ?? [])].sort((a, b) => a.data.localeCompare(b.data) || (a.id ?? 0) - (b.id ?? 0));
+  }
+  protected async copiarTabela() {
+    this.avisar((await copiarTexto(tabelaTSV(this.ops(), this.colunas))) ? 'Copiado ✓ — cole no Excel/Sheets' : 'Não consegui copiar');
+  }
+  protected async copiarComResumo() {
+    const r = this.r();
+    if (!r) return;
+    const pct = (x: number | null | undefined) => (x === null || x === undefined ? '—' : `${x >= 0 ? '+' : ''}${numBr(x * 100)}%`);
+    const brl = (x: number) => `R$ ${numBr(x)}`;
+    const com = r.comEstrategias.metricas;
+    const sem = r.semEstrategias.metricas;
+    const params = (p?: Record<string, unknown>) =>
+      Object.entries(p ?? {})
+        .map(([k, v]) => `${k}=${Array.isArray(v) ? v.map((x) => (typeof x === 'object' ? Object.values(x as object).join(' ') : x)).join(', ') : v}`)
+        .join('; ');
+    const linhas = [
+      `BACKTEST${this.titulo() ? ` — ${this.titulo()}` : ''}`,
+      `Período: ${dataTxt(r.inicio)} a ${dataTxt(r.fim)}`,
+      `Partida: ${this.nomePartida[r.partida]} — ${brl(r.capitalInicial)}`,
+      `Resultado com estratégias: ${pct(com?.rentabilidade)} | sem estratégias (manter): ${pct(sem?.rentabilidade)} | CDI: ${pct(com?.cdiPeriodo)}`,
+      `Maior queda: com ${pct(com?.drawdownMaximo)} / sem ${pct(sem?.drawdownMaximo)} | volatilidade a.a.: ${com?.volatilidadeAnual === undefined ? '—' : numBr(com.volatilidadeAnual * 100) + '%'}`,
+      `Patrimônio final: ${brl(r.patrimonioFinal)}${r.precisao?.aportesEstrategias ? ` (inclui ${brl(r.precisao.aportesEstrategias)} de aportes)` : ''}`,
+      '',
+      'Estratégias:',
+      ...(r.estrategias.length
+        ? r.estrategias.map((e) => `- ${e.nome} (${e.nomeTipo})${e.ajustada ? ' [parâmetros ajustados na simulação]' : ''}: ${params(e.parametros)} — ${e.operacoes} operações, lucro realizado ${brl(e.lucroRealizado)}`)
+        : ['- nenhuma (só mantém a partida)']),
+    ];
+    if (r.precisao?.porAtivo.length) {
+      linhas.push('', 'Resultado por ativo (com estratégias | sem | diferença | variação do preço):');
+      for (const a of r.precisao.porAtivo) linhas.push(`- ${a.ticker}: ${brl(a.com)} | ${brl(a.sem)} | ${brl(a.diferenca)} | ${pct(a.variacaoPreco)}`);
+      linhas.push(`- Caixa (CDI): ${brl(r.precisao.caixa.com)} | ${brl(r.precisao.caixa.sem)} | ${brl(r.precisao.caixa.diferenca)}`);
+    }
+    linhas.push('', 'Observações: só preço (sem proventos); valores brutos de IR; execução no fechamento do pregão seguinte à decisão.', '');
+    linhas.push(`Operações (${r.operacoes.length}), separadas por tabulação:`, tabelaTSV(this.ops(), this.colunas));
+    this.avisar((await copiarTexto(linhas.join('\n'))) ? 'Resumo + operações copiados ✓' : 'Não consegui copiar');
+  }
+  protected baixarCsv() {
+    const r = this.r();
+    if (!r) return;
+    baixarArquivo(`${nomeArquivo(`backtest ${this.titulo() || ''} ${r.inicio} a ${r.fim ?? ''}`)}.csv`, tabelaCSV(this.ops(), this.colunas));
+    this.avisar('CSV baixado ✓');
+  }
+  protected readonly cls = sinalClasse;
+  protected readonly aba = signal<'resumo' | 'ativos' | 'operacoes' | 'precisao'>('resumo');
+  protected readonly abas = computed(() => [
+    { id: 'resumo' as const, rotulo: 'Resumo' },
+    { id: 'ativos' as const, rotulo: 'Por ativo' },
+    ...(this.comEstrategias() ? [{ id: 'operacoes' as const, rotulo: 'Operações' }] : []),
+    { id: 'precisao' as const, rotulo: 'Precisão e dados' },
+  ]);
+  /** Saltos e lacunas nas cotações (aparecem como alerta na aba). */
+  protected readonly alertasDados = computed(() => (this.r()?.auditoria.saltos.length ?? 0) + (this.r()?.auditoria.lacunas.length ?? 0));
+  protected readonly abs = Math.abs;
+  protected readonly nomePartida = NOME_PARTIDA;
+
+  constructor() {
+    effect(() => {
+      this.r();
+      untracked(() => this.aba.set('resumo'));
+    });
+  }
+
+  /** Houve estratégias na simulação (senão é só a carteira de partida mantida). */
+  protected readonly comEstrategias = computed(() => (this.r()?.estrategias.length ?? 0) > 0);
+
+  /** Data da primeira operação feita por alguma estratégia. */
+  protected readonly primeiraOp = computed(() => {
+    const ops = this.r()?.operacoes ?? [];
+    return ops.length ? ops.map((o) => o.data).sort()[0] : null;
+  });
+
+  protected pp(x: number): string {
+    return `${x >= 0 ? '+' : ''}${(x * 100).toFixed(2).replace('.', ',')} p.p.`;
+  }
+
+  protected readonly diferenca = computed(() => {
+    const r = this.r();
+    const a = r?.comEstrategias.metricas?.rentabilidade;
+    const b = r?.semEstrategias.metricas?.rentabilidade;
+    return a === undefined || b === undefined ? null : a - b;
+  });
+
+  protected readonly grafico = computed(() => {
+    const r = this.r();
+    if (!r || r.comEstrategias.pontos.length < 2) return null;
+    const datas = r.comEstrategias.pontos.map((p) => p.data);
+    const mapa = (pts: { data: string; cota: number }[]) => {
+      const m = new Map(pts.map((p) => [p.data, p.cota]));
+      return datas.map((d) => m.get(d) ?? null);
+    };
+    const valores = new Map(r.comEstrategias.pontos.map((p) => [p.data, p.valor]));
+    return {
+      type: 'line' as const,
+      data: {
+        labels: datas.map((d) => d.split('-').reverse().join('/')),
+        datasets: [
+          ...(this.comEstrategias()
+            ? [
+                { label: 'Com as estratégias', data: mapa(r.comEstrategias.pontos), borderColor: CORES[0], backgroundColor: CORES[0], borderWidth: 3, pointRadius: 0, tension: 0.1 },
+                { label: 'Sem estratégias (manter)', data: mapa(r.semEstrategias.pontos), borderColor: '#111827', backgroundColor: '#111827', borderWidth: 2, pointRadius: 0, tension: 0.1, borderDash: [6, 3] },
+              ]
+            : [{ label: 'Carteira', data: mapa(r.semEstrategias.pontos), borderColor: CORES[0], backgroundColor: CORES[0], borderWidth: 3, pointRadius: 0, tension: 0.1 }]),
+          { label: 'CDI', data: mapa(r.cdi), borderColor: '#98a2b3', backgroundColor: '#98a2b3', borderWidth: 1.5, pointRadius: 0, tension: 0.1, borderDash: [2, 3], spanGaps: true },
+        ],
+      },
+      options: {
+        interaction: { mode: 'index' as const, intersect: false },
+        plugins: {
+          tooltip: {
+            callbacks: {
+              label: (c: { dataset: { label?: string }; parsed: { y: number }; dataIndex: number }) =>
+                ` ${c.dataset.label}: ${(c.parsed.y - 100 >= 0 ? '+' : '') + (c.parsed.y - 100).toFixed(2).replace('.', ',')}%` +
+                (c.dataset.label === 'Com as estratégias' || c.dataset.label === 'Carteira' ? ` · ${fmtBRL(valores.get(datas[c.dataIndex]))}` : ''),
+            },
+          },
+        },
+        scales: { x: { ticks: { maxTicksLimit: 8 } } },
+      },
+    };
+  });
+}

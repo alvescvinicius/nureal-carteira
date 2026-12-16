@@ -1,0 +1,23 @@
+# Liga só o container do site ao Traefik que já roda no servidor (rede nureal-network),
+# em https://DOMINIO/CAMINHO/ (ex.: https://nureal.com.br/carteira/), sem mexer no site que já atende em DOMINIO.
+# O deploy/publicar.sh usa este arquivo quando o .env.producao tem TRAEFIK=true.
+services:
+  web:
+    build:
+      args:
+        BASE_HREF: ${CAMINHO:?defina CAMINHO no .env.producao, por exemplo /carteira}/
+    networks: [default, nureal-network]
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=nureal-network"
+      - "traefik.http.routers.carteira.entrypoints=websecure"
+      - "traefik.http.routers.carteira.rule=Host(`${DOMINIO}`) && (Path(`${CAMINHO}`) || PathPrefix(`${CAMINHO}/`))"
+      - "traefik.http.routers.carteira.priority=1000"
+      - "traefik.http.routers.carteira.tls.certresolver=letsencrypt"
+      - "traefik.http.middlewares.carteira-caminho.stripprefix.prefixes=${CAMINHO}"
+      - "traefik.http.routers.carteira.middlewares=carteira-caminho,default-chain@file"
+      - "traefik.http.services.carteira.loadbalancer.server.port=80"
+
+networks:
+  nureal-network:
+    external: true

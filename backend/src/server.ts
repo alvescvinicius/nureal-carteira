@@ -1,0 +1,26 @@
+import { env } from './config/env';
+import { migrate } from './db/migrate';
+import { criarApp } from './app';
+import { agendarExecucaoAutomatica, preencherCustoDosClones } from './services/laboratorio.service';
+import { garantirPrimeiroUsuario } from './services/auth.service';
+
+async function main() {
+  await migrate(); // garante o schema na subida
+  if (env.auth.obrigatorio && (!env.auth.segredo || env.auth.segredo.length < 32)) {
+    throw new Error('LOGIN_OBRIGATORIO=true exige SESSAO_SEGREDO com 32+ caracteres aleatórios.');
+  }
+  const aviso = await garantirPrimeiroUsuario();
+  if (aviso) console.log(aviso);
+  const clones = await preencherCustoDosClones().catch((e) => {
+    console.error('Não consegui ajustar o custo dos clones:', e);
+    return 0;
+  });
+  if (clones) console.log(`Preço médio real aplicado a ${clones} posição(ões) de cenários clonados.`);
+  criarApp().listen(env.port, () => console.log(`API da carteira em http://localhost:${env.port}/api`));
+  agendarExecucaoAutomatica(); // estratégias dos cenários rodam sozinhas a cada pregão fechado
+}
+
+main().catch((e) => {
+  console.error('Falha ao iniciar:', e);
+  process.exit(1);
+});

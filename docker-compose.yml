@@ -1,0 +1,20 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: carteira-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: carteira
+      MYSQL_USER: carteira
+      MYSQL_PASSWORD: carteira
+      TZ: America/Sao_Paulo
+    ports:
+      - "3316:3306"
+    volumes:
+      - carteira-mysql:/var/lib/mysql
+      - ./docker/mysql-init.sql:/docker-entrypoint-initdb.d/01-grants.sql:ro
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+
+volumes:
+  carteira-mysql:

@@ -1,0 +1,10 @@
+node_modules
+dist
+.env
+*.log
+
+# Publicação: segredos, backups e extratos pessoais nunca vão para o Git
+.env.producao
+backups/
+/*.xlsx
+/*.csv

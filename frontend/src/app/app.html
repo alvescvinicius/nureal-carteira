@@ -1,0 +1,39 @@
+@if (semMoldura()) {
+  <router-outlet />
+} @else {
+  <div class="app" [class.menu-aberto]="menuAberto()">
+    <!-- Celular: barra no topo com o botão do menu -->
+    <header class="topo-movel">
+      <button class="btn-menu" type="button" (click)="menuAberto.set(!menuAberto())" [attr.aria-expanded]="menuAberto()" aria-label="Menu">☰</button>
+      <a class="marca" routerLink="/painel"><span class="logo">C</span></a>
+      <span class="titulo-movel">{{ tituloAtual() }}</span>
+    </header>
+    <div class="veu" (click)="menuAberto.set(false)"></div>
+
+    <aside class="lateral">
+      <a class="marca" routerLink="/painel" (click)="menuAberto.set(false)"><span class="logo">C</span><span>Carteira B3</span></a>
+      <nav>
+        @for (item of menu; track item.rota) {
+          <a [routerLink]="item.rota" routerLinkActive="ativo" (click)="menuAberto.set(false)">{{ item.rotulo }}</a>
+        }
+      </nav>
+      <div class="ano">
+        <label for="ano-ref">Ano de referência</label>
+        <select id="ano-ref" #sel (change)="anos.ano.set(+sel.value)">
+          @for (a of anos.opcoes; track a) {
+            <option [value]="a" [selected]="a === anos.ano()">{{ a }}</option>
+          }
+        </select>
+        @if (auth.estado()?.usuario; as u) {
+          <div class="usuario">
+            <a routerLink="/conta" routerLinkActive="ativo" (click)="menuAberto.set(false)">{{ u }}</a>
+            <button class="btn-link" type="button" (click)="sair()">Sair</button>
+          </div>
+        }
+      </div>
+    </aside>
+    <main class="conteudo">
+      <router-outlet />
+    </main>
+  </div>
+}
