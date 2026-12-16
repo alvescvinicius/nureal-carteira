@@ -294,6 +294,29 @@ export function reproduzir(ops: OperacaoVirtual[], cdi: IndiceCdi, ate?: string)
   return { livro, erro: null };
 }
 
+/**
+ * Quanto dá para gastar numa compra em `data`, em reais. `caixa` é o saldo do dia; `disponivel` é
+ * o que pode sair dele sem deixar sem dinheiro as operações já registradas depois (compras e retiradas futuras).
+ */
+export function caixaParaCompra(ops: OperacaoVirtual[], cdi: IndiceCdi, data: string): { caixa: number; disponivel: number } {
+  const { livro } = reproduzir(ops.filter((o) => o.data <= data && !(o.data === data && o.tipo === 'RETIRADA')), cdi, data);
+  const teto = Math.max(0, Math.floor(livro.caixa * 100 + EPS));
+  const cabe = (centavos: number) => {
+    const valor = centavos / 100;
+    const teste: OperacaoVirtual = { data, tipo: 'COMPRA', ticker: '?', quantidade: 1, preco: valor, valor, taxas: 0, origem: 'MANUAL' };
+    return !reproduzir([...ops, teste], cdi).erro;
+  };
+  let lo = 0;
+  let hi = teto;
+  if (teto > 0 && cabe(teto)) lo = teto;
+  while (lo < hi - 1) {
+    const m = Math.floor((lo + hi) / 2);
+    if (cabe(m)) lo = m;
+    else hi = m;
+  }
+  return { caixa: teto / 100, disponivel: lo / 100 };
+}
+
 /* ---------- Série diária e cotas ---------- */
 
 export interface PontoSerie {

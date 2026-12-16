@@ -4,7 +4,7 @@ import { calcularCarteira } from '../domain/carteira';
 import { ObsCdi } from '../domain/cdi';
 import { definicao, ESTRATEGIAS, executarEstrategias, gerarCombinacoes, MemoriaExecucao } from '../domain/estrategias';
 import {
-  amostrar, auditarSimulacao, decomporResultado, evolucaoAtivos, calcularCotas, calcularMetricas, criarIndiceCdi, diasUteis, diaUtilAnterior, Livro, Metricas, OperacaoVirtual, ordenarOps, PontoCota,
+  amostrar, auditarSimulacao, caixaParaCompra, decomporResultado, evolucaoAtivos, calcularCotas, calcularMetricas, criarIndiceCdi, diasUteis, diaUtilAnterior, Livro, Metricas, OperacaoVirtual, ordenarOps, PontoCota,
   INDICES, janelasRentabilidade, rebasear, serieCdi, rentabilidadeMensal, rentabilidadePorJanela, reproduzir, serieIndiceCdi, seriePreco, serieVirtual,
   TabelaPrecos, TipoOpVirtual, variacaoAtivoPorJanela,
 } from '../domain/laboratorio';
@@ -480,6 +480,23 @@ export async function registrarOperacao(carteiraId: number, d: NovaOperacao) {
     await inserirOps(c, carteiraId, [op]);
     return op;
   });
+}
+
+/** Dados para comprar por valor: cotação do dia (null se não houver), custo do cenário e quanto do caixa dá para usar. */
+export async function limiteDeCompra(carteiraId: number, d: { data?: string; ticker?: string }) {
+  const hoje = hojeISO();
+  const data = d.data ?? hoje;
+  if (data > hoje) throw erro(400, 'A data não pode ser no futuro.');
+  const cv = await buscarCarteira(carteiraId);
+  if (data < cv.dataInicio) throw erro(400, `A carteira começa em ${cv.dataInicio}.`);
+  const ticker = d.ticker?.trim().toUpperCase();
+  const [ops, cdi, precos] = await Promise.all([listarOps(carteiraId), listarCdi(), ticker ? carregarPrecos(hoje) : null]);
+  return {
+    ...caixaParaCompra(ops, criarIndiceCdi(cdi, cv.caixaPctCdi), data),
+    custoOperacaoPct: cv.custoOperacaoPct,
+    preco: (ticker && precos?.em(ticker, data)) || null,
+    dataPreco: (ticker && precos?.dataEm(ticker, data)) || null,
+  };
 }
 
 export async function excluirOperacao(carteiraId: number, opId: number) {

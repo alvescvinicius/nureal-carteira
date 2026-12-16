@@ -2,7 +2,8 @@ import { recurso } from '../core/atualizacao';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { msgErro } from '../core/api.service';
-import { DetalheCenario, Estrategia, EstrategiaNoCenario, LAB, LaboratorioService, OperacaoVirtual, PosicaoVirtual, Proposta, Rentabilidade, resumoParametros, TipoEstrategia, TipoOpVirtual } from '../core/laboratorio';
+import { DetalheCenario, Estrategia, EstrategiaNoCenario, LAB, LaboratorioService, LimiteCompra, OperacaoVirtual, PosicaoVirtual, Proposta, Rentabilidade, resumoParametros, TipoEstrategia, TipoOpVirtual } from '../core/laboratorio';
+import { comprarPorValor, ModoCompra, MODOS_COMPRA, numero } from '../core/compra';
 import { baseDoPeriodo, NOME_PERIODO, Opcao, PERIODO_PADRAO, PERIODOS_TELA, PeriodoTela } from '../core/periodo';
 import { AcaoTela, TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../shared/estado.component';
@@ -242,17 +243,37 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
             @if (ehNegocio()) {
               <div class="campo" style="flex: 1 1 100%"><label for="o-t">Ativo</label><input id="o-t" type="text" list="o-ativos" autocapitalize="characters" autocomplete="off" style="text-transform: uppercase" [value]="op().ticker" #t (input)="setOp('ticker', t.value)" />
                 <datalist id="o-ativos">@for (p of v.posicoes; track p.ticker) { <option [value]="p.ticker"></option> }</datalist></div>
+              @if (op().tipo === 'COMPRA') { <app-segmentos class="inteiro" rotulo="Como comprar" [opcoes]="modosCompra" [valor]="modoCompra()" (valorChange)="mudarModoCompra($event)" /> }
+              @if (porValor()) {
+                <div class="campo inteiro"><label for="o-r">Quanto usar (R$) @if (limite(); as l) { · {{ l.disponivel | brl }} disponíveis }</label><input id="o-r" type="number" inputmode="decimal" min="0" step="0.01" [value]="orcamento() ?? orcamentoTxt()" #r (input)="digitarOrcamento(r.value)" />
+                  <div class="atalhos-valor">@for (f of fatias; track f) { <button type="button" [class.ativo]="fatia() === f" [attr.aria-pressed]="fatia() === f" [disabled]="limite()?.disponivel === 0" (click)="usarFatia(f)">{{ f }}%</button> }</div></div>
+              } @else {
               <div class="campo"><label for="o-q">Quantidade @if (op().tipo === 'VENDA' && qtdEmCarteira() !== null) { (tem {{ qtdEmCarteira() | qtd }}) }</label><input id="o-q" type="number" inputmode="numeric" min="0" step="1" [value]="op().quantidade" #q (input)="setOp('quantidade', q.value)" /></div>
-              <div class="campo"><label for="o-p">Preço</label><input id="o-p" type="number" inputmode="decimal" min="0" step="0.01" placeholder="cotação do dia" [value]="op().preco" #pr (input)="setOp('preco', pr.value)" /></div>
+              }
+              <div class="campo"><label for="o-p">Preço</label><input id="o-p" type="number" inputmode="decimal" min="0" step="0.01" [placeholder]="porValor() && limite()?.preco ? (limite()!.preco | brl) : 'cotação do dia'" [value]="op().preco" #pr (input)="setOp('preco', pr.value)" /></div>
             } @else {
               @if (op().tipo === 'PROVENTO') { <div class="campo"><label for="o-tp">Ativo (opcional)</label><input id="o-tp" type="text" autocapitalize="characters" style="text-transform: uppercase" [value]="op().ticker" #tp (input)="setOp('ticker', tp.value)" /></div> }
               <div class="campo"><label for="o-v">Valor (R$)</label><input id="o-v" type="number" inputmode="decimal" min="0" step="0.01" [value]="op().valor" #vv (input)="setOp('valor', vv.value)" /></div>
             }
             <div class="campo"><label for="o-d">Data</label><input id="o-d" type="date" [min]="v.carteira.dataInicio" [max]="hoje" [value]="op().data" #d (input)="setOp('data', d.value)" /></div>
           </div>
+          @if (porValor()) {
+            <div class="conta-compra" aria-live="polite">
+              @if (erroLimite(); as e) { {{ e }} }
+              @else if (!limite()) { Consultando o caixa… }
+              @else if (!op().ticker.trim()) { Informe o ativo para eu calcular quantas cotas cabem. }
+              @else if (!precoCompra()) { Não tenho a cotação desse ativo nesta data. Informe o preço primeiro. }
+              @else if (compra(); as c) {
+                @if (c.quantidade) { <b>{{ c.quantidade | plural: 'cota' : 'cotas' }}</b> · {{ c.total | brl }} · sobra {{ c.sobra | brl }}
+                  <small>{{ precoCompra() | brl }} cada{{ c.custo ? ', com ' + fmt(c.custo) + ' de custo' : '' }}</small> }
+                @else { Não dá para uma cota: precisa de {{ c.minimo | brl }}. }
+              } @else { Escolha quanto do caixa usar. }
+              @if (limite(); as l) { @if (l.caixa - l.disponivel >= 0.02) { <small>O caixa nesse dia era {{ l.caixa | brl }}, mas parte já é usada por operações seguintes.</small> } }
+            </div>
+          }
           @if (erroOp(); as e) { <div class="aviso aviso-erro" style="margin: 12px 0 0">{{ e }}</div> }
           <p class="pequeno suave" style="margin-top: 10px">Não movimenta dinheiro real. Operações que deixariam o caixa ou a posição negativos em algum dia são recusadas.</p>
-          <div rodape class="acoes"><button class="btn btn-primario" type="button" (click)="operar()" [disabled]="ocupado()">{{ ocupado() ? 'Registrando…' : 'Registrar ' + nomeOp[op().tipo].toLowerCase() }}</button></div>
+          <div rodape class="acoes"><button class="btn btn-primario" type="button" (click)="operar()" [disabled]="ocupado() || (porValor() && !limite() && !erroLimite())">{{ ocupado() ? 'Registrando…' : 'Registrar ' + nomeOp[op().tipo].toLowerCase() }}</button></div>
         </app-folha>
       }
       @if (estrategiaAberta(); as e) {
@@ -455,7 +476,8 @@ export class CenarioPage {
   }
   protected operarCom(ticker: string, tipo: TipoOpVirtual) {
     this.posicao.set(null);
-    this.op.update((x) => ({ ...x, ticker, tipo }));
+    this.limparCompra();
+    this.op.update((x) => ({ ...x, ticker, tipo, quantidade: '', preco: '' }));
     this.abrirOperar();
   }
   private avisar(m: { tipo: string; texto: string }) {
@@ -640,7 +662,58 @@ export class CenarioPage {
     const t = this.op().ticker.trim().toUpperCase();
     return t ? (this.res.value()?.posicoes.find((p) => p.ticker === t)?.quantidade ?? 0) : null;
   });
+
+  /* ---- compra por valor: o app calcula as cotas ---- */
+  protected readonly modosCompra = MODOS_COMPRA;
+  protected readonly fatias = [25, 50, 100];
+  protected readonly modoCompra = signal<ModoCompra>('valor');
+  /** Atalho escolhido (% do caixa disponível); null = valor digitado. */
+  protected readonly fatia = signal<number | null>(null);
+  protected readonly orcamentoTxt = signal('');
+  protected readonly porValor = computed(() => this.op().tipo === 'COMPRA' && this.modoCompra() === 'valor');
+  private readonly resLimite = recurso<LimiteCompra>(() => {
+    if (this.folha() !== 'operar' || !this.porValor()) return undefined;
+    const { ticker, data } = this.op();
+    const params: Record<string, string> = {};
+    if (data) params['data'] = data;
+    if (ticker.trim().length >= 4) params['ticker'] = ticker.trim().toUpperCase();
+    return { url: `${LAB}/carteiras/${this.id()}/limite-compra`, params };
+  });
+  protected readonly limite = computed(() => (this.resLimite.hasValue() ? this.resLimite.value() : undefined));
+  protected readonly erroLimite = computed(() => (this.resLimite.error() ? msgErro(this.resLimite.error()) : null));
+  protected readonly orcamento = computed(() => {
+    const f = this.fatia();
+    if (f === null) return numero(this.orcamentoTxt());
+    const l = this.limite();
+    return l ? Math.floor(l.disponivel * f + 1e-6) / 100 : null;
+  });
+  protected readonly precoCompra = computed(() => numero(this.op().preco) ?? this.limite()?.preco ?? null);
+  protected readonly compra = computed(() => {
+    const l = this.limite();
+    return l ? comprarPorValor(this.orcamento() ?? 0, this.precoCompra() ?? 0, l.custoOperacaoPct) : null;
+  });
+  protected readonly fmt = fmtBRL;
+  protected usarFatia(f: number) {
+    this.erroOp.set(null);
+    this.fatia.set(f);
+  }
+  protected digitarOrcamento(v: string) {
+    this.erroOp.set(null);
+    this.fatia.set(null);
+    this.orcamentoTxt.set(v);
+  }
+  protected mudarModoCompra(m: ModoCompra) {
+    const q = this.compra()?.quantidade;
+    if (m === 'quantidade' && q) this.setOp('quantidade', String(q));
+    this.modoCompra.set(m);
+  }
+  private limparCompra() {
+    this.fatia.set(null);
+    this.orcamentoTxt.set('');
+  }
+
   protected setOp(k: string, v: string) {
+    this.erroOp.set(null);
     this.op.update((x) => ({ ...x, [k]: v }));
   }
 
@@ -673,16 +746,25 @@ export class CenarioPage {
   protected async operar() {
     const f = this.op();
     this.erroOp.set(null);
+    const c = this.porValor() ? this.compra() : null;
+    if (this.porValor()) {
+      if (!f.ticker.trim()) return this.erroOp.set('Informe o ativo.');
+      if (this.erroLimite()) return this.erroOp.set(this.erroLimite());
+      if (!this.precoCompra()) return this.erroOp.set('Informe o preço.');
+      if (!c) return this.erroOp.set('Escolha quanto do caixa usar.');
+      if (!c.quantidade) return this.erroOp.set('O valor escolhido não chega a uma cota.');
+    }
     this.ocupado.set(true);
     try {
       const n = (s: string) => (s.trim() === '' ? undefined : Number(s.replace(',', '.')));
       const r = await this.lab.operar(Number(this.id()), {
         tipo: f.tipo, data: f.data || undefined, ticker: f.ticker.trim() || null,
-        quantidade: this.ehNegocio() ? n(f.quantidade) : undefined, preco: this.ehNegocio() ? n(f.preco) : undefined,
+        quantidade: c ? c.quantidade : this.ehNegocio() ? n(f.quantidade) : undefined, preco: c ? this.precoCompra()! : this.ehNegocio() ? n(f.preco) : undefined,
         valor: this.ehNegocio() ? undefined : n(f.valor),
       });
       this.avisar({ tipo: 'aviso-ok', texto: `${NOME_OP[r.tipo]} registrada: ${r.ticker ? r.ticker + ' ' : ''}${r.quantidade ? r.quantidade + ' × ' + fmtBRL(r.preco) + ' = ' : ''}${fmtBRL(r.valor)}.` });
       this.op.update((x) => ({ ...x, quantidade: '', preco: '', valor: '' }));
+      this.limparCompra();
       this.folha.set(null);
       this.res.reload();
     } catch (e) {

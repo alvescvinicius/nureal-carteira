@@ -104,6 +104,11 @@ laboratorioRoutes.delete('/carteiras/:id', async (req, res) => {
   res.status(204).end();
 });
 
+laboratorioRoutes.get('/carteiras/:id/limite-compra', async (req, res) => {
+  const q = validar(z.object({ data: data.optional(), ticker: z.string().trim().max(80).optional() }), req.query);
+  res.json(await lab.limiteDeCompra(validar(id, req.params.id), q));
+});
+
 laboratorioRoutes.post('/carteiras/:id/operacoes', async (req, res) => {
   const body = validar(
     z.object({

@@ -516,6 +516,15 @@ details.card.recolhivel[open] > summary { margin-bottom: 14px; }
   button.ativo { background: #fff; color: var(--texto); box-shadow: 0 1px 3px rgba(17, 19, 17, 0.14); }
   button:focus-visible { outline: 2px solid var(--nureal-verde); } }
 app-segmentos, app-mes { display: block; margin-bottom: 12px; }
+.form-linha > .inteiro { flex: 1 1 100% !important; margin-bottom: 0; }
+/* Compra por valor: atalhos do caixa e a conta pronta */
+.atalhos-valor { display: flex; gap: 8px;
+  button { flex: 1 1 0; min-height: 40px; border: 1px solid var(--borda); border-radius: 10px; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--texto); cursor: pointer; }
+  button.ativo { border-color: var(--nureal-verde); background: var(--verde-claro); color: var(--nureal-verde-escuro); }
+  button:focus-visible { outline: 2px solid var(--nureal-verde); }
+  button:disabled { opacity: 0.4; cursor: default; } }
+.conta-compra { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--hover); font-size: 14px; font-variant-numeric: tabular-nums;
+  b { font-size: 16px; } small { display: block; margin-top: 2px; font-size: 12px; color: var(--suave); } }
 .passo-mes { display: flex; align-items: center; justify-content: space-between; border-radius: 12px; background: #e9ebe5; strong { font-size: 14px; } }
 
 /* Destaque da tela: um número principal e uma faixa de números de apoio */

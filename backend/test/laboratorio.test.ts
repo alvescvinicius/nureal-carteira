@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  auditarSimulacao, decomporResultado, evolucaoAtivos, calcularCotas, calcularMetricas, criarIndiceCdi, diasUteis, diaUtilAnterior, OperacaoVirtual, rebasear, reproduzir,
+  auditarSimulacao, caixaParaCompra, decomporResultado, evolucaoAtivos, calcularCotas, calcularMetricas, criarIndiceCdi, diasUteis, diaUtilAnterior, OperacaoVirtual, rebasear, reproduzir,
   serieIndiceCdi, seriePreco, serieVirtual, TabelaPrecos,
 } from '../src/domain/laboratorio';
 import { executarEstrategia, executarEstrategias, definicao, gerarCombinacoes, pregoesAntes } from '../src/domain/estrategias';
@@ -29,6 +29,22 @@ describe('índice do CDI', () => {
     expect(i100.fator('2026-01-02', '2026-01-05')).toBeCloseTo(1.0005, 12);
     expect(criarIndiceCdi(obs, 50).fator('2026-01-01', '2026-01-02')).toBeCloseTo(1.00025, 12);
     expect(criarIndiceCdi(obs, 0).fator('2026-01-01', '2026-01-05')).toBe(1);
+  });
+});
+
+describe('caixa para compra', () => {
+  it('sem nada depois, é todo o caixa do dia', () => {
+    expect(caixaParaCompra([aporte('2026-01-02', 1000), compra('2026-01-03', 'X', 10, 30.5)], semCdi, '2026-01-05')).toEqual({ caixa: 695, disponivel: 695 });
+  });
+  it('reserva o que as operações seguintes já gastam e não conta aporte futuro', () => {
+    const ops = [aporte('2026-01-02', 1000), compra('2026-01-10', 'X', 10, 60), aporte('2026-01-20', 5000)];
+    const r = caixaParaCompra(ops, semCdi, '2026-01-05');
+    expect(r.caixa).toBe(1000);
+    expect(r.disponivel).toBeCloseTo(400, 1);
+    expect(reproduzir([...ops, compra('2026-01-05', 'Y', 1, r.disponivel)], semCdi).erro).toBeNull();
+  });
+  it('é zero antes do primeiro aporte', () => {
+    expect(caixaParaCompra([aporte('2026-01-02', 1000)], semCdi, '2026-01-01')).toEqual({ caixa: 0, disponivel: 0 });
   });
 });
 

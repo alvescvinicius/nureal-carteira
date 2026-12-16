@@ -3,6 +3,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { API, ApiService, msgErro } from '../core/api.service';
 import { Categoria, CATEGORIAS, Movimentacao, PaginaMovimentacoes } from '../core/models';
+import { comprarPorValor, ModoCompra, MODOS_COMPRA, numero } from '../core/compra';
 import { mesAtual, Opcao } from '../core/periodo';
 import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../shared/estado.component';
@@ -104,15 +105,28 @@ const DICAS: Partial<Record<Categoria, string>> = {
             <select id="m-cat" #b (change)="set('categoria', b.value)">@for (c of lancamento; track c) { <option [value]="c" [selected]="c === f().categoria">{{ nomeCategoria(c) }}</option> }</select></div>
           <div class="campo"><label for="m-tk">Ativo</label><input id="m-tk" type="text" autocapitalize="characters" autocomplete="off" style="text-transform: uppercase" [value]="f().ticker" #c (input)="set('ticker', c.value)" /></div>
           <div class="campo"><label for="m-data">Data</label><input id="m-data" type="date" [value]="f().data" #a (input)="set('data', a.value)" /></div>
+          @if (f().categoria === 'COMPRA') { <app-segmentos class="inteiro" rotulo="Como comprar" [opcoes]="modosCompra" [valor]="modoCompra()" (valorChange)="mudarModoCompra($event)" /> }
+          @if (porValor()) {
+            <div class="campo"><label for="m-r">Quanto usar (R$)</label><input id="m-r" type="number" inputmode="decimal" min="0" step="0.01" [value]="orcamento()" #r (input)="orcamento.set(r.value)" /></div>
+          } @else {
           <div class="campo"><label for="m-q">Quantidade</label><input id="m-q" type="number" inputmode="decimal" min="0" step="any" [value]="f().quantidade" #d (input)="set('quantidade', d.value)" /></div>
+          }
           @if (f().categoria === 'COMPRA' || f().categoria === 'VENDA') {
             <div class="campo"><label for="m-p">Preço unitário</label><input id="m-p" type="number" inputmode="decimal" min="0" step="any" [value]="f().preco" #e (input)="set('preco', e.value)" /></div>
             <div class="campo"><label for="m-t">Taxas</label><input id="m-t" type="number" inputmode="decimal" min="0" step="any" [value]="f().taxas" #h (input)="set('taxas', h.value)" /></div>
           }
-          <div class="campo"><label for="m-v">Valor total</label><input id="m-v" type="number" inputmode="decimal" min="0" step="any" [value]="f().valor" #g (input)="set('valor', g.value)" /></div>
+          @if (!porValor()) { <div class="campo"><label for="m-v">Valor total</label><input id="m-v" type="number" inputmode="decimal" min="0" step="any" [value]="f().valor" #g (input)="set('valor', g.value)" /></div> }
           <div class="campo"><label for="m-a">Alíquota de IR (%), só renda fixa</label><input id="m-a" type="number" inputmode="decimal" min="0" max="100" step="0.01" [value]="f().aliquota" #i (input)="set('aliquota', i.value)" /></div>
         </div>
-        <p class="pequeno suave" style="margin-top: 10px">{{ dica() }}</p>
+        @if (porValor()) {
+          <div class="conta-compra" aria-live="polite">
+            @if (!precoCompra()) { Informe o preço unitário para eu calcular quantas cotas cabem. }
+            @else if (compra(); as c) {
+              @if (c.quantidade) { <b>{{ c.quantidade | plural: 'cota' : 'cotas' }}</b> · {{ c.total | brl }} · sobra {{ c.sobra | brl }} @if (c.custo) { <small>Já com {{ c.custo | brl }} de taxas</small> } }
+              @else { Não dá para uma cota: precisa de {{ c.minimo | brl }}. }
+            } @else { Informe quanto quer usar. }
+          </div>
+        } @else { <p class="pequeno suave" style="margin-top: 10px">{{ dica() }}</p> }
         @if (erro(); as e) { <div class="aviso aviso-erro" style="margin: 0">{{ e }}</div> }
         <div rodape class="acoes"><button class="btn btn-primario" type="button" (click)="salvar()">Salvar</button></div>
       </app-folha>
@@ -192,7 +206,21 @@ export class MovimentacoesPage {
   protected readonly f = signal({ data: hojeISO(), categoria: 'COMPRA' as Categoria, ticker: '', quantidade: '', preco: '', valor: '', taxas: '', aliquota: '' });
   protected readonly dica = computed(() => DICAS[this.f().categoria] ?? '');
 
+  /* ---- compra por valor: o app calcula as cotas ---- */
+  protected readonly modosCompra = MODOS_COMPRA;
+  protected readonly modoCompra = signal<ModoCompra>('quantidade');
+  protected readonly orcamento = signal('');
+  protected readonly porValor = computed(() => this.f().categoria === 'COMPRA' && this.modoCompra() === 'valor');
+  protected readonly precoCompra = computed(() => numero(this.f().preco));
+  protected readonly compra = computed(() => comprarPorValor(numero(this.orcamento()) ?? 0, this.precoCompra() ?? 0, 0, Math.max(0, numero(this.f().taxas) ?? 0)));
+  protected mudarModoCompra(m: ModoCompra) {
+    const q = this.compra()?.quantidade;
+    if (m === 'quantidade' && q) this.f.update((x) => ({ ...x, quantidade: String(q), valor: '' }));
+    this.modoCompra.set(m);
+  }
+
   protected set(k: string, v: string) {
+    this.erro.set(null);
     this.f.update((x) => ({ ...x, [k]: v }));
   }
 
@@ -201,15 +229,21 @@ export class MovimentacoesPage {
     const n = (s: string) => (s === '' ? null : Number(s.replace(',', '.')));
     const ticker = f.ticker.trim().toUpperCase();
     if (!ticker || !f.data) return this.erro.set('Informe a data e o ativo.');
-    if (n(f.quantidade) === null && n(f.valor) === null) return this.erro.set('Informe a quantidade ou o valor.');
+    const c = this.porValor() ? this.compra() : null;
+    if (this.porValor()) {
+      if (!this.precoCompra()) return this.erro.set('Informe o preço unitário.');
+      if (!c) return this.erro.set('Informe quanto quer usar.');
+      if (!c.quantidade) return this.erro.set('O valor informado não chega a uma cota.');
+    } else if (n(f.quantidade) === null && n(f.valor) === null) return this.erro.set('Informe a quantidade ou o valor.');
     this.erro.set(null);
     try {
       await this.api.criarMovimentacao({
-        data: f.data, categoria: f.categoria, ticker, quantidade: n(f.quantidade) ?? 0,
-        preco: n(f.preco), valor: n(f.valor), taxas: n(f.taxas) ?? 0,
+        data: f.data, categoria: f.categoria, ticker, quantidade: c ? c.quantidade : (n(f.quantidade) ?? 0),
+        preco: n(f.preco), valor: c ? Math.round(c.quantidade * n(f.preco)! * 100) / 100 : n(f.valor), taxas: n(f.taxas) ?? 0,
         ...(n(f.aliquota) !== null ? { aliquotaIr: n(f.aliquota)! / 100 } : {}),
       });
       this.f.set({ ...f, ticker: '', quantidade: '', preco: '', valor: '', taxas: '', aliquota: '' });
+      this.orcamento.set('');
       this.folha.set(null);
       this.tela.avisar('Lançamento salvo.');
       this.res.reload();

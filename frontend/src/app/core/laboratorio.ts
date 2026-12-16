@@ -200,6 +200,15 @@ export interface Proposta {
   }[];
 }
 
+/** Para comprar por valor: caixa utilizável na data, cotação (se houver) e custo do cenário. */
+export interface LimiteCompra {
+  caixa: number;
+  disponivel: number;
+  custoOperacaoPct: number;
+  preco: number | null;
+  dataPreco: string | null;
+}
+
 export interface Execucao {
   novas: number;
   processadoAte: string | null;
