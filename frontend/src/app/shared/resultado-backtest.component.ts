@@ -65,7 +65,7 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
         @if (grafico(); as cfg) { <app-grafico [config]="cfg" [altura]="280" /> }
                 <p class="pequeno suave" style="margin: 6px 0 0">{{ modoGrafico() === 'pct'
                   ? 'Rentabilidade acumulada desde a partida: aportes e retiradas não contam como ganho (por isso o % pode ser diferente do patrimônio).'
-                  : 'Patrimônio em reais: inclui os aportes feitos no período. O CDI é o que a partida renderia só no CDI.' }}</p>
+                  : 'Patrimônio em reais, com os mesmos aportes nas três linhas: quanto o mesmo dinheiro teria virado com as estratégias, parado ou no CDI.' }}</p>
               </div>
               <div>
                 <h3>Resultado final por ativo</h3>
@@ -417,10 +417,23 @@ export class ResultadoBacktestComponent {
     const emReais = this.modoGrafico() === 'brl';
     const datas = r.comEstrategias.pontos.map((p) => p.data);
     const partida = r.comEstrategias.pontos[0]?.valor ?? r.capitalInicial;
-    // % = cota − 100; R$ = patrimônio do dia (o CDI em R$ é a partida rendendo só CDI)
-    const mapa = (pts: { data: string; cota: number; valor?: number }[]) => {
-      const m = new Map(pts.map((p) => [p.data, emReais ? (p.valor ?? (partida * p.cota) / 100) : p.cota - 100]));
-      return datas.map((d) => m.get(d) ?? null);
+    // Aportes/retiradas de cada intervalo (o que o patrimônio mudou além do rendimento): em R$, as três linhas os recebem
+    const com = r.comEstrategias.pontos;
+    const fluxos = new Map<string, number>();
+    for (let i = 1; i < com.length; i++) fluxos.set(com[i].data, com[i].valor - (com[i - 1].valor * com[i].cota) / com[i - 1].cota);
+    // % = cota − 100; R$ = partida rendendo como a série + os mesmos aportes (assim as linhas são comparáveis)
+    const mapa = (pts: { data: string; cota: number }[]) => {
+      const m = new Map(pts.map((p) => [p.data, p.cota]));
+      if (!emReais) return datas.map((d) => { const c = m.get(d); return c === undefined ? null : c - 100; });
+      let v = partida;
+      let cAnt: number | undefined;
+      return datas.map((d, i) => {
+        const c = m.get(d);
+        if (c === undefined) return null;
+        if (i > 0 && cAnt !== undefined) v = (v * c) / cAnt + (fluxos.get(d) ?? 0);
+        cAnt = c;
+        return v;
+      });
     };
     const valores = new Map(r.comEstrategias.pontos.map((p) => [p.data, p.valor]));
     return {
