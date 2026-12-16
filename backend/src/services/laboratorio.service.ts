@@ -1452,7 +1452,10 @@ interface Preparacao {
 }
 
 /** Monta o ponto de partida (operações do primeiro dia) e garante cotações e CDI do período. */
-async function prepararBacktest(p: PedidoBacktest): Promise<Preparacao> {
+/** Quanto uma simulação pedida na tela espera pela brapi antes de seguir com o que há no banco. */
+const ESPERA_BACKTEST_MS = 10_000;
+
+async function prepararBacktest(p: PedidoBacktest, esperaMaxMs = ESPERA_BACKTEST_MS): Promise<Preparacao> {
   const hoje = hojeISO();
   const ate = diaUtilAnterior(hoje);
   if (p.inicio >= ate) throw erro(400, 'Escolha uma data de início anterior ao último pregão fechado.');
@@ -1519,7 +1522,7 @@ async function prepararBacktest(p: PedidoBacktest): Promise<Preparacao> {
     : p.partida === 'ALOCACAO' ? alocacao.map((a) => a.ticker) : posicoesCenario.map((x) => x.ticker);
   const tickersEstr = versoes.flatMap((v) => definicao(v.tipo).tickers(definicao(v.tipo).schema.parse(json(v.parametros))));
   const todos = [...new Set([...tickersPartida, ...tickersEstr])];
-  const h = await garantirDados(todos, p.inicio, base, inicioCotacoes(p.inicio, versoes.map((v) => ({ tipo: v.tipo, parametros: json(v.parametros) }))));
+  const h = await garantirDados(todos, p.inicio, base, inicioCotacoes(p.inicio, versoes.map((v) => ({ tipo: v.tipo, parametros: json(v.parametros) }))), esperaMaxMs);
   avisos.push(...h.avisos);
   base = h.base;
   for (const t of todos) {
@@ -1645,7 +1648,7 @@ export async function backtest(p: PedidoBacktest) {
 /** Só as métricas do backtest (com e sem estratégias), sem auditoria, gráficos e operações: barato para muitos cenários. */
 async function backtestResumido(p: PedidoBacktest) {
   const ate = diaUtilAnterior(hojeISO());
-  const { versoes, caixaPct, custoPct, carencia, ops0, base } = await prepararBacktest(p);
+  const { versoes, caixaPct, custoPct, carencia, ops0, base } = await prepararBacktest(p, ESPERA_TELA_MS); // cartões: nunca esperam a brapi
   await new Promise((ok) => setImmediate(ok));
   const cdi = criarIndiceCdi(base.cdiObs, caixaPct);
   const r = executarEstrategias({
@@ -1866,12 +1869,12 @@ export async function simularBacktestSalvo(id: number) {
 export async function cenarioDeBacktest(d: { config: ConfigBacktest; nome: string; descricao?: string | null }) {
   const inicio = resolverInicio(d.config);
   if (Object.keys(d.config.parametros ?? {}).length) {
-    const prepTeste = await prepararBacktest({ ...d.config, inicio });
+    const prepTeste = await prepararBacktest({ ...d.config, inicio }, ESPERA_ATIVO_NOVO_MS);
     if (prepTeste.versoes.some((v) => v.ajustada)) {
       throw erro(400, 'Há parâmetros ajustados só na simulação. Salve-os na estratégia ("Salvar na estratégia") antes de virar cenário.');
     }
   }
-  const prep = await prepararBacktest({ ...d.config, inicio });
+  const prep = await prepararBacktest({ ...d.config, inicio }, ESPERA_ATIVO_NOVO_MS);
   const ops = prep.ops0.map(({ id: _id, ...o }) => o);
   const id = await gravarNovaCarteira(
     {
@@ -1978,7 +1981,7 @@ export async function otimizar(p: PedidoOtimizacao) {
   const hoje = hojeISO();
   const ate = diaUtilAnterior(hoje);
   const inicio = resolverInicio(p.config);
-  const prep = await prepararBacktest({ ...p.config, inicio, versaoIds: [], parametros: {} });
+  const prep = await prepararBacktest({ ...p.config, inicio, versaoIds: [], parametros: {} }, ESPERA_ATIVO_NOVO_MS);
   const ativosAlvo = [...new Set(p.ativos.map((t) => t.trim().toUpperCase()).filter(Boolean))];
   if (!ativosAlvo.length) throw erro(400, 'Informe ao menos um ativo para as estratégias operarem.');
   const desde = inicioCotacoes(inicio, p.tipos.filter((t) => TIPOS_OTIMIZAVEIS.includes(t)).map((t) => ({ tipo: t, parametros: definicao(t).padrao })));
