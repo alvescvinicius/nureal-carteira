@@ -31,7 +31,7 @@ const ESPERA_MS = 800;
   template: `
     <app-segmentos rotulo="Período do backtest" [opcoes]="janelas" [valor]="janela()" (valorChange)="escolherJanela($event)" />
     <div class="bt-montagem">
-      <div class="placar" aria-live="polite" [class.velho]="rodando()">
+      <div class="placar" aria-live="polite" [class.velho]="velho()">
         @if (r(); as x) {
           <div><span>Com estratégias</span><strong [class]="cls(x.comEstrategias.metricas?.rentabilidade)">{{ x.comEstrategias.metricas?.rentabilidade | pct: true }}</strong></div>
           <div><span>Sem estratégias</span><strong>{{ x.semEstrategias.metricas?.rentabilidade | pct: true }}</strong></div>
@@ -70,7 +70,7 @@ const ESPERA_MS = 800;
       }
     </div>
 
-    <section class="card" [class.velho]="rodando()">
+    <section class="card" [class.velho]="velho()">
       <div class="titulo-lista">
         <h2>Resultado</h2>
         <button class="btn btn-mini" type="button" (click)="simular()" [disabled]="rodando() || !config()">{{ rodando() ? 'Simulando…' : 'Simular de novo' }}</button>
@@ -83,7 +83,7 @@ const ESPERA_MS = 800;
     <details class="card recolhivel">
       <summary><h2>Encontrar a melhor estratégia</h2></summary>
       <p class="pequeno suave">Testa centenas de combinações no mesmo período e ponto de partida. "Usar" cria a estratégia e a coloca nesta simulação.</p>
-      <app-otimizador [config]="configSemEstrategias()" [ativosSugeridos]="ativos()" [tiposEstrategia]="tipos.value() ?? []" (escolher)="usarOtimizada($event)" />
+      <app-otimizador [config]="configSemEstrategias()" [situacao]="situacao()" [ativosSugeridos]="ativos()" [tiposEstrategia]="tipos.value() ?? []" (escolher)="usarOtimizada($event)" />
     </details>
 
     @if (partindo()) {
@@ -128,9 +128,9 @@ const ESPERA_MS = 800;
           }
           @if (!e.noCenario) { <li><button type="button" class="perigo" (click)="tirar(e.versaoId)">Tirar da simulação</button></li> }
         </ul>
-        <div rodape class="rodape-placar" [class.velho]="rodando()">
+        <div rodape class="rodape-placar" [class.velho]="velho()">
           @if (r(); as x) {
-            <div class="faixa"><div><span>Com estratégias</span><b [class]="cls(x.comEstrategias.metricas?.rentabilidade)">{{ rodando() ? '…' : (x.comEstrategias.metricas?.rentabilidade | pct: true) }}</b></div>
+            <div class="faixa"><div><span>Com estratégias</span><b [class]="cls(x.comEstrategias.metricas?.rentabilidade)">{{ velho() ? '…' : (x.comEstrategias.metricas?.rentabilidade | pct: true) }}</b></div>
               <div><span>Sem</span><b>{{ x.semEstrategias.metricas?.rentabilidade | pct: true }}</b></div></div>
           }
           <button class="btn btn-primario" type="button" (click)="editando.set(null)">Pronto</button>
@@ -221,6 +221,8 @@ export class BacktestComponent {
   readonly cenarioId = input.required<number>();
   /** Estratégias ativas no cenário: de onde a simulação parte. */
   readonly doCenario = input<EstrategiaDoCenario[]>([]);
+  /** Retrato do cenário (posições, caixa, custo, cotações): quando muda, a simulação que parte dele é refeita. */
+  readonly situacao = input('');
 
   private readonly lab = inject(LaboratorioService);
   private readonly estrategias = recurso<Estrategia[]>(() => `${LAB}/estrategias`);
@@ -262,6 +264,8 @@ export class BacktestComponent {
   protected readonly ocupado = signal(false);
   protected readonly erro = signal<string | null>(null);
   protected readonly r = signal<ResultadoBacktest | null>(null);
+  /** Assinatura da configuração que gerou `r`. */
+  private readonly assinaturaDoResultado = signal<string | null>(null);
 
   private readonly idsCenario = computed(() => this.doCenario().map((e) => e.versaoId));
   private readonly chaveCenario = computed(() => [...this.idsCenario()].sort((a, b) => a - b).join(','));
@@ -277,10 +281,11 @@ export class BacktestComponent {
       const e = this.catalogo().find((x) => x.versaoId === versaoId);
       if (!e) return [];
       const tipo = this.tipoDe(e.tipo);
-      const parametros = this.ajustes()[versaoId] ?? e.parametros;
+      const ajuste = this.ajustes()[versaoId];
+      const parametros = ajuste ?? e.parametros;
       return [{
         id: e.id, versaoId, nome: e.nome, tipo, parametros, resumo: resumoParametros(tipo, parametros),
-        ajustada: !!this.ajustes()[versaoId], noCenario: noCenario.has(versaoId), ligada: this.ligadas().includes(versaoId),
+        ajustada: !!ajuste && JSON.stringify(ajuste) !== JSON.stringify(e.parametros), noCenario: noCenario.has(versaoId), ligada: this.ligadas().includes(versaoId),
       }];
     });
   });
@@ -328,8 +333,10 @@ export class BacktestComponent {
   /** Muda só quando muda algo que altera o resultado (recarregar a tela não dispara outra simulação). */
   private readonly assinatura = computed(() => {
     const c = this.config();
-    return c && JSON.stringify([this.base(), this.cartoes().filter((e) => e.ligada).map((e) => [e.versaoId, e.parametros])]);
+    return c && JSON.stringify([this.base(), this.situacao(), this.cartoes().filter((e) => e.ligada).map((e) => [e.versaoId, e.parametros])]);
   });
+  /** O resultado na tela ainda não é o da configuração escolhida (simulando ou prestes a simular). */
+  protected readonly velho = computed(() => this.rodando() || (!!this.r() && this.assinaturaDoResultado() !== this.assinatura()));
   protected readonly ativos = computed(() => this.r()?.evolucaoAtivos ? this.r()!.posicoesFinais.map((p) => p.ticker) : []);
 
   private pedido = 0;
@@ -340,18 +347,23 @@ export class BacktestComponent {
       clearTimeout(relogio);
       this.pedido++;
     });
-    // Segue o cenário quando as estratégias ativas dele mudam, sem perder o que foi trazido só para a simulação
+    // Segue o cenário quando as estratégias ativas dele mudam, sem perder o que foi ligado, desligado ou trazido aqui
+    let antes: number[] = [];
     effect(() => {
       this.chaveCenario();
       untracked(() => {
-        const trazidasLigadas = this.trazidas().filter((v) => this.ligadas().includes(v));
-        this.ligadas.set([...new Set([...this.idsCenario(), ...trazidasLigadas])]);
+        const ids = this.idsCenario();
+        const ligadas = this.ligadas();
+        const novas = ids.filter((v) => !antes.includes(v));
+        this.ligadas.set([...new Set([...ids, ...this.trazidas()])].filter((v) => novas.includes(v) || ligadas.includes(v)));
+        antes = ids;
       });
     });
     effect(() => {
       const a = this.assinatura();
       clearTimeout(relogio);
       if (a) relogio = setTimeout(() => void this.simular(), untracked(this.r) ? ESPERA_MS : 0);
+      else untracked(() => this.limpar()); // nada a simular: o resultado anterior não vale mais
     });
   }
 
@@ -450,7 +462,7 @@ export class BacktestComponent {
       await this.lab.atualizarEstrategia(e.id, { parametros: e.parametros, reprocessar: true });
       this.desfazer(v);
       return `Parâmetros salvos em "${e.nome}".`;
-    }, true);
+    });
   }
 
   /** Leva para o cenário o que está diferente na simulação. */
@@ -478,14 +490,14 @@ export class BacktestComponent {
       this.editando.set(null);
       this.aplicando.set(false);
       return desde === 'inicio' ? 'Aplicado: o cenário foi refeito desde o começo.' : 'Aplicado: vale daqui para frente.';
-    }, true);
+    });
   }
 
-  private async gravar(fn: () => Promise<string>, simularDepois = false) {
+  /** Depois de gravar, o cenário e as estratégias recarregam: se algo do ponto de partida mudou, a simulação refaz sozinha. */
+  private async gravar(fn: () => Promise<string>) {
     this.ocupado.set(true);
     try {
       this.tela.avisar(await fn());
-      if (simularDepois) void this.simular(); // as posições do cenário (ponto de partida) podem ter mudado
     } catch (e) {
       this.tela.avisar(msgErro(e), 'aviso-erro');
     } finally {
@@ -493,9 +505,17 @@ export class BacktestComponent {
     }
   }
 
+  private limpar() {
+    this.pedido++;
+    this.rodando.set(false);
+    this.erro.set(null);
+    this.r.set(null);
+  }
+
   protected async simular() {
     const c = this.config();
     if (!c) return;
+    const assinatura = this.assinatura();
     const n = ++this.pedido; // só vale a resposta do pedido mais recente
     this.rodando.set(true);
     try {
@@ -503,8 +523,11 @@ export class BacktestComponent {
       if (n !== this.pedido) return;
       this.erro.set(null);
       this.r.set(r);
+      this.assinaturaDoResultado.set(assinatura);
     } catch (e) {
-      if (n === this.pedido) this.erro.set(msgErro(e));
+      if (n !== this.pedido) return;
+      this.erro.set(msgErro(e));
+      this.r.set(null); // o resultado que estava na tela é de outra configuração
     } finally {
       if (n === this.pedido) this.rodando.set(false);
     }

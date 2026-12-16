@@ -18,7 +18,7 @@ export interface ConfigTela {
   /** Puxar a tela para baixo. */
   atualizar?: () => unknown;
 }
-export interface Confirmacao { titulo: string; texto?: string; acao: string; perigo: boolean; responder: (ok: boolean) => void; }
+export interface Confirmacao { titulo: string; texto?: string; acao: string; nao: string; perigo: boolean; responder: (ok: boolean) => void; }
 
 @Injectable({ providedIn: 'root' })
 export class TelaService {
@@ -44,10 +44,10 @@ export class TelaService {
     this.aviso.set(null);
   }
 
-  confirmar(titulo: string, texto = '', acao = 'Confirmar', perigo = true): Promise<boolean> {
+  confirmar(titulo: string, texto = '', acao = 'Confirmar', perigo = true, nao = 'Cancelar'): Promise<boolean> {
     this.confirmacao()?.responder(false);
     return new Promise((r) =>
-      this.confirmacao.set({ titulo, texto, acao, perigo, responder: (ok) => { this.confirmacao.set(null); r(ok); } }),
+      this.confirmacao.set({ titulo, texto, acao, nao, perigo, responder: (ok) => { this.confirmacao.set(null); r(ok); } }),
     );
   }
 }

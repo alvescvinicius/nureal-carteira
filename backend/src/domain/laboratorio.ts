@@ -364,13 +364,17 @@ export interface EvolucaoAtivos {
   rendimentoCaixa: number[];
 }
 
-/** Série dia a dia de cada ativo (amostrada em até `maxPontos` dias, sempre com o último). */
+/**
+ * Série dia a dia de cada ativo (amostrada em até `maxPontos` dias, sempre com o último e com o dia-base de cada
+ * período da tela: assim "no mês", "3M"… saem exatos mesmo numa série longa).
+ */
 export function evolucaoAtivos(ops: OperacaoVirtual[], cdi: IndiceCdi, precos: TabelaPrecos, fim: string, maxPontos = 180): EvolucaoAtivos {
   const ord = ordenarOps(ops);
   const vazio: EvolucaoAtivos = { datas: [], ativos: [], caixa: [], rendimentoCaixa: [] };
   if (!ord.length) return vazio;
   const dias = diasUteis(ord[0].data, fim);
   const passo = Math.max(1, Math.ceil(dias.length / maxPontos));
+  const manter = diasBase(dias, fim);
   const livro = new Livro(cdi);
   const fluxo = new Map<string, number>(); // vendas − compras − custos acumulados
   const tickers = [...new Set(ord.filter((o) => o.ticker && (o.tipo === 'COMPRA' || o.tipo === 'VENDA')).map((o) => o.ticker!))];
@@ -384,7 +388,7 @@ export function evolucaoAtivos(ops: OperacaoVirtual[], cdi: IndiceCdi, precos: T
       if (o.tipo === 'VENDA') fluxo.set(o.ticker, (fluxo.get(o.ticker) ?? 0) + o.valor - o.taxas);
     }
     livro.avancar(d);
-    if (k % passo !== 0 && k !== dias.length - 1) return;
+    if (k % passo !== 0 && k !== dias.length - 1 && !manter.has(d)) return;
     out.datas.push(d);
     for (const a of out.ativos) {
       const q = livro.quantidade(a.ticker);
@@ -649,12 +653,23 @@ export function serieCdi(cdi100: IndiceCdi, dias: string[]): { data: string; cot
   return dias.map((d) => ({ data: d, cota: 100 * cdi100.fator(dias[0], d) }));
 }
 
-/** Reduz uma série longa para no máximo `max` pontos (mantém o primeiro e o último). */
-export function amostrar<T>(pontos: T[], max = 600): T[] {
+/** Reduz uma série longa para no máximo `max` pontos (mantém o primeiro, o último e os que `manter` pedir). */
+export function amostrar<T>(pontos: T[], max = 600, manter?: (p: T) => boolean): T[] {
   if (pontos.length <= max) return pontos;
   const passo = (pontos.length - 1) / (max - 1);
-  const out: T[] = [];
-  for (let i = 0; i < max; i++) out.push(pontos[Math.round(i * passo)]);
+  const indices = new Set<number>();
+  for (let i = 0; i < max; i++) indices.add(Math.round(i * passo));
+  if (manter) pontos.forEach((p, i) => manter(p) && indices.add(i));
+  return [...indices].sort((a, b) => a - b).map((i) => pontos[i]);
+}
+
+/** Dia de onde parte cada período da tela (mês, 3M, 6M, 12M, ano): o último de `dias` até a data-base. */
+export function diasBase(dias: string[], hoje: string): Set<string> {
+  const out = new Set<string>();
+  for (const { base } of janelasRentabilidade(hoje)) {
+    const d = base && dias.filter((x) => x <= base).at(-1);
+    if (d) out.add(d);
+  }
   return out;
 }
 

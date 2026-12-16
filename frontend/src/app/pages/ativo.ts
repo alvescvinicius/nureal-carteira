@@ -161,7 +161,6 @@ export class AtivoPage {
   protected async mudarTipo(tipo: string) {
     try {
       await this.api.salvarAtivo(this.ticker(), { tipo: tipo as TipoAtivo });
-      this.res.reload();
     } catch (e) {
       this.tela.avisar(msgErro(e), 'aviso-erro');
     }
@@ -176,7 +175,6 @@ export class AtivoPage {
     if (n !== null && !(n >= 0 && n <= 100)) return;
     try {
       await this.api.salvarAtivo(this.ticker(), { aliquotaIr: n === null ? null : n / 100 });
-      this.res.reload();
     } catch (e) {
       this.tela.avisar(msgErro(e), 'aviso-erro');
     }
@@ -187,7 +185,6 @@ export class AtivoPage {
     if (!(preco > 0)) return;
     try {
       await this.api.salvarCotacao(this.ticker(), preco);
-      this.res.reload();
     } catch (e) {
       this.tela.avisar(msgErro(e), 'aviso-erro');
     }
@@ -198,7 +195,6 @@ export class AtivoPage {
     try {
       const r = await this.api.atualizarCotacoes([this.ticker()]);
       if (r.interrompidoPor || r.falhas.length) this.tela.avisar(r.interrompidoPor ?? `${r.falhas[0].ticker}: ${r.falhas[0].erro}. Informe o preço manualmente.`, 'aviso-erro');
-      this.res.reload();
     } catch (e) {
       this.tela.avisar(msgErro(e), 'aviso-erro');
     } finally {

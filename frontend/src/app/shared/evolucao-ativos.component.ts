@@ -11,6 +11,26 @@ export interface EvolucaoAtivos {
   rendimentoCaixa: number[];
 }
 
+/** Índice do último dia até `base` (fechamento de onde parte o período); −1 = a série começou depois. */
+export function indiceBase(d: EvolucaoAtivos, base: string): number {
+  return base ? d.datas.filter((x) => x <= base).length - 1 : -1;
+}
+
+/** Só o período: começa no fechamento da data-base, com os resultados contados a partir dele. */
+export function recortarPeriodo(d: EvolucaoAtivos, base: string): EvolucaoAtivos {
+  const i = indiceBase(d, base);
+  if (i < 0) return d;
+  const aPartir = (v: number[]) => v.slice(i).map((x) => x - v[i]);
+  return {
+    datas: d.datas.slice(i),
+    ativos: d.ativos
+      .map((a) => ({ ...a, valor: a.valor.slice(i), resultado: aPartir(a.resultado), preco: a.preco?.slice(i) }))
+      .filter((a) => a.valor.some((v) => v > 0) || a.resultado.some((v) => Math.abs(v) >= 0.01)),
+    caixa: d.caixa.slice(i),
+    rendimentoCaixa: aPartir(d.rendimentoCaixa),
+  };
+}
+
 type Modo = 'resultado' | 'valor' | 'peso';
 
 /** Cor estável por ativo (paleta fixa e, depois dela, tons espaçados). */
@@ -31,7 +51,7 @@ const dataBr = (d: string) => d.split('-').reverse().join('/');
         @if (config(); as cfg) { <app-grafico [config]="cfg" [altura]="altura()" /> }
         <p class="pequeno suave" style="margin-top: 6px">
           @switch (modo()) {
-            @case ('resultado') { Quanto cada ativo já rendeu desde a entrada: valor de hoje + vendas − compras − custos. Toque na legenda para esconder ou mostrar um ativo. }
+            @case ('resultado') { Quanto cada ativo rendeu no período: valor no fim − valor no início + vendas − compras − custos. Toque na legenda para esconder ou mostrar um ativo. }
             @case ('valor') { Quanto havia em cada ativo e em caixa a cada dia (empilhado = patrimônio). }
             @case ('peso') { Participação de cada ativo e do caixa no patrimônio a cada dia. }
           }
@@ -204,7 +224,7 @@ export class PrecosOperacoesComponent {
       .map((a) => ({ ticker: a.ticker, ops: ops.filter((o) => o.ticker === a.ticker).length }))
       .sort((a, b) => b.ops - a.ops);
   });
-  protected readonly escolhido = computed(() => this.ticker() ?? this.tickers()[0]?.ticker ?? null);
+  protected readonly escolhido = computed(() => (this.tickers().find((t) => t.ticker === this.ticker()) ?? this.tickers()[0])?.ticker ?? null);
 
   protected readonly config = computed(() => {
     const d = this.dados();

@@ -95,7 +95,8 @@ export function serieReal(a: {
   if (!inicios.length) return [];
   const dias = diasUteis(inicios[0], a.fim);
 
-  const carteira = calcularCarteira(movs, a.ativos, new Map());
+  // Com as linhas "OUTRO": são elas que marcam conversões (24 JBSS3 -> 12 JBSS32). Sem elas o papel antigo nunca sairia.
+  const carteira = calcularCarteira(a.movimentacoes, a.ativos, new Map());
   // Entradas: compras (e amortizações saindo) pelas movimentações. Saídas de vendas/resgates pelas vendas apuradas,
   // só na parte que estava em carteira: um resgate cuja aplicação não está nos extratos não é "dinheiro saindo"
   // de um valor que nunca foi contado (senão a rentabilidade dá um salto falso).

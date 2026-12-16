@@ -2,7 +2,7 @@ import { recurso } from '../core/atualizacao';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { msgErro } from '../core/api.service';
-import { DetalheCenario, Estrategia, EstrategiaNoCenario, LAB, LaboratorioService, LimiteCompra, OperacaoVirtual, PosicaoVirtual, Proposta, Rentabilidade, resumoParametros, TipoEstrategia, TipoOpVirtual } from '../core/laboratorio';
+import { DetalheCenario, Estrategia, EstrategiaNoCenario, LAB, LaboratorioService, LimiteCompra, OperacaoVirtual, Proposta, Rentabilidade, resumoParametros, TipoEstrategia, TipoOpVirtual } from '../core/laboratorio';
 import { comprarPorValor, ModoCompra, MODOS_COMPRA, numero } from '../core/compra';
 import { baseDoPeriodo, NOME_PERIODO, Opcao, PERIODO_PADRAO, PERIODOS_TELA, PeriodoTela } from '../core/periodo';
 import { AcaoTela, TelaService } from '../core/tela.service';
@@ -16,7 +16,7 @@ import { BacktestComponent } from '../shared/backtest.component';
 import { fmtBRL, FORMATOS, hojeISO, sinalClasse } from '../shared/formatos';
 import { CORES, GraficoComponent } from '../shared/grafico.component';
 import { baixarArquivo, Coluna, copiarTexto, dataBr as dataTxt, nomeArquivo, numBr, tabelaCSV, tabelaTSV } from '../shared/exportar';
-import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosComponent } from '../shared/evolucao-ativos.component';
+import { EvolucaoAtivosComponent, indiceBase, PrecosOperacoesComponent, recortarPeriodo, ResultadoAtivosComponent } from '../shared/evolucao-ativos.component';
 
 const NOME_OP: Record<TipoOpVirtual, string> = { APORTE: 'Aporte', RETIRADA: 'Retirada', COMPRA: 'Compra', VENDA: 'Venda', PROVENTO: 'Provento' };
 const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual', ESTRATEGIA: 'Estratégia', CLONE: 'Clone' };
@@ -48,9 +48,9 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
         }
       </nav>
 
+      @if (aba() !== 'backtest' && aba() !== 'rentabilidade') { <app-segmentos [opcoes]="periodos" [(valor)]="periodo" /> }
       @switch (aba()) {
         @case ('resumo') {
-          <app-segmentos [opcoes]="periodos" [(valor)]="periodo" />
           <section class="destaque">
             <div class="rotulo">Patrimônio</div>
             <div class="valor">{{ v.resumo.patrimonio | brl }}</div>
@@ -59,7 +59,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
               <div class="faixa">
                 <div><span>CDI</span><b>{{ cdiPeriodo() | pct: true }}</b></div>
                 <div><span>Maior queda</span><b class="neg">{{ p.queda | pct }}</b></div>
-                <div><span>Caixa</span><b>{{ v.resumo.pesoCaixa | pct }}</b></div>
+                <div><span>Caixa hoje</span><b>{{ v.resumo.pesoCaixa | pct }}</b></div>
               </div>
             }
           </section>
@@ -72,16 +72,16 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
               @if (grafico(); as cfg) { <app-grafico [config]="cfg" [altura]="220" /> } @else { <p class="vazio">Ainda sem dias suficientes neste período.</p> }
             </div>
             <div class="card">
-              <div class="titulo-lista"><h2>Posições</h2><span class="pequeno suave">{{ v.posicoes.length | plural: 'ativo' : 'ativos' }}</span></div>
+              <div class="titulo-lista"><h2>Posições</h2><span class="pequeno suave">resultado {{ nomePeriodo[periodo()] }}</span></div>
               <ul class="lista">
-                @for (p of v.posicoes; track p.ticker) {
-                  <li><button class="item" type="button" (click)="posicao.set(p)">
+                @for (p of posicoes(); track p.ticker) {
+                  <li><button class="item" type="button" (click)="tickerAberto.set(p.ticker)">
                     <span class="t">{{ p.ticker }}</span><span class="v">{{ p.valor | brl }}</span>
-                    <span class="s">{{ p.peso | pct }} · {{ p.quantidade | qtd }} cotas</span><span class="x" [class]="cls(p.resultado)">{{ p.resultado | brl: true }} · {{ p.rentabilidade | pct: true }}</span>
+                    <span class="s">{{ p.peso | pct }} · {{ p.quantidade | qtd }} cotas</span><span class="x" [class]="cls(p.noPeriodo?.resultado)">{{ p.noPeriodo?.resultado | brl: true }} · {{ p.noPeriodo?.rentabilidade | pct: true }}</span>
                   </button></li>
                 }
                 <li><div class="item"><span class="t">Caixa</span><span class="v">{{ v.resumo.caixa | brl }}</span>
-                  <span class="s">{{ v.resumo.pesoCaixa | pct }} · {{ v.carteira.caixaPctCdi }}% do CDI</span><span class="x" [class]="cls(v.resumo.rendimentoCaixa)">{{ v.resumo.rendimentoCaixa | brl: true }}</span></div></li>
+                  <span class="s">{{ v.resumo.pesoCaixa | pct }} · {{ v.carteira.caixaPctCdi }}% do CDI</span><span class="x" [class]="cls(rendimentoCaixa())">{{ rendimentoCaixa() | brl: true }}</span></div></li>
               </ul>
             </div>
           </section>
@@ -100,23 +100,22 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
         }
         @case ('ativos') {
           <section class="card">
-            <h2>Resultado por ativo</h2>
-            <app-resultado-ativos [dados]="v.evolucaoAtivos" />
+            <h2>Resultado por ativo {{ nomePeriodo[periodo()] }}</h2>
+            <app-resultado-ativos [dados]="evolucao()" />
           </section>
           <section class="card">
             <h2>Preço e operações</h2>
-            <app-precos-operacoes [dados]="v.evolucaoAtivos" [operacoes]="v.operacoes" />
+            <app-precos-operacoes [dados]="evolucao()" [operacoes]="operacoesNoPeriodo()" />
           </section>
           <section class="card">
             <h2>Evolução por ativo</h2>
-            <app-evolucao-ativos [dados]="v.evolucaoAtivos" />
+            <app-evolucao-ativos [dados]="evolucao()" />
           </section>
         }
         @case ('operacoes') {
-          <app-segmentos [opcoes]="periodos" [(valor)]="periodoLivro" />
           <section class="card">
             <div class="titulo-lista">
-              <h2>{{ operacoesFiltradas().length | plural: 'operação' : 'operações' }} {{ nomePeriodo[periodoLivro()] }}</h2>
+              <h2>{{ operacoesFiltradas().length | plural: 'operação' : 'operações' }} {{ nomePeriodo[periodo()] }}</h2>
               <div class="acoes so-desktop">
                 <button class="btn btn-mini" type="button" (click)="copiarLivro()" [disabled]="!operacoesFiltradas().length">Copiar tabela</button>
                 <button class="btn btn-mini" type="button" (click)="baixarLivro()" [disabled]="!operacoesFiltradas().length">Baixar CSV</button>
@@ -133,14 +132,14 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
             }
             <ul class="lista">
               @for (o of operacoesFiltradas(); track o.id) {
-                <li><button class="item" type="button" (click)="operacao.set(o)">
+                <li><button class="item" type="button" (click)="operacaoAberta.set(o.id)">
                   <span class="t">{{ nomeOp[o.tipo] }} {{ o.ticker ?? '' }}</span><span class="v">{{ o.valor | brl }}</span>
                   <span class="s">{{ o.data | dataBr }} · {{ o.estrategia ?? nomeOrigem[o.origem] }}</span>
                   <span class="x" [class]="cls(o.lucro)">@if (o.lucro !== null) { {{ o.lucro | brl: true }} } @else if (o.quantidade) { {{ o.quantidade | qtd }} × {{ o.preco | brl }} }</span>
                 </button></li>
               } @empty {
-                <li class="sem-nada">Nenhuma operação {{ nomePeriodo[periodoLivro()] }}.
-                  @if (periodoLivro() !== 'tudo') { <br /><button class="btn" type="button" (click)="periodoLivro.set('tudo')">Ver todas</button> }</li>
+                <li class="sem-nada">Nenhuma operação {{ nomePeriodo[periodo()] }}.
+                  @if (periodo() !== 'tudo') { <br /><button class="btn" type="button" (click)="periodo.set('tudo')">Ver todas</button> }</li>
               }
             </ul>
           </section>
@@ -148,14 +147,14 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
         @case ('estrategias') {
           <section class="card">
             <div class="titulo-lista">
-              <h2>{{ ativas().length | plural: 'ativa' : 'ativas' }}</h2>
+              <h2>{{ ativas().length | plural: 'ativa' : 'ativas' }} <span class="pequeno suave">resultado {{ nomePeriodo[periodo()] }}</span></h2>
               <button class="btn btn-mini btn-primario so-desktop" type="button" (click)="abrirAdicionar()">Adicionar estratégia</button>
             </div>
             <ul class="lista quebra">
-              @for (e of v.estrategias; track e.id) {
+              @for (e of estrategias(); track e.id) {
                 <li [class.inativa]="!e.ativa"><button class="item" type="button" (click)="abrirEstrategia(e)">
-                  <span class="t">{{ e.nome }}</span><span class="v" [class]="cls(e.lucroRealizado)">{{ e.lucroRealizado | brl: true }}</span>
-                  <span class="s">{{ e.ativa ? e.nomeTipo : 'Desativada' }}</span><span class="x">{{ e.compras }} compras · {{ e.vendas }} vendas</span>
+                  <span class="t">{{ e.nome }}</span><span class="v" [class]="cls(e.noPeriodo.lucro)">{{ e.noPeriodo.lucro | brl: true }}</span>
+                  <span class="s">{{ e.ativa ? e.nomeTipo : 'Desativada' }}</span><span class="x">{{ e.noPeriodo.compras | plural: 'compra' : 'compras' }} · {{ e.noPeriodo.vendas | plural: 'venda' : 'vendas' }}</span>
                   @for (o of e.pendentes; track $index) {
                     <span class="linha-toda aprox" style="margin: 2px 0 0">Próximo pregão: @if (o.tipo === 'APORTE') { aportar {{ o.valor | brl }} } @else { {{ o.tipo === 'COMPRA' ? 'comprar' : 'vender' }} {{ o.quantidade | qtd }} {{ o.ticker }} }</span>
                   }
@@ -175,7 +174,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
       }
       <!-- Fica montado depois da primeira visita: trocar de aba não perde o que está sendo testado -->
       @if (backtestAberto()) {
-        <div [hidden]="aba() !== 'backtest'"><app-backtest [cenarioId]="v.carteira.id" [doCenario]="ativas()" /></div>
+        <div [hidden]="aba() !== 'backtest'"><app-backtest [cenarioId]="v.carteira.id" [doCenario]="ativas()" [situacao]="situacao()" /></div>
       }
 
       @if (folha() === 'avisos') {
@@ -194,11 +193,12 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
         </app-folha>
       }
       @if (posicao(); as p) {
-        <app-folha [titulo]="p.ticker" (fechar)="posicao.set(null)">
+        <app-folha [titulo]="p.ticker" (fechar)="tickerAberto.set(null)">
           @if (p.nome) { <p class="suave">{{ p.nome }}</p> }
           <dl class="pares">
             <div><dt>Valor</dt><dd>{{ p.valor | brl }}</dd></div>
-            <div><dt>Resultado</dt><dd [class]="cls(p.resultado)">{{ p.resultado | brl: true }} · {{ p.rentabilidade | pct: true }}</dd></div>
+            <div><dt>Resultado {{ nomePeriodo[periodo()] }}</dt><dd [class]="cls(p.noPeriodo?.resultado)">{{ p.noPeriodo?.resultado | brl: true }} · {{ p.noPeriodo?.rentabilidade | pct: true }}</dd></div>
+            <div><dt>Sobre o preço médio</dt><dd [class]="cls(p.resultado)">{{ p.resultado | brl: true }} · {{ p.rentabilidade | pct: true }}</dd></div>
             <div><dt>Quantidade</dt><dd>{{ p.quantidade | qtd }}</dd></div>
             <div><dt>Preço médio</dt><dd>{{ p.precoMedio | brl }}</dd></div>
             <div><dt>Cotação{{ p.dataCotacao ? ' em ' + (p.dataCotacao | dataBr) : '' }}</dt><dd>{{ p.cotacao | brl }}</dd></div>
@@ -208,7 +208,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
         </app-folha>
       }
       @if (operacao(); as o) {
-        <app-folha [titulo]="nomeOp[o.tipo] + (o.ticker ? ' de ' + o.ticker : '')" (fechar)="operacao.set(null)">
+        <app-folha [titulo]="nomeOp[o.tipo] + (o.ticker ? ' de ' + o.ticker : '')" (fechar)="operacaoAberta.set(null)">
           <dl class="pares">
             <div><dt>Data</dt><dd>{{ o.data | dataBr }}</dd></div>
             <div><dt>Valor</dt><dd>{{ o.valor | brl }}</dd></div>
@@ -389,20 +389,22 @@ export class CenarioPage {
   protected verOperacoes(ceId: number) {
     this.editandoEstr.set(null);
     this.filtroLivro.set('e' + ceId);
-    this.periodoLivro.set('tudo');
+    this.periodo.set('tudo');
     this.abrirAba('operacoes');
   }
 
-  /** Painel aberto (os de detalhe têm signal próprio: posicao, operacao, editandoEstr, proposta). */
+  /** Painel aberto (os de detalhe têm signal próprio: tickerAberto, operacaoAberta, editandoEstr, proposta). */
   protected readonly folha = signal<'avisos' | 'sobre' | 'editar' | 'operar' | 'adicionar' | null>(null);
-  protected readonly posicao = signal<PosicaoVirtual | null>(null);
-  protected readonly operacao = signal<OperacaoVirtual | null>(null);
+  /** Guardam só o código/id: o painel aberto mostra sempre os dados mais novos. */
+  protected readonly tickerAberto = signal<string | null>(null);
+  protected readonly posicao = computed(() => this.posicoes().find((p) => p.ticker === this.tickerAberto()) ?? null);
+  protected readonly operacaoAberta = signal<number | null>(null);
+  protected readonly operacao = computed(() => this.res.value()?.operacoes.find((o) => o.id === this.operacaoAberta()) ?? null);
 
-  /* ---- período (padrão: mês atual) ---- */
+  /* ---- período (padrão: mês atual), o mesmo em todas as abas ---- */
   protected readonly periodos = PERIODOS_TELA;
   protected readonly nomePeriodo = NOME_PERIODO;
   protected readonly periodo = signal<PeriodoTela>(PERIODO_PADRAO);
-  protected readonly periodoLivro = signal<PeriodoTela>(PERIODO_PADRAO);
   private readonly janelas = recurso<Rentabilidade>(() => `${LAB}/rentabilidade/${this.id()}`);
   protected readonly cdiPeriodo = computed(() => {
     const id = this.periodo() === 'tudo' ? 'inicio' : this.periodo();
@@ -434,6 +436,58 @@ export class CenarioPage {
       rentabilidade: fim.cota / ini.cota - 1, queda, desde: ini.data, parcial: !!base && ini.data > base,
       resultado: inteiro && v.metricas ? v.metricas.resultado : fim.valor - ini.valor - fluxo,
     };
+  });
+
+  /** Dia a dia de cada ativo, só no período e com os resultados contados a partir do começo dele. */
+  protected readonly evolucao = computed(() => {
+    const d = this.res.value()?.evolucaoAtivos;
+    return d ? recortarPeriodo(d, baseDoPeriodo(this.periodo())) : null;
+  });
+  protected readonly operacoesNoPeriodo = computed(() => {
+    const base = baseDoPeriodo(this.periodo());
+    return (this.res.value()?.operacoes ?? []).filter((o) => o.data > base);
+  });
+  protected readonly rendimentoCaixa = computed(() => this.evolucao()?.rendimentoCaixa.at(-1) ?? null);
+  /**
+   * Posições com o que cada ativo rendeu no período. A porcentagem compõe o rendimento de cada dia sobre o que estava
+   * aplicado nele (mesma ideia da cota do cenário): estratégias que compram e vendem várias vezes não a distorcem.
+   */
+  protected readonly posicoes = computed(() => {
+    const v = this.res.value();
+    const d = this.evolucao();
+    if (!v || !d) return [];
+    const haviaAntes = indiceBase(v.evolucaoAtivos, baseDoPeriodo(this.periodo())) >= 0;
+    return v.posicoes.map((p) => {
+      const a = d.ativos.find((x) => x.ticker === p.ticker);
+      if (!a) return { ...p, noPeriodo: null };
+      const compras = this.operacoesNoPeriodo().filter((o) => o.tipo === 'COMPRA' && o.ticker === p.ticker);
+      let fator = 1;
+      for (let k = haviaAntes ? 1 : 0; k < d.datas.length; k++) {
+        const anterior = k ? d.datas[k - 1] : '';
+        const entrou = compras.reduce((s, o) => (o.data > anterior && o.data <= d.datas[k] ? s + o.valor + o.taxas : s), 0);
+        const aplicado = (k ? a.valor[k - 1] : 0) + entrou;
+        if (aplicado > 0) fator *= 1 + (a.resultado[k] - (k ? a.resultado[k - 1] : 0)) / aplicado;
+      }
+      return { ...p, noPeriodo: { resultado: a.resultado.at(-1) ?? 0, rentabilidade: fator - 1 } };
+    });
+  });
+  /** Estratégias com o que fizeram no período. */
+  protected readonly estrategias = computed(() =>
+    (this.res.value()?.estrategias ?? []).map((e) => {
+      const dela = this.operacoesNoPeriodo().filter((o) => o.estrategiaId === e.id);
+      return {
+        ...e,
+        noPeriodo: {
+          compras: dela.filter((o) => o.tipo === 'COMPRA').length, vendas: dela.filter((o) => o.tipo === 'VENDA').length,
+          lucro: dela.reduce((s, o) => s + (o.lucro ?? 0), 0),
+        },
+      };
+    }),
+  );
+  /** Tudo de que depende um backtest que parte deste cenário. */
+  protected readonly situacao = computed(() => {
+    const v = this.res.value();
+    return v ? JSON.stringify([v.posicoes.map((p) => [p.ticker, p.quantidade, p.cotacao]), v.resumo.caixa, v.carteira.caixaPctCdi, v.carteira.custoOperacaoPct]) : '';
   });
 
   protected readonly descricao = computed(() => {
@@ -475,7 +529,7 @@ export class CenarioPage {
     this.folha.set('operar');
   }
   protected operarCom(ticker: string, tipo: TipoOpVirtual) {
-    this.posicao.set(null);
+    this.tickerAberto.set(null);
     this.limparCompra();
     this.op.update((x) => ({ ...x, ticker, tipo, quantidade: '', preco: '' }));
     this.abrirOperar();
@@ -517,8 +571,7 @@ export class CenarioPage {
   }
   protected readonly temAtivas = computed(() => (this.res.value()?.estrategias ?? []).some((e) => e.ativa));
   protected readonly operacoesFiltradas = computed(() => {
-    const base = baseDoPeriodo(this.periodoLivro());
-    const ops = (this.res.value()?.operacoes ?? []).filter((o) => o.data > base);
+    const ops = this.operacoesNoPeriodo();
     const f = this.filtroLivro();
     if (f === 'todas') return ops;
     if (f === 'MANUAL' || f === 'CLONE') return ops.filter((o) => o.origem === f);
@@ -754,6 +807,7 @@ export class CenarioPage {
       if (!c) return this.erroOp.set('Escolha quanto do caixa usar.');
       if (!c.quantidade) return this.erroOp.set('O valor escolhido não chega a uma cota.');
     }
+    let ok: string | null = null;
     this.ocupado.set(true);
     try {
       const n = (s: string) => (s.trim() === '' ? undefined : Number(s.replace(',', '.')));
@@ -766,18 +820,31 @@ export class CenarioPage {
       this.op.update((x) => ({ ...x, quantidade: '', preco: '', valor: '' }));
       this.limparCompra();
       this.folha.set(null);
-      this.res.reload();
+      if (r.data <= baseDoPeriodo(this.periodo())) this.periodo.set('tudo'); // senão a operação registrada não aparece
+      ok = r.data;
     } catch (e) {
       this.erroOp.set(msgErro(e));
     } finally {
       this.ocupado.set(false);
     }
+    if (ok && this.estrategiasJaAvaliaram(ok)) {
+      const sim = await this.tela.confirmar('Refazer as estratégias?', 'Elas já tinham avaliado essa data sem a operação nova. Refazer apaga as operações delas e recalcula desde o começo; as suas ficam.', 'Refazer', false, 'Deixar como está');
+      if (sim) await this.refazer();
+    }
+  }
+
+  /** Mudar o passado do cenário só altera o que as estratégias decidiram se elas forem refeitas. */
+  private estrategiasJaAvaliaram(data: string) {
+    const ate = this.res.value()?.carteira.processadoAte;
+    return !!ate && data <= ate && this.temAtivas();
   }
 
   protected async excluirOp(o: OperacaoVirtual) {
     if (!(await this.tela.confirmar(`Excluir ${NOME_OP[o.tipo].toLowerCase()}?`, `${o.data.split('-').reverse().join('/')} · ${fmtBRL(o.valor)}`, 'Excluir'))) return;
-    this.operacao.set(null);
-    await this.acao(() => this.lab.excluirOperacao(Number(this.id()), o.id), 'Operação excluída.');
+    this.operacaoAberta.set(null);
+    const refazer = this.estrategiasJaAvaliaram(o.data)
+      && (await this.tela.confirmar('Refazer as estratégias sem ela?', 'Elas já tinham avaliado essa data contando com a operação. Refazer apaga as operações delas e recalcula desde o começo; as suas ficam.', 'Excluir e refazer', false, 'Só excluir'));
+    await this.acao(() => this.lab.excluirOperacao(Number(this.id()), o.id, refazer), refazer ? 'Operação excluída e estratégias refeitas sem ela.' : 'Operação excluída.');
   }
 
   protected executar() {
@@ -786,6 +853,9 @@ export class CenarioPage {
 
   protected async reprocessar() {
     if (!(await this.tela.confirmar('Refazer desde o começo?', 'As operações feitas pelas estratégias são apagadas e refeitas desde a data de início. As manuais e as do clone ficam.', 'Refazer', false))) return;
+    return this.refazer();
+  }
+  private refazer() {
     return this.acao(() => this.lab.reprocessar(Number(this.id())), (r) => `Reprocessado: ${r?.novas ?? 0} operação(ões) em ${r?.diasProcessados ?? 0} dia(s) útil(eis).`);
   }
 
@@ -817,7 +887,6 @@ export class CenarioPage {
       const r = await fn();
       this.avisar({ tipo: 'aviso-ok', texto: typeof texto === 'string' ? texto : texto(r) });
       this.avisosCriacao.set([]);
-      this.res.reload();
       return true;
     } catch (e) {
       this.avisar({ tipo: 'aviso-erro', texto: msgErro(e) });

@@ -4,7 +4,7 @@ import { calcularCarteira } from '../domain/carteira';
 import { ObsCdi } from '../domain/cdi';
 import { definicao, ESTRATEGIAS, executarEstrategias, gerarCombinacoes, MemoriaExecucao } from '../domain/estrategias';
 import {
-  amostrar, auditarSimulacao, caixaParaCompra, decomporResultado, evolucaoAtivos, calcularCotas, calcularMetricas, criarIndiceCdi, diasUteis, diaUtilAnterior, Livro, Metricas, OperacaoVirtual, ordenarOps, PontoCota,
+  amostrar, auditarSimulacao, caixaParaCompra, diasBase, decomporResultado, evolucaoAtivos, calcularCotas, calcularMetricas, criarIndiceCdi, diasUteis, diaUtilAnterior, Livro, Metricas, OperacaoVirtual, ordenarOps, PontoCota,
   INDICES, janelasRentabilidade, rebasear, serieCdi, rentabilidadeMensal, rentabilidadePorJanela, reproduzir, serieIndiceCdi, seriePreco, serieVirtual,
   TabelaPrecos, TipoOpVirtual, variacaoAtivoPorJanela,
 } from '../domain/laboratorio';
@@ -499,17 +499,31 @@ export async function limiteDeCompra(carteiraId: number, d: { data?: string; tic
   };
 }
 
-export async function excluirOperacao(carteiraId: number, opId: number) {
-  return emTransacao(async (c) => {
+/**
+ * Exclui (estorna) uma operação manual. Com `refazer`, as operações das estratégias também saem e são recalculadas sem
+ * ela: é o que permite estornar, por exemplo, um aporte que as estratégias já gastaram.
+ */
+export async function excluirOperacao(carteiraId: number, opId: number, refazer = false) {
+  await emTransacao(async (c) => {
     const cv = await buscarCarteira(carteiraId, c, true);
     const ops = await listarOps(carteiraId, c);
     const op = ops.find((o) => o.id === opId);
     if (!op) throw erro(404, 'Operação não encontrada.');
     if (op.origem !== 'MANUAL') throw erro(400, 'Só operações manuais podem ser excluídas. Para refazer a estratégia, use "Reprocessar".');
-    const { erro: e } = reproduzir(ops.filter((o) => o.id !== opId), criarIndiceCdi(await listarCdi(), cv.caixaPctCdi));
+    const restantes = ops.filter((o) => o.id !== opId && !(refazer && o.origem === 'ESTRATEGIA'));
+    const { erro: e } = reproduzir(restantes, criarIndiceCdi(await listarCdi(), cv.caixaPctCdi));
     if (e) throw erro(400, `Sem essa operação o livro fica inválido: ${e}`);
     await c.query('DELETE FROM operacoes_virtuais WHERE id = ? AND carteira_id = ?', [opId, carteiraId]);
+    if (refazer) await apagarExecucao(c, carteiraId);
   });
+  if (refazer) await executar(carteiraId);
+}
+
+/** Apaga o que as estratégias fizeram e a memória delas: a próxima execução começa do início do cenário. */
+async function apagarExecucao(c: PoolConnection, carteiraId: number) {
+  await c.query("DELETE FROM operacoes_virtuais WHERE carteira_id = ? AND origem = 'ESTRATEGIA'", [carteiraId]);
+  await c.query('UPDATE cenario_estrategias SET memoria = NULL WHERE carteira_id = ?', [carteiraId]);
+  await c.query('UPDATE carteiras_virtuais SET processado_ate = NULL WHERE id = ?', [carteiraId]);
 }
 
 /**
@@ -589,9 +603,7 @@ export async function executar(carteiraId: number, hoje = hojeISO()) {
 export async function reprocessar(carteiraId: number) {
   await emTransacao(async (c) => {
     await buscarCarteira(carteiraId, c, true);
-    await c.query("DELETE FROM operacoes_virtuais WHERE carteira_id = ? AND origem = 'ESTRATEGIA'", [carteiraId]);
-    await c.query('UPDATE cenario_estrategias SET memoria = NULL WHERE carteira_id = ?', [carteiraId]);
-    await c.query('UPDATE carteiras_virtuais SET processado_ate = NULL WHERE id = ?', [carteiraId]);
+    await apagarExecucao(c, carteiraId);
   });
   return executar(carteiraId);
 }
@@ -820,6 +832,7 @@ export async function detalheCarteira(id: number) {
   }).sort((a, b) => b.valor - a.valor);
 
   const cotas = await cotasVirtual(cv, base, ops);
+  const bases = diasBase(cotas.map((p) => p.data), base.hoje);
   for (const e of ativas(cv)) {
     for (const t of definicao(e.tipo).tickers(e.parametros)) {
       const p0 = base.precos.primeiraData(t);
@@ -879,7 +892,7 @@ export async function detalheCarteira(id: number) {
       lucro: o.id ? lucroPorOp.get(o.id) ?? null : null,
     })),
     metricas: calcularMetricas(cotas, base.cdi100),
-    serie: amostrar(cotas).map((p) => ({ data: p.data, cota: p.cota, valor: round2(p.valor) })),
+    serie: amostrar(cotas, 600, (p) => bases.has(p.data)).map((p) => ({ data: p.data, cota: p.cota, valor: round2(p.valor) })),
     avisos,
   };
 }
@@ -973,7 +986,8 @@ export interface PedidoComparacao {
 
 /**
  * Compara carteira real, cenários, ativos e índices em base 100 a partir de uma mesma data.
- * Sem data: a partir do primeiro dia em que TODAS as séries escolhidas têm dados.
+ * Sem data ("Tudo"): desde a carteira mais antiga da comparação; o que começou depois entra na própria data, com aviso.
+ * Só com ativos e índices, a partir do primeiro dia em que todos têm dados.
  */
 export async function comparar(p: PedidoComparacao) {
   let base = await carregarBase();
@@ -987,7 +1001,13 @@ export async function comparar(p: PedidoComparacao) {
   }));
   // Cotações dos ativos e CDI do período (o que faltar é buscado antes de montar as linhas)
   const umAno = new Date(Date.parse(base.hoje) - 365 * 86_400_000).toISOString().slice(0, 10);
-  const g = await garantirDados(ativos.map((a) => a.codigo), p.de ?? umAno, base);
+  let de = p.de;
+  if (!de) {
+    const inicios = todas.filter((c) => p.carteiras.includes(c.id)).map((c) => c.dataInicio);
+    if (p.carteiras.includes('real')) inicios.push((await cotasReal(base, p.incluirRendaFixa))[0]?.data ?? '');
+    de = inicios.filter(Boolean).sort()[0] ?? null;
+  }
+  const g = await garantirDados(ativos.map((a) => a.codigo), de ?? umAno, base);
   avisos.push(...g.avisos);
   base = g.base;
 
@@ -1012,7 +1032,7 @@ export async function comparar(p: PedidoComparacao) {
   }
 
   const inicios = brutas.map((b) => b.cotas[0]?.data).filter((x): x is string => !!x).sort();
-  const desde = p.de ?? (inicios.length ? inicios[inicios.length - 1] : null);
+  const desde = de ?? (inicios.length ? inicios[inicios.length - 1] : null);
   for (const b of brutas) {
     if (desde && b.cotas[0] && b.cotas[0].data > desde) avisos.push(`${b.nome}: só há dados desde ${b.cotas[0].data.split('-').reverse().join('/')}; a linha começa ali.`);
   }
@@ -1020,7 +1040,7 @@ export async function comparar(p: PedidoComparacao) {
     const r = rebasear(b.cotas, desde);
     return {
       id: b.id, tipo: b.tipo, nome: b.nome, inicio: b.cotas[0]?.data ?? null,
-      pontos: amostrar(r).map((x) => ({ data: x.data, cota: x.cota, valor: round2(x.valor) })),
+      pontos: amostrar(r, 600, (x) => inicios.includes(x.data)).map((x) => ({ data: x.data, cota: x.cota, valor: round2(x.valor) })),
       metricas: calcularMetricas(r, base.cdi100),
     };
   });
@@ -1306,26 +1326,25 @@ export async function backtest(p: PedidoBacktest) {
   };
 }
 
-const JANELAS: Record<string, number | null> = { '1m': 1, '3m': 3, '6m': 6, '12m': 12, total: null };
-
-/** "mes" e "ano" partem do último fechamento antes do período (mesma regra da rentabilidade por período). */
-const baseDaJanela = (janela: string, hoje: string) => janelasRentabilidade(hoje).find((j) => j.id === janela)?.base ?? null;
-
-export async function ranking(janela: string) {
-  const calendario = janela === 'mes' || janela === 'ano';
-  if (!calendario && !(janela in JANELAS)) throw erro(400, 'Janela inválida.');
+/**
+ * Métricas da carteira real e dos cenários no período, da maior para a menor rentabilidade. `janela`: mes, 3m, 6m, 12m,
+ * ano ou total; com `desde`, a partir dessa data. Mesma regra da rentabilidade por período (parte do último fechamento
+ * até a data-base), para o número ser o mesmo em todas as telas.
+ */
+export async function ranking(janela: string, desde?: string) {
   const base = await carregarBase();
-  const meses = calendario ? null : JANELAS[janela];
-  const de = calendario ? baseDaJanela(janela, base.hoje) : meses ? new Date(Date.UTC(+base.hoje.slice(0, 4), +base.hoje.slice(5, 7) - 1 - meses, +base.hoje.slice(8, 10))).toISOString().slice(0, 10) : null;
+  const janelaPedida = janelasRentabilidade(base.hoje).find((j) => j.id === (janela === 'total' ? 'inicio' : janela));
+  if (!desde && !janelaPedida) throw erro(400, 'Janela inválida.');
+  const de = desde ?? janelaPedida!.base;
   const linhas: { id: IdComparacao; nome: string; estrategia: string | null; metricas: Metricas | null; cobreJanela: boolean }[] = [];
   const add = (id: IdComparacao, nome: string, estrategia: string | null, cotas: PontoCota[]) => {
-    const r = rebasear(cotas, calendario ? (cotas.filter((p) => p.data <= de!).at(-1)?.data ?? de) : de);
+    const r = rebasear(cotas, de && (cotas.filter((p) => p.data <= de).at(-1)?.data ?? de));
     linhas.push({ id, nome, estrategia, metricas: calcularMetricas(r, base.cdi100), cobreJanela: !de || (cotas[0]?.data ?? '9999') <= de });
   };
   add('real', 'Carteira real', null, await cotasReal(base));
   for (const cv of await listarCarteiras()) add(cv.id, cv.nome, rotuloEstrategias(cv), await cotasVirtual(cv, base));
   linhas.sort((a, b) => (b.metricas?.rentabilidade ?? -Infinity) - (a.metricas?.rentabilidade ?? -Infinity));
-  return { janela, de, linhas };
+  return { janela: desde ? 'data' : janela, de, linhas };
 }
 
 /**

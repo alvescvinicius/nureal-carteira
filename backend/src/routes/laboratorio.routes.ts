@@ -125,8 +125,9 @@ laboratorioRoutes.post('/carteiras/:id/operacoes', async (req, res) => {
   res.status(201).json(await lab.registrarOperacao(validar(id, req.params.id), body as lab.NovaOperacao));
 });
 
+/** `?refazer=true`: recalcula as estratégias sem a operação excluída. */
 laboratorioRoutes.delete('/carteiras/:id/operacoes/:opId', async (req, res) => {
-  await lab.excluirOperacao(validar(id, req.params.id), validar(id, req.params.opId));
+  await lab.excluirOperacao(validar(id, req.params.id), validar(id, req.params.opId), req.query.refazer === 'true');
   res.status(204).end();
 });
 
@@ -240,7 +241,7 @@ laboratorioRoutes.post('/backtest/cenario', async (req, res) => {
 /**
  * `?ids=real,3,5&ativos=BOVA11,IBOV&cdi=100&de=AAAA-MM-DD&rendaFixa=true`
  * ids = carteira real e cenários; ativos = qualquer ticker da B3 ou índice (IBOV); cdi = % do CDI (0 = sem linha).
- * Sem `de`, compara desde o primeiro dia em que todas as séries têm dados.
+ * Sem `de`, compara desde a carteira mais antiga escolhida.
  */
 laboratorioRoutes.get('/comparar', async (req, res) => {
   const q = validar(
@@ -255,16 +256,19 @@ laboratorioRoutes.get('/comparar', async (req, res) => {
   );
   const ids = q.ids.split(',').map((s) => s.trim()).filter(Boolean).map((s) => (s === 'real' ? 'real' : validar(id, s))) as lab.IdComparacao[];
   const ativos = q.ativos.split(',').map((s) => s.trim().toUpperCase()).filter((s) => /^[A-Z0-9^]{2,12}$/.test(s));
+  await lab.executarPendentes(); // todas as telas com as estratégias no mesmo ponto
   res.json(await lab.comparar({ carteiras: ids, ativos, cdiPct: q.cdi, de: q.de ?? null, incluirRendaFixa: q.rendaFixa === 'true' }));
 });
 
 /** Rentabilidade por período, mês a mês e por ativo. `:serie` = real ou id do cenário. */
 laboratorioRoutes.get('/rentabilidade/:serie', async (req, res) => {
   const s = String(req.params.serie);
+  await lab.executarPendentes();
   res.json(await lab.rentabilidade(s === 'real' ? 'real' : validar(id, s)));
 });
 
 laboratorioRoutes.get('/ranking', async (req, res) => {
-  const { janela } = validar(z.object({ janela: z.enum(['mes', '1m', '3m', '6m', '12m', 'ano', 'total']).default('total') }), req.query);
-  res.json(await lab.ranking(janela));
+  const { janela, de } = validar(z.object({ janela: z.enum(['mes', '3m', '6m', '12m', 'ano', 'total']).default('total'), de: data.optional() }), req.query);
+  await lab.executarPendentes();
+  res.json(await lab.ranking(janela, de));
 });

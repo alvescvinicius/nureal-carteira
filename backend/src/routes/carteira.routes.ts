@@ -161,12 +161,14 @@ carteiraRoutes.get('/carteira', async (req, res) => {
   };
 
   const todas = [...carteira.posicoes, ...carteira.encerradas].map(comPeriodo);
-  const abertas = todas.filter((p) => p.quantidade > 0);
+  // Aberta = tinha posição no FIM do período (em "mês anterior", inclui o que foi vendido todo depois)
+  const aberta = (p: (typeof todas)[number]) => p.quantidadePeriodo > 0;
+  const abertas = todas.filter(aberta);
   const totalValor = abertas.reduce((s, p) => s + p.valorPeriodo, 0);
   res.json({
     periodo,
     posicoes: abertas.map((p) => ({ ...p, participacaoPeriodo: totalValor > 0 ? p.valorPeriodo / totalValor : 0 })),
-    encerradas: todas.filter((p) => p.quantidade <= 0),
+    encerradas: todas.filter((p) => !aberta(p)),
     totais: carteira.totais,
     semHistorico: id === 'total' ? [] : abertas.filter((p) => p.resultadoIndisponivel).map((p) => p.ticker),
     avisos: carteira.avisos,

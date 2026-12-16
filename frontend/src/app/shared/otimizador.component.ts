@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { msgErro } from '../core/api.service';
 import { CandidataOtimizacao, ConfigBacktest, LaboratorioService, ResultadoOtimizacao, resumoParametros, TipoEstrategia } from '../core/laboratorio';
 import { ExplicacaoComponent } from './explicacao.component';
@@ -104,6 +104,8 @@ export class OtimizadorComponent {
   private readonly lab = inject(LaboratorioService);
   /** Partida e período da simulação (sem estratégias). */
   readonly config = input<ConfigBacktest | null>(null);
+  /** Retrato do cenário de partida: se mudar, o que foi encontrado deixa de valer. */
+  readonly situacao = input('');
   readonly ativosSugeridos = input<string[]>([]);
   readonly tiposEstrategia = input<TipoEstrategia[]>([]);
   /** Pede para criar a estratégia com estes parâmetros e marcá-la na simulação. */
@@ -137,17 +139,32 @@ export class OtimizadorComponent {
     return `Otimizada ${c.nomeTipo.split(/[ (,]/)[0]} ${this.ativos().join('+')} ${nums.join('/')}`.slice(0, 115);
   }
 
+  private pedido = 0;
+  constructor() {
+    effect(() => {
+      JSON.stringify(this.config());
+      this.situacao();
+      untracked(() => {
+        this.pedido++;
+        this.res.set(null);
+        this.rodando.set(false);
+      });
+    });
+  }
+
   async procurar() {
     const cfg = this.config();
     if (!cfg) return;
+    const n = ++this.pedido;
     this.rodando.set(true);
     this.erro.set(null);
     try {
-      this.res.set(await this.lab.otimizar({ config: { ...cfg, versaoIds: [], parametros: {} }, tipos: this.escolhidos(), ativos: this.ativos() }));
+      const r = await this.lab.otimizar({ config: { ...cfg, versaoIds: [], parametros: {} }, tipos: this.escolhidos(), ativos: this.ativos() });
+      if (n === this.pedido) this.res.set(r);
     } catch (e) {
-      this.erro.set(msgErro(e));
+      if (n === this.pedido) this.erro.set(msgErro(e));
     } finally {
-      this.rodando.set(false);
+      if (n === this.pedido) this.rodando.set(false);
     }
   }
 

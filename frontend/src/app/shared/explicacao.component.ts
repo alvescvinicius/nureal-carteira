@@ -6,7 +6,7 @@ import { Explicacao, LAB } from '../core/laboratorio';
 @Component({
   selector: 'app-explicacao',
   template: `
-    @if (res.value(); as e) {
+    @if (res.hasValue() ? res.value() : null; as e) {
       @if (e.erro) {
         <div class="explicacao erro pequeno">Parâmetro inválido: {{ e.erro }}</div>
       } @else {

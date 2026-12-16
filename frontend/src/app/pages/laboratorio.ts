@@ -200,7 +200,7 @@ export class LaboratorioPage {
         incluirRendaFixa: f.rf,
         caixaPctCdi: Number(f.cdi) || 0,
         custoOperacaoPct: Number(f.custo) || 0,
-        estrategiaVersaoIds: this.estrategiasNc(),
+        estrategiaVersaoIds: this.estrategiasNc().filter((id) => this.estrategias.value()?.some((s) => s.atual?.id === id)), // sem as excluídas depois de marcadas
       });
       await this.router.navigate(['/laboratorio', r.id], { state: { avisos: r.avisos } });
     } catch (e) {
@@ -218,7 +218,6 @@ export class LaboratorioPage {
       const problemas = [...r.avisos, ...r.execucoes.filter((e) => e.erro).map((e) => `${e.nome}: ${e.erro}`)];
       const texto = novas ? `Cotações em dia e ${novas} operação(ões) nova(s).` : 'Cotações em dia, nenhuma operação nova.';
       this.tela.avisar(problemas.length ? `${texto} ${problemas.join(' ')}` : texto, problemas.length ? 'aviso-alerta' : 'aviso-ok');
-      this.cenarios.reload();
     } catch (e) {
       this.tela.avisar(msgErro(e), 'aviso-erro');
     } finally {
@@ -298,10 +297,9 @@ export class LaboratorioPage {
       } else {
         const nova = await this.lab.criarEstrategia({ nome: f.nome.trim(), tipo: f.tipo, descricao: f.descricao || null, parametros: this.params() });
         this.estrategiasNc.update((l) => [...l, nova.versaoId]); // já fica marcada no "Novo cenário"
-this.tela.avisar(`"${f.nome.trim()}" criada e já marcada para o próximo cenário.`);
+        this.tela.avisar(`"${f.nome.trim()}" criada e já marcada para o próximo cenário.`);
       }
       this.folha.set(null);
-      this.estrategias.reload();
     } catch (e) {
       this.erroNe.set(msgErro(e));
     } finally {
@@ -314,7 +312,6 @@ this.tela.avisar(`"${f.nome.trim()}" criada e já marcada para o próximo cenár
     try {
       await this.lab.excluirEstrategia(s.id);
       this.folha.set(null);
-      this.estrategias.reload();
     } catch (e) {
       this.erroNe.set(msgErro(e));
     }

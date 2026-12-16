@@ -394,8 +394,6 @@ export class CarteiraPage {
   private async alterarIgnorado(ticker: string, ignorado: boolean) {
     try {
       await this.api.salvarAtivo(ticker, { ignorado });
-      this.res.reload();
-      this.ativosRes.reload();
       this.tela.avisar(ignorado ? `${ticker} removido da carteira.` : `${ticker} restaurado na carteira.`, 'aviso-ok');
     } catch (e) {
       this.tela.avisar(msgErro(e), 'aviso-erro');
@@ -418,7 +416,6 @@ export class CarteiraPage {
     if (!(preco > 0)) return;
     try {
       await this.api.salvarCotacao(ticker, preco);
-      this.res.reload();
     } catch (e) {
       this.tela.avisar(msgErro(e), 'aviso-erro');
     }
@@ -439,7 +436,6 @@ export class CarteiraPage {
         if (h.falhas.length) partes.push(`Sem histórico: ${h.falhas.map((f) => f.ticker).join(', ')}.`);
         this.tela.avisar(partes.join(' '), h.interrompidoPor || h.falhas.length || h.limitadoPeloPlano ? 'aviso-alerta' : msg.tipo);
       }
-      this.res.reload();
     } catch (e) {
       this.tela.avisar(msgErro(e), 'aviso-erro');
     } finally {
@@ -480,7 +476,6 @@ export class CarteiraPage {
       if (h.limitadoPeloPlano) partes.push('Seu plano da brapi cobre só os últimos meses de histórico (3 no gratuito).');
       if (h.falhas.length) partes.push(`Sem histórico: ${h.falhas.map((f) => `${f.ticker} (${f.erro})`).join(', ')}.`);
       if (h.interrompidoPor || h.falhas.length) this.tela.avisar(partes.join(' '), 'aviso-alerta');
-      this.res.reload();
     } catch (e) {
       this.tela.avisar(`Não consegui buscar o histórico: ${msgErro(e)}`, 'aviso-erro');
     } finally {

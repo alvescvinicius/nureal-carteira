@@ -116,7 +116,7 @@ import { FORMATOS, NOME_FORMATO } from '../shared/formatos';
 
     <section class="card">
       <h2>Importações realizadas</h2>
-      <app-estado [carregando]="historico.isLoading()" [erro]="historico.error()" />
+      <app-estado [carregando]="historico.isLoading() && !historico.value()" [erro]="historico.error()" />
       @if (historico.value(); as lista) {
         @if (lista.length) {
           <ul class="lista">
@@ -202,7 +202,6 @@ export class ImportarPage {
       this.resultado.set(await this.api.importar(f, false));
       this.previa.set(null);
       this.arquivo.set(null);
-      this.historico.reload();
     } catch (e) {
       this.erro.set(msgErro(e));
     } finally {
@@ -221,7 +220,6 @@ export class ImportarPage {
     this.aberta.set(null);
     try {
       await this.api.excluirImportacao(i.id);
-      this.historico.reload();
       // O resultado e a prévia mostrados foram calculados antes da exclusão: descarta e refaz a prévia
       this.resultado.set(null);
       const f = this.arquivo();

@@ -107,7 +107,7 @@
   <app-folha [titulo]="c.titulo" (fechar)="c.responder(false)">
     @if (c.texto) { <p class="texto-confirmar">{{ c.texto }}</p> }
     <div rodape class="acoes">
-      <button class="btn" type="button" (click)="c.responder(false)">Cancelar</button>
+      <button class="btn" type="button" (click)="c.responder(false)">{{ c.nao }}</button>
       <button class="btn btn-primario" type="button" [class.btn-perigo-cheio]="c.perigo" (click)="c.responder(true)">{{ c.acao }}</button>
     </div>
   </app-folha>

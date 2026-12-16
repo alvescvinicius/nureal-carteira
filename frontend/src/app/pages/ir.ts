@@ -45,7 +45,7 @@ import { FORMATOS, sinalClasse } from '../shared/formatos';
       }
 
       <section class="card">
-        <h2>{{ r.ano }} até agora</h2>
+        <h2>{{ r.ano === anoAtual ? r.ano + ' até agora' : 'Ano de ' + r.ano }}</h2>
         <dl class="pares">
           <div><dt>Imposto devido</dt><dd>{{ r.resumo.impostoDevido | brl }}</dd></div>
           <div><dt>DARFs a pagar</dt><dd>{{ r.resumo.darfs | brl }}</dd></div>
@@ -60,7 +60,7 @@ import { FORMATOS, sinalClasse } from '../shared/formatos';
         <h2>Meses com vendas</h2>
         <ul class="lista">
           @for (x of meses(); track x.mes) {
-            <li><button class="item" type="button" (click)="detalhe.set(x)">
+            <li><button class="item" type="button" (click)="mesDetalhe.set(x.mes)">
               <span class="t">{{ nomeDoMes(x.mes) }}</span><span class="v" [class]="cls(lucro(x))">{{ lucro(x) | brl: true }}</span>
               <span class="s">@if (x.darf > 0) { DARF de {{ x.darf | brl }} } @else if (x.impostoDevido > 0) { Imposto de {{ x.impostoDevido | brl }} } @else if (x.lucroIsento > 0) { Isento } @else { Sem imposto }</span>
               <span class="x">vendas {{ x.vendasAcoes + x.vendasEtfBdr + x.vendasFII + x.vendasDayTrade | brl }}</span>
@@ -71,7 +71,7 @@ import { FORMATOS, sinalClasse } from '../shared/formatos';
       <p class="pequeno suave">Estimativa para planejamento. Confira com seu informe de rendimentos ou contador antes de pagar.</p>
 
       @if (detalhe(); as x) {
-        <app-folha [titulo]="nomeDoMes(x.mes)" (fechar)="detalhe.set(null)">
+        <app-folha [titulo]="nomeDoMes(x.mes)" (fechar)="mesDetalhe.set(null)">
           <dl class="pares">
             <div><dt>Vendas de ações</dt><dd>{{ x.vendasAcoes | brl }}</dd></div>
             <div><dt>Lucro em ações @if (x.isentoAcoes && x.lucroAcoes > 0) { <span class="badge badge-ok">isento</span> }</dt><dd [class]="cls(x.lucroAcoes)">{{ x.lucroAcoes | brl: true }}</dd></div>
@@ -119,9 +119,11 @@ export class IrPage {
   protected readonly nomeDoMes = nomeDoMes;
   /** Abre no mês atual; o ano da apuração é o do mês escolhido. */
   protected readonly mes = signal(mesAtual());
+  protected readonly anoAtual = Number(mesAtual().slice(0, 4));
   protected readonly ano = computed(() => Number(this.mes().slice(0, 4)));
   protected readonly folha = signal<'ajustes' | 'regras' | null>(null);
-  protected readonly detalhe = signal<ApuracaoMensal | null>(null);
+  protected readonly mesDetalhe = signal<string | null>(null);
+  protected readonly detalhe = computed(() => this.res.value()?.meses.find((x) => x.mes === this.mesDetalhe()) ?? null);
   protected readonly m = computed(() => this.res.value()?.meses.find((x) => x.mes === this.mes()) ?? null);
   protected lucro(x: ApuracaoMensal) {
     return x.lucroAcoes + x.lucroEtfBdr + x.lucroFII + x.lucroDayTrade;
@@ -154,9 +156,10 @@ export class IrPage {
         { rotulo: 'Regras consideradas', fn: () => this.folha.set('regras') },
       ],
     });
+    // Com o formulário aberto, uma recarga automática não pode apagar o que está sendo digitado
     effect(() => {
       const c = this.cfgServidor();
-      if (c) this.cfg.set({ ...c });
+      if (c && this.folha() !== 'ajustes') this.cfg.set({ ...c });
     });
   }
 
@@ -169,7 +172,6 @@ export class IrPage {
       await this.api.salvarConfigIR(this.cfg());
       this.folha.set(null);
       this.tela.avisar('Imposto recalculado.');
-      this.res.reload();
     } catch (e) {
       this.tela.avisar(msgErro(e), 'aviso-erro');
     }

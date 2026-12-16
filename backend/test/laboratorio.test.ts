@@ -142,6 +142,20 @@ describe('carteira real', () => {
     expect(cotas[3].cota / cotas[2].cota).toBeCloseTo(1.1);
   });
 
+  it('papel convertido em outro (incorporação) sai da série: só o novo continua contando', () => {
+    const p = precos({ JBSS3: [['2026-01-05', 10], ['2026-01-06', 10], ['2026-01-07', 10], ['2026-01-08', 10]], JBSS32: [['2026-01-07', 20], ['2026-01-08', 20]] });
+    const m = (data: string, categoria: Movimentacao['categoria'], ticker: string, quantidade: number, preco: number | null, descricaoOriginal = ''): Movimentacao =>
+      ({ data, categoria, ticker, quantidade, preco, valor: preco && quantidade * preco, taxas: 0, descricaoOriginal, entradaSaida: categoria === 'VENDA' ? 'DEBITO' : 'CREDITO' });
+    const movs = [
+      m('2026-01-05', 'COMPRA', 'JBSS3', 24, 10),
+      m('2026-01-07', 'OUTRO', 'J8BS11', 12, null, 'Incorporação'), m('2026-01-07', 'OUTRO', 'JBSS32', 12, null, 'Atualização'),
+      m('2026-01-08', 'VENDA', 'JBSS32', 6, 20),
+    ];
+    const serie = serieReal({ movimentacoes: movs, ativos: new Map(), precos: p, cdi: [], rendaFixa: null, fim: '2026-01-08' });
+    expect(serie.map((x) => x.valor)).toEqual([240, 240, 240, 120]);
+    expect(calcularCotas(serie).at(-1)!.cota).toBeCloseTo(100);
+  });
+
   it('resgate de título cuja aplicação não está nos extratos não gera rentabilidade falsa', () => {
     const p = precos({ X: [['2026-01-05', 10], ['2026-01-06', 10], ['2026-01-07', 10]] });
     const lci: Movimentacao = { data: '2026-01-06', categoria: 'RESGATE', ticker: 'LCI - Y', quantidade: 500, preco: 10, valor: 5000, taxas: 0, entradaSaida: 'DEBITO' };
@@ -422,7 +436,8 @@ describe('prova dos números', () => {
     // a evolução por ativo termina no mesmo resultado da decomposição
     const ev = evolucaoAtivos(ops, cdi, tab, '2026-02-27', 10);
     expect(ev.datas.at(-1)).toBe('2026-02-27');
-    expect(ev.datas.length).toBeLessThanOrEqual(11);
+    expect(ev.datas.length).toBeLessThanOrEqual(11 + 5); // amostra + dia-base de cada período
+    expect(ev.datas).toContain('2026-01-30'); // "no mês" parte do último fechamento de janeiro, mesmo amostrando
     for (const x of d.porAtivo) expect(ev.ativos.find((a) => a.ticker === x.ticker)!.resultado.at(-1)).toBeCloseTo(x.resultado, 1);
     const soma = ev.ativos.reduce((s2, a) => s2 + a.valor.at(-1)!, 0) + ev.caixa.at(-1)!;
     expect(soma).toBeCloseTo(serie[serie.length - 1].valor, 1);

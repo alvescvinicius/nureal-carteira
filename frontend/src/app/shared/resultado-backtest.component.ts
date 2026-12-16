@@ -369,9 +369,10 @@ export class ResultadoBacktestComponent {
   protected readonly nomePartida = NOME_PARTIDA;
 
   constructor() {
+    // Continua na mesma seção a cada nova simulação; só sai dela se deixar de existir
     effect(() => {
-      this.r();
-      untracked(() => this.aba.set('resumo'));
+      const abas = this.abas();
+      if (!abas.some((a) => a.id === untracked(this.aba))) this.aba.set('resumo');
     });
   }
 

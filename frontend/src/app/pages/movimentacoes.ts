@@ -1,5 +1,5 @@
 import { recurso } from '../core/atualizacao';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { API, ApiService, msgErro } from '../core/api.service';
 import { Categoria, CATEGORIAS, Movimentacao, PaginaMovimentacoes } from '../core/models';
@@ -37,7 +37,7 @@ const DICAS: Partial<Record<Categoria, string>> = {
       <div class="acoes"><button class="btn" type="button" (click)="folha.set('filtro')">Filtrar</button><button class="btn btn-primario" type="button" (click)="lancar()">Novo lançamento</button></div>
     </header>
 
-    @if (modo() === 'mes') { <app-mes [mes]="mes()" (mesChange)="mes.set($event); limite.set(50)" /> }
+    @if (modo() === 'mes') { <app-mes [mes]="mes()" (mesChange)="mes.set($event)" /> }
     @if (filtros(); as f) {
       <div class="titulo-lista"><span class="pequeno suave">{{ f }}</span><button class="btn-link pequeno" type="button" (click)="limpar()">Limpar</button></div>
     }
@@ -49,7 +49,7 @@ const DICAS: Partial<Record<Categoria, string>> = {
             @for (g of dias(); track g.data) {
               <li class="grupo">{{ g.data | dataBr }}</li>
               @for (m of g.itens; track m.id) {
-                <li [class.inativa]="!m.ativa"><button class="item" type="button" (click)="aberta.set(m)">
+                <li [class.inativa]="!m.ativa"><button class="item" type="button" (click)="idAberta.set(m.id)">
                   <span class="t">{{ m.ticker }}</span><span class="v">{{ m.valor | brl }}</span>
                   <span class="s">{{ nomeCategoria(m.categoria) }}@if (!m.ativa) { · não conta em dobro }</span><span class="x">@if (m.quantidade && m.preco && !ehUnidade(m.preco)) { {{ m.quantidade | qtd }} × {{ m.preco | brl }} }</span>
                 </button></li>
@@ -79,7 +79,7 @@ const DICAS: Partial<Record<Categoria, string>> = {
       </app-folha>
     }
     @if (aberta(); as m) {
-      <app-folha [titulo]="nomeCategoria(m.categoria) + ' de ' + m.ticker" (fechar)="aberta.set(null)">
+      <app-folha [titulo]="nomeCategoria(m.categoria) + ' de ' + m.ticker" (fechar)="idAberta.set(null)">
         <dl class="pares">
           <div><dt>Data</dt><dd>{{ m.data | dataBr }}</dd></div>
           <div><dt>Valor</dt><dd>{{ m.valor | brl }}</dd></div>
@@ -112,7 +112,7 @@ const DICAS: Partial<Record<Categoria, string>> = {
           <div class="campo"><label for="m-q">Quantidade</label><input id="m-q" type="number" inputmode="decimal" min="0" step="any" [value]="f().quantidade" #d (input)="set('quantidade', d.value)" /></div>
           }
           @if (f().categoria === 'COMPRA' || f().categoria === 'VENDA') {
-            <div class="campo"><label for="m-p">Preço unitário</label><input id="m-p" type="number" inputmode="decimal" min="0" step="any" [value]="f().preco" #e (input)="set('preco', e.value)" /></div>
+            <div class="campo"><label for="m-p">Preço unitário</label><input id="m-p" type="number" inputmode="decimal" min="0" step="any" [placeholder]="porValor() && cotacaoHoje() ? (cotacaoHoje() | brl) : ''" [value]="f().preco" #e (input)="set('preco', e.value)" /></div>
             <div class="campo"><label for="m-t">Taxas</label><input id="m-t" type="number" inputmode="decimal" min="0" step="any" [value]="f().taxas" #h (input)="set('taxas', h.value)" /></div>
           }
           @if (!porValor()) { <div class="campo"><label for="m-v">Valor total</label><input id="m-v" type="number" inputmode="decimal" min="0" step="any" [value]="f().valor" #g (input)="set('valor', g.value)" /></div> }
@@ -122,7 +122,7 @@ const DICAS: Partial<Record<Categoria, string>> = {
           <div class="conta-compra" aria-live="polite">
             @if (!precoCompra()) { Informe o preço unitário para eu calcular quantas cotas cabem. }
             @else if (compra(); as c) {
-              @if (c.quantidade) { <b>{{ c.quantidade | plural: 'cota' : 'cotas' }}</b> · {{ c.total | brl }} · sobra {{ c.sobra | brl }} @if (c.custo) { <small>Já com {{ c.custo | brl }} de taxas</small> } }
+              @if (c.quantidade) { <b>{{ c.quantidade | plural: 'cota' : 'cotas' }}</b> · {{ c.total | brl }} · sobra {{ c.sobra | brl }} <small>{{ precoCompra() | brl }} cada@if (c.custo) {, já com {{ c.custo | brl }} de taxas }</small> }
               @else { Não dá para uma cota: precisa de {{ c.minimo | brl }}. }
             } @else { Informe quanto quer usar. }
           </div>
@@ -141,11 +141,11 @@ export class MovimentacoesPage {
 
   protected readonly ticker = signal('');
   protected readonly categoria = signal('');
-  protected readonly limite = signal(50);
   private readonly tela = inject(TelaService);
   private readonly router = inject(Router);
   protected readonly folha = signal<'filtro' | 'lancar' | null>(null);
-  protected readonly aberta = signal<Movimentacao | null>(null);
+  protected readonly idAberta = signal<number | null>(null);
+  protected readonly aberta = computed(() => this.res.value()?.itens.find((m) => m.id === this.idAberta()) ?? null);
 
   /* ---- período (padrão: mês atual) ---- */
   protected readonly modos: Opcao<'mes' | 'ano' | 'tudo'>[] = [{ id: 'mes', rotulo: 'Mês' }, { id: 'ano', rotulo: 'Ano' }, { id: 'tudo', rotulo: 'Tudo' }];
@@ -153,6 +153,12 @@ export class MovimentacoesPage {
   protected readonly mes = signal(mesAtual());
   protected readonly anos = Array.from({ length: 8 }, (_, i) => Number(mesAtual().slice(0, 4)) - i);
   protected readonly ano = signal(this.anos[0]);
+
+  /** O que está sendo listado; ao mudar, volta para a primeira página. */
+  private readonly consulta = computed(() =>
+    JSON.stringify([this.modo(), this.modo() === 'mes' && this.mes(), this.modo() === 'ano' && this.ano(), this.ticker().trim().toUpperCase(), this.categoria()]),
+  );
+  protected readonly limite = linkedSignal({ source: this.consulta, computation: () => 50 });
 
   protected readonly filtros = computed(() =>
     [this.modo() === 'ano' && `Ano de ${this.ano()}`, this.modo() === 'tudo' && 'Todo o histórico', this.ticker().trim().toUpperCase(), this.categoria() && this.nomeCategoria(this.categoria())].filter(Boolean).join(' · '),
@@ -200,7 +206,7 @@ export class MovimentacoesPage {
     if (this.modo() === 'mes') params['mes'] = this.mes();
     if (this.modo() === 'ano') params['ano'] = this.ano();
     return { url: `${API}/movimentacoes`, params };
-  });
+  }, () => this.consulta()); // "Mostrar mais" mantém a lista na tela enquanto busca o resto
 
   protected readonly erro = signal<string | null>(null);
   protected readonly f = signal({ data: hojeISO(), categoria: 'COMPRA' as Categoria, ticker: '', quantidade: '', preco: '', valor: '', taxas: '', aliquota: '' });
@@ -211,7 +217,14 @@ export class MovimentacoesPage {
   protected readonly modoCompra = signal<ModoCompra>('quantidade');
   protected readonly orcamento = signal('');
   protected readonly porValor = computed(() => this.f().categoria === 'COMPRA' && this.modoCompra() === 'valor');
-  protected readonly precoCompra = computed(() => numero(this.f().preco));
+  private readonly cotacoes = recurso<{ ticker: string; preco: number | string }[]>(() => (this.folha() === 'lancar' ? `${API}/cotacoes` : undefined));
+  /** Cotação do dia, se o app tiver e a compra for de hoje. */
+  protected readonly cotacaoHoje = computed(() => {
+    const { ticker, data } = this.f();
+    const t = ticker.trim().toUpperCase();
+    return data === hojeISO() ? Number(this.cotacoes.value()?.find((c) => c.ticker === t)?.preco) || null : null;
+  });
+  protected readonly precoCompra = computed(() => numero(this.f().preco) ?? this.cotacaoHoje());
   protected readonly compra = computed(() => comprarPorValor(numero(this.orcamento()) ?? 0, this.precoCompra() ?? 0, 0, Math.max(0, numero(this.f().taxas) ?? 0)));
   protected mudarModoCompra(m: ModoCompra) {
     const q = this.compra()?.quantidade;
@@ -239,24 +252,33 @@ export class MovimentacoesPage {
     try {
       await this.api.criarMovimentacao({
         data: f.data, categoria: f.categoria, ticker, quantidade: c ? c.quantidade : (n(f.quantidade) ?? 0),
-        preco: n(f.preco), valor: c ? Math.round(c.quantidade * n(f.preco)! * 100) / 100 : n(f.valor), taxas: n(f.taxas) ?? 0,
+        preco: c ? this.precoCompra() : n(f.preco), valor: c ? Math.round(c.quantidade * this.precoCompra()! * 100) / 100 : n(f.valor), taxas: n(f.taxas) ?? 0,
         ...(n(f.aliquota) !== null ? { aliquotaIr: n(f.aliquota)! / 100 } : {}),
       });
       this.f.set({ ...f, ticker: '', quantidade: '', preco: '', valor: '', taxas: '', aliquota: '' });
       this.orcamento.set('');
       this.folha.set(null);
       this.tela.avisar('Lançamento salvo.');
-      this.res.reload();
+      this.mostrar(ticker, f.categoria, f.data);
     } catch (e) {
       this.erro.set(msgErro(e));
     }
+  }
+
+  /** Ajusta período e filtros para o lançamento recém-salvo aparecer na lista. */
+  private mostrar(ticker: string, categoria: Categoria, data: string) {
+    if (this.ticker().trim() && this.ticker().trim().toUpperCase() !== ticker) this.ticker.set('');
+    if (this.categoria() && this.categoria() !== categoria) this.categoria.set('');
+    const fora = this.modo() === 'mes' ? !data.startsWith(this.mes()) : this.modo() === 'ano' && !data.startsWith(String(this.ano()));
+    if (!fora) return;
+    this.modo.set('mes');
+    this.mes.set(data.slice(0, 7));
   }
 
   protected async salvarTaxas(id: number, v: string) {
     try {
       await this.api.atualizarTaxas(id, Math.max(0, Number(v.replace(',', '.')) || 0));
       this.tela.avisar('Taxas salvas.');
-      this.res.reload();
     } catch (e) {
       this.tela.avisar(msgErro(e), 'aviso-erro');
     }
@@ -264,10 +286,10 @@ export class MovimentacoesPage {
 
   protected async excluir(id: number) {
     if (!(await this.tela.confirmar('Excluir lançamento?', 'A carteira e o IR são recalculados sem ele.', 'Excluir'))) return;
-    this.aberta.set(null);
+    this.idAberta.set(null);
     try {
       await this.api.excluirMovimentacao(id);
-      this.res.reload();
+      this.tela.avisar('Lançamento excluído.');
     } catch (e) {
       this.tela.avisar(msgErro(e), 'aviso-erro');
     }

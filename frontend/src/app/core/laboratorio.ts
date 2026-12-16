@@ -258,8 +258,8 @@ export class LaboratorioService {
   operar(id: number, d: { data?: string; tipo: TipoOpVirtual; ticker?: string | null; quantidade?: number; preco?: number; valor?: number; motivo?: string | null }) {
     return firstValueFrom(this.http.post<OperacaoVirtual>(`${LAB}/carteiras/${id}/operacoes`, d));
   }
-  excluirOperacao(id: number, opId: number) {
-    return firstValueFrom(this.http.delete<void>(`${LAB}/carteiras/${id}/operacoes/${opId}`));
+  excluirOperacao(id: number, opId: number, refazer = false) {
+    return firstValueFrom(this.http.delete<void>(`${LAB}/carteiras/${id}/operacoes/${opId}`, { params: refazer ? { refazer: 'true' } : {} }));
   }
   executar(id: number) {
     return firstValueFrom(this.http.post<Execucao>(`${LAB}/carteiras/${id}/executar`, {}));
