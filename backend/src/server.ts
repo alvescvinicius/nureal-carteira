@@ -1,7 +1,7 @@
 import { env } from './config/env';
 import { migrate } from './db/migrate';
 import { criarApp } from './app';
-import { agendarExecucaoAutomatica, preencherCustoDosClones } from './services/laboratorio.service';
+import { agendarExecucaoAutomatica, carregarBuscasHistorico, preencherCustoDosClones } from './services/laboratorio.service';
 import { garantirPrimeiroUsuario } from './services/auth.service';
 
 async function main() {
@@ -16,6 +16,8 @@ async function main() {
     return 0;
   });
   if (clones) console.log(`Preço médio real aplicado a ${clones} posição(ões) de cenários clonados.`);
+  const buscas = await carregarBuscasHistorico();
+  if (buscas) console.log(`Histórico de ${buscas} ativo(s) já buscado hoje: não será pedido de novo à brapi.`);
   criarApp().listen(env.port, () => console.log(`API da carteira em http://localhost:${env.port}/api`));
   agendarExecucaoAutomatica(); // estratégias dos cenários rodam sozinhas a cada pregão fechado
 }

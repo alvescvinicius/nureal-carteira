@@ -20,6 +20,8 @@ export const env = {
   brapiToken: process.env.BRAPI_TOKEN ?? '',
   // Tickers por requisição à brapi. Plano gratuito = 1; planos pagos aceitam vários.
   brapiLote: Math.max(1, num(process.env.BRAPI_LOTE, 1)),
+  // Máximo de consultas à brapi por minuto (somando tudo: cotações, histórico, CDI). Gratuito ≈ 20: fica abaixo.
+  brapiPorMinuto: Math.max(1, num(process.env.BRAPI_POR_MINUTO, 15)),
   auth: {
     /** Exige login em toda a API (ligue ao publicar na internet). */
     obrigatorio: process.env.LOGIN_OBRIGATORIO === 'true',

@@ -381,7 +381,8 @@ export async function atualizarDadosMercado(tickers: string[], inicio: string, h
   if (!env.brapiToken) avisos.push('Sem BRAPI_TOKEN no .env: usando apenas as cotações que já estão no banco.');
   else if (lista.length) {
     try {
-      historico = await buscarHistorico(() => lista, desdeCotacoes, hoje);
+      // Só o que ainda não foi buscado hoje cobrindo o período e o último pregão fechado
+      historico = await buscarHistorico(() => lista.filter((t) => !jaBuscado(t, desdeCotacoes, hoje)), desdeCotacoes, hoje);
       if (!historico) avisos.push(AVISO_PAUSA);
       else {
         if (historico.limitadoPeloPlano) avisos.push('O plano da brapi limitou o histórico (3 meses no gratuito). O backtest começa onde há cotações.');
@@ -1186,9 +1187,38 @@ function fechamentoConfirmado(t: string, ate: string): boolean {
 }
 function registrarBusca(tickers: string[], hoje: string, desde: string) {
   const ate = ultimoPregaoFechado();
+  const linhas: (string)[][] = [];
   for (const t of tickers) {
     const b = buscasHistorico.get(t);
-    buscasHistorico.set(t, { dia: hoje, desde: b && b.dia === hoje && b.desde < desde ? b.desde : desde, ate });
+    const novo = { dia: hoje, desde: b && b.dia === hoje && b.desde < desde ? b.desde : desde, ate };
+    buscasHistorico.set(t, novo);
+    linhas.push([t, novo.dia, novo.desde, novo.ate]);
+  }
+  // Guarda no banco: reiniciar a API (publicação) não faz buscar tudo de novo na brapi
+  if (linhas.length) {
+    pool.query(
+      `INSERT INTO buscas_historico (ticker, dia, desde, ate) VALUES ${linhas.map(() => '(?,?,?,?)').join(',')}
+       ON DUPLICATE KEY UPDATE dia = VALUES(dia), desde = VALUES(desde), ate = VALUES(ate)`,
+      linhas.flat(),
+    ).catch((e) => console.error('Não consegui guardar as buscas de histórico:', (e as Error).message));
+  }
+}
+
+/** Histórico de `t` já buscado hoje desde `desde` e depois do último pregão fechado: não precisa pedir à brapi. */
+function jaBuscado(t: string, desde: string, hoje = hojeISO()): boolean {
+  const b = buscasHistorico.get(t);
+  return !!b && b.dia === hoje && b.desde <= desde && b.ate >= ultimoPregaoFechado();
+}
+
+/** Na subida da API: recupera quando cada histórico foi buscado (só o de hoje interessa). */
+export async function carregarBuscasHistorico() {
+  try {
+    const [rows] = await pool.query<RowDataPacket[]>('SELECT ticker, dia, desde, ate FROM buscas_historico WHERE dia = ?', [hojeISO()]);
+    for (const r of rows) buscasHistorico.set(String(r.ticker), { dia: dataStr(r.dia)!, desde: dataStr(r.desde)!, ate: dataStr(r.ate)! });
+    return rows.length;
+  } catch (e) {
+    console.error('Não consegui carregar as buscas de histórico:', (e as Error).message);
+    return 0;
   }
 }
 /** Todas as buscas de histórico na brapi, uma de cada vez: telas abertas juntas não multiplicam os pedidos. */

@@ -62,11 +62,48 @@ function chamar(tickers: string[], fetchFn: Fetch): Promise<Response> {
   return chamarUrl(`${URL_BRAPI}/${tickers.map(encodeURIComponent).join(',')}`, fetchFn);
 }
 
-function chamarUrl(url: string, fetchFn: Fetch): Promise<Response> {
-  return fetchFn(url, {
+/*
+ * Ritmo único para TODAS as consultas à brapi (cotações, histórico e CDI, de qualquer tela ou rotina): uma por vez e
+ * no máximo `env.brapiPorMinuto` por minuto. Quem chega além disso espera a vez em vez de levar "limite por minuto".
+ * Se mesmo assim a brapi recusar (429), ninguém consulta até a janela dela renovar.
+ */
+const JANELA_MS = 60_000;
+const feitas: number[] = [];
+let bloqueadaAte = 0;
+let filaRitmo: Promise<unknown> = Promise.resolve();
+
+function esperaParaConsultar(agora = Date.now()): number {
+  while (feitas.length && feitas[0] <= agora - JANELA_MS) feitas.shift();
+  const pelaJanela = feitas.length >= env.brapiPorMinuto ? feitas[0] + JANELA_MS - agora : 0;
+  return Math.max(0, bloqueadaAte - agora, pelaJanela);
+}
+
+/** Situação do ritmo (para a tela de status e para decidir se vale esperar). */
+export function ritmoBrapi() {
+  const espera = esperaParaConsultar();
+  return { porMinuto: env.brapiPorMinuto, noUltimoMinuto: feitas.length, livreEmMs: espera };
+}
+
+function naVez<T>(fn: () => Promise<T>): Promise<T> {
+  const vez = filaRitmo.then(async () => {
+    for (let e = esperaParaConsultar(); e > 0; e = esperaParaConsultar()) await dormir(e + 50);
+    feitas.push(Date.now());
+    return fn();
+  });
+  filaRitmo = vez.catch(() => undefined);
+  return vez;
+}
+
+async function chamarUrl(url: string, fetchFn: Fetch): Promise<Response> {
+  const pedir = () => fetchFn(url, {
     headers: { Authorization: `Bearer ${env.brapiToken}`, Accept: 'application/json' },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
+  if (fetchFn !== fetch) return pedir(); // testes (fetch simulado) não passam pelo ritmo
+  const resp = await naVez(pedir);
+  if (resp.status === 429) bloqueadaAte = Date.now() + segundos(resp.headers.get('retry-after') ?? resp.headers.get('ratelimit-reset'), 61) * 1000;
+  else if (resp.headers.get('ratelimit-remaining') === '0') bloqueadaAte = Date.now() + segundos(resp.headers.get('ratelimit-reset'), 61) * 1000;
+  return resp;
 }
 
 async function interpretar(resp: Response): Promise<Map<string, number>> {
