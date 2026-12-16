@@ -187,7 +187,7 @@ const ESPERA_MS = 800;
     }
   `,
   styles: `
-    .placar { display: flex; gap: 8px; margin-bottom: 14px; padding: 10px 16px; border-radius: var(--raio); background: var(--cor-escuro); color: var(--cor-sobre-escuro); }
+    .placar { display: flex; gap: 8px; margin-bottom: 14px; padding: 10px 16px; border-radius: var(--raio); background: var(--gradiente-escuro); color: var(--cor-sobre-escuro); }
     .placar > div { flex: 1 1 0; min-width: 0; }
     .placar span { display: block; font-size: 11px; color: var(--cor-sobre-escuro-suave); white-space: nowrap; }
     .placar strong { font-size: 17px; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }

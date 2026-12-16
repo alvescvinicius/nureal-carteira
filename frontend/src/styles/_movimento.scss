@@ -1,0 +1,75 @@
+@use 'midia' as *;
+
+/* =========================================================
+   Movimento: transições e entradas
+   Curtas e suaves (tokens --duracao-* e --curva). Quem pede menos movimento
+   no sistema não vê nenhuma delas (ver _base.scss e o fim deste arquivo).
+   ========================================================= */
+
+/* Troca de tela: o conteúdo desliza e aparece; menu, topo e barra inferior ficam parados.
+   Usa a View Transitions API do navegador (ligada no roteador em app.config.ts). */
+.conteudo { view-transition-name: conteudo; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+::view-transition-old(conteudo) { animation: tela-sai var(--duracao-1) ease-in both; }
+::view-transition-new(conteudo) { animation: tela-entra var(--duracao-3) var(--curva) both; }
+@keyframes tela-sai { to { opacity: 0; transform: translateY(-6px); } }
+@keyframes tela-entra { from { opacity: 0; transform: translateY(14px); } }
+
+/* Conteúdo que chega: cartões, destaque e indicadores sobem e aparecem em cascata */
+.conteudo :is(.card, .destaque, app-segmentos, app-mes, .grid.kpis) { animation: surgir-conteudo var(--duracao-3) var(--curva) both; }
+.conteudo > :nth-child(2) { animation-delay: 40ms; }
+.conteudo > :nth-child(3) { animation-delay: 80ms; }
+.conteudo > :nth-child(1) > :nth-child(2), .conteudo > * > .grid > :nth-child(2) { animation-delay: 60ms; }
+.conteudo > * > :nth-child(3), .conteudo > * > .grid > :nth-child(3) { animation-delay: 100ms; }
+.conteudo > * > :nth-child(4), .conteudo > * > .grid > :nth-child(4) { animation-delay: 140ms; }
+.conteudo > * > :nth-child(5), .conteudo > * > .grid > :nth-child(5) { animation-delay: 180ms; }
+.conteudo > * > :nth-child(n + 6) { animation-delay: 220ms; }
+@keyframes surgir-conteudo { from { opacity: 0; transform: translateY(10px) scale(0.99); } }
+
+/* Itens de lista aparecem um pouco depois do cartão */
+.lista > li { animation: surgir-item var(--duracao-2) var(--curva) both; }
+.lista > li:nth-child(2) { animation-delay: 30ms; }
+.lista > li:nth-child(3) { animation-delay: 60ms; }
+.lista > li:nth-child(4) { animation-delay: 90ms; }
+.lista > li:nth-child(5) { animation-delay: 120ms; }
+.lista > li:nth-child(n + 6) { animation-delay: 150ms; }
+@keyframes surgir-item { from { opacity: 0; transform: translateY(6px); } }
+
+/* Toques e cliques: botões, chips e itens respondem com leveza */
+.btn, .chip, .segmentos button, .btn-icone, .aba, .item, .lateral nav a, .barra-inferior a, .barra-inferior button {
+  transition: background var(--duracao-1) var(--curva), color var(--duracao-1) var(--curva), border-color var(--duracao-1) var(--curva),
+    box-shadow var(--duracao-2) var(--curva), transform var(--duracao-1) var(--curva-mola), opacity var(--duracao-1) var(--curva);
+}
+@media (hover: hover) {
+  .btn:hover:not(:disabled) { transform: translateY(-1px); }
+  .btn-primario:hover:not(:disabled) { box-shadow: 0 8px 22px rgba(var(--verde-700-rgb), 0.32); }
+  a.item:hover, button.item:hover { background: var(--cor-hover-linha); }
+  .lateral nav a:hover { transform: translateX(2px); }
+}
+.btn:active:not(:disabled), .chip:active, .item:active { transform: scale(0.97); }
+.barra-inferior a.ativo svg { animation: icone-ativo var(--duracao-2) var(--curva-mola); }
+@keyframes icone-ativo { 40% { transform: translateY(-3px) scale(1.08); } }
+
+/* Abas: o sublinhado aparece crescendo do centro */
+.aba { position: relative; }
+.aba.ativa { animation: aba-ativa var(--duracao-2) var(--curva); }
+@keyframes aba-ativa { from { border-bottom-color: transparent; } }
+
+/* Painéis: o fundo escurece aos poucos; no desktop a janela cresce de leve */
+dialog.folha::backdrop { animation: veu-entra var(--duracao-2) ease both; backdrop-filter: blur(2px); }
+@keyframes veu-entra { from { opacity: 0; } }
+dialog.folha { animation: painel-entra var(--duracao-2) var(--curva) backwards; }
+@keyframes painel-entra { from { opacity: 0; transform: translateY(8px) scale(0.97); } }
+@include celular {
+  dialog.folha { animation: subir var(--duracao-2) var(--curva) backwards; }
+}
+
+/* Recado: entra com um leve quique */
+.recado { animation: surgir 0.32s var(--curva-mola); }
+
+/* Menos movimento: nada disso */
+@include sem-movimento {
+  .conteudo { view-transition-name: none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  .btn:hover:not(:disabled), .lateral nav a:hover { transform: none; }
+}

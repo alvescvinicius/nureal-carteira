@@ -78,27 +78,44 @@
   --ciano-700: #0b6179;
 
   /* ---------- 2. Semânticos ---------- */
+  /* Fundo: base clara com gradiente verde e amarelo da marca, fixo atrás de tudo */
+  --cor-fundo: #f2f6ef;
+  --fundo-gradiente:
+    radial-gradient(70rem 45rem at -10% -10%, rgba(var(--verde-rgb), 0.26), transparent 60%),
+    radial-gradient(55rem 40rem at 110% 0%, rgba(var(--amarelo-rgb), 0.26), transparent 60%),
+    radial-gradient(60rem 50rem at 70% 110%, rgba(var(--verde-rgb), 0.18), transparent 60%),
+    linear-gradient(160deg, #f5f9f2 0%, #eef5ec 55%, #f9f7ec 100%);
+
+  /* Vidro: superfícies translúcidas sobre o gradiente */
+  --cor-vidro: rgba(var(--cinza-0-rgb), 0.62); /* cartões */
+  --cor-vidro-forte: rgba(var(--cinza-0-rgb), 0.8); /* barras, menu e painéis, com desfoque */
+  --cor-vidro-borda: rgba(var(--cinza-0-rgb), 0.78);
+  --vidro-desfoque: saturate(170%) blur(20px);
+
   /* Superfícies e texto */
-  --cor-fundo: var(--cinza-50);
-  --cor-superficie: var(--cinza-0);
+  --cor-superficie: rgba(var(--cinza-0-rgb), 0.78); /* campos, botões, chips */
+  --cor-superficie-solida: var(--cinza-0); /* onde nada pode aparecer por trás (cabeçalho fixo de tabela) */
   --cor-superficie-suave: var(--cinza-25);
-  --cor-hover: var(--cinza-75);
-  --cor-hover-linha: var(--cinza-40);
-  --cor-trilho: var(--cinza-150); /* fundo de seletores (segmentos, mês) */
-  --cor-trilho-barra: var(--cinza-125); /* fundo de barras de progresso */
-  --cor-borda: var(--cinza-200);
-  --cor-borda-forte: var(--cinza-300);
+  --cor-hover: rgba(var(--cinza-950-rgb), 0.045);
+  --cor-hover-linha: rgba(var(--cinza-0-rgb), 0.55);
+  --cor-trilho: rgba(var(--cinza-950-rgb), 0.06); /* fundo de seletores (segmentos, mês) */
+  --cor-trilho-barra: rgba(var(--cinza-950-rgb), 0.07); /* fundo de barras de progresso */
+  --cor-borda: rgba(var(--cinza-950-rgb), 0.08);
+  --cor-borda-forte: rgba(var(--cinza-950-rgb), 0.14);
   --cor-borda-hover: var(--cinza-400);
   --cor-texto: var(--cinza-950);
   --cor-texto-medio: var(--cinza-750);
   --cor-texto-suave: var(--cinza-600);
   --cor-texto-apagado: var(--cinza-450);
   --cor-risco: var(--cinza-350); /* linha do texto riscado */
-  --cor-neutro-suave: var(--cinza-100);
+  --cor-neutro-suave: rgba(var(--cinza-950-rgb), 0.06);
   --cor-neutro-texto: var(--cinza-700);
 
-  /* Superfície escura (destaques em preto Nureal) */
+  /* Superfície escura (destaques em preto Nureal, com gradiente para o verde) */
   --cor-escuro: var(--nureal-preto);
+  --gradiente-escuro:
+    radial-gradient(28rem 16rem at 100% 0%, rgba(var(--amarelo-rgb), 0.16), transparent 60%),
+    linear-gradient(135deg, #0b0b0b 0%, #0f2416 55%, #14532d 100%);
   --cor-sobre-escuro: var(--cinza-0);
   --cor-sobre-escuro-suave: rgba(var(--cinza-0-rgb), 0.66);
   --cor-sobre-escuro-borda: rgba(var(--cinza-0-rgb), 0.14);
@@ -108,7 +125,10 @@
   /* Ação principal */
   --cor-acao: var(--verde-500);
   --cor-acao-forte: var(--verde-700); /* links, hover, item ativo */
-  --cor-acao-suave: var(--verde-100);
+  --cor-acao-suave: rgba(var(--verde-rgb), 0.12);
+  --gradiente-acao: linear-gradient(135deg, #15922a 0%, #0c6a1f 100%); /* botão principal, botão flutuante */
+  --gradiente-acao-hover: linear-gradient(135deg, #12842a 0%, #0a5c1b 100%);
+  --gradiente-perigo: linear-gradient(135deg, #d4321f 0%, #a82314 100%);
   --cor-sobre-acao: var(--cinza-0);
   --cor-foco: rgba(var(--verde-rgb), 0.16);
   --cor-foco-forte: rgba(var(--verde-rgb), 0.22);
@@ -144,10 +164,10 @@
   --cor-renda-fixa-texto: var(--ciano-700);
 
   /* Camadas translúcidas da moldura do celular */
-  --cor-topo-vidro: rgba(var(--cinza-50-rgb), 0.86);
-  --cor-topo-vidro-borda: rgba(var(--cinza-200-rgb), 0.8);
-  --cor-abas-vidro: rgba(var(--cinza-50-rgb), 0.94);
-  --cor-barra-vidro: rgba(var(--cinza-0-rgb), 0.92);
+  --cor-topo-vidro: rgba(var(--cinza-50-rgb), 0.7);
+  --cor-topo-vidro-borda: rgba(var(--cinza-0-rgb), 0.6);
+  --cor-abas-vidro: rgba(var(--cinza-50-rgb), 0.72);
+  --cor-barra-vidro: rgba(var(--cinza-0-rgb), 0.72);
   --cor-veu: rgba(var(--preto-rgb), 0.32);
   --cor-veu-painel: rgba(var(--preto-rgb), 0.4);
 
@@ -217,10 +237,19 @@
 
   /* Elevação */
   --sombra-0: none;
-  --sombra: 0 1px 2px rgba(var(--cinza-950-rgb), 0.04), 0 4px 16px rgba(var(--cinza-950-rgb), 0.04);
+  --sombra: inset 0 1px 0 rgba(var(--cinza-0-rgb), 0.7), 0 1px 2px rgba(var(--cinza-950-rgb), 0.04), 0 8px 28px rgba(var(--cinza-950-rgb), 0.06);
+  --sombra-elevada: inset 0 1px 0 rgba(var(--cinza-0-rgb), 0.7), 0 2px 4px rgba(var(--cinza-950-rgb), 0.05), 0 14px 36px rgba(var(--cinza-950-rgb), 0.1);
+  --sombra-acao: 0 4px 14px rgba(var(--verde-700-rgb), 0.28);
   --sombra-segmento: 0 1px 3px rgba(var(--cinza-950-rgb), 0.14);
   --sombra-flutuante: 0 6px 20px rgba(var(--verde-700-rgb), 0.34);
   --sombra-alta: 0 12px 40px rgba(var(--cinza-950-rgb), 0.14);
+
+  /* Movimento */
+  --curva: cubic-bezier(0.2, 0.8, 0.2, 1); /* sai rápido e assenta devagar */
+  --curva-mola: cubic-bezier(0.34, 1.4, 0.64, 1); /* um leve passar do ponto */
+  --duracao-1: 160ms; /* cor, hover */
+  --duracao-2: 280ms; /* painéis, abas */
+  --duracao-3: 440ms; /* entrada de conteúdo */
 
   /* Medidas da moldura */
   --barra-inferior: 64px;

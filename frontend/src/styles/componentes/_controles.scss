@@ -26,8 +26,8 @@ input.cot { width: 96px; padding: 5px 9px; }
   &:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--cor-foco-forte); }
   &:disabled { opacity: 0.45; cursor: not-allowed; }
 }
-.btn-primario { background: var(--cor-acao); border-color: var(--cor-acao); color: var(--cor-sobre-acao);
-  &:hover:not(:disabled) { background: var(--cor-acao-forte); border-color: var(--cor-acao-forte); } }
+.btn-primario { background: var(--gradiente-acao); border-color: transparent; color: var(--cor-sobre-acao); box-shadow: var(--sombra-acao);
+  &:hover:not(:disabled) { background: var(--gradiente-acao-hover); border-color: transparent; } }
 .btn-perigo { color: var(--cor-negativo); border-color: var(--cor-negativo-borda-botao); &:hover:not(:disabled) { background: var(--cor-negativo-suave); } }
 .btn-mini { padding: 4px 11px; font-size: 12px; }
 .btn-link { background: none; border: none; color: var(--cor-acao-forte); font-weight: 600; cursor: pointer; padding: 0; font: inherit; &:hover { text-decoration: underline; } }
@@ -44,14 +44,14 @@ input.cot { width: 96px; padding: 5px 9px; }
 .girando { animation: girar 0.9s linear infinite; }
 @keyframes girar { to { transform: rotate(360deg); } }
 
-.btn-perigo-cheio { background: var(--cor-negativo); border-color: var(--cor-negativo); &:hover:not(:disabled) { background: var(--cor-negativo-forte); border-color: var(--cor-negativo-forte); } }
+.btn-perigo-cheio { background: var(--gradiente-perigo); border-color: transparent; box-shadow: none; &:hover:not(:disabled) { background: var(--cor-negativo-forte); border-color: var(--cor-negativo-forte); } }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip {
   border: 1px solid var(--cor-borda-forte); background: var(--cor-superficie); border-radius: 999px; padding: 6px 14px; font: inherit; font-weight: 500; cursor: pointer;
   transition: background 0.15s, color 0.15s, border-color 0.15s;
   &:hover { background: var(--cor-hover); }
-  &.ativo { background: var(--cor-escuro); border-color: var(--cor-escuro); color: var(--cor-sobre-escuro); }
+  &.ativo { background: var(--gradiente-escuro); border-color: transparent; color: var(--cor-sobre-escuro); }
 }
 
 .segmentos { display: flex; padding: 3px; gap: 2px; border-radius: 12px; background: var(--cor-trilho);

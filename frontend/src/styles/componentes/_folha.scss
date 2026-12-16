@@ -2,7 +2,7 @@
 
 /* Painel: janela no computador, folha que sobe de baixo no celular */
 html:has(dialog[open]) { overflow: hidden; }
-dialog.folha { width: min(560px, calc(100vw - 40px)); max-height: min(86dvh, 820px); margin: auto; padding: 0; border: none; border-radius: 20px; background: var(--cor-superficie); color: var(--cor-texto); box-shadow: var(--sombra-alta); overflow: hidden; }
+dialog.folha { width: min(560px, calc(100vw - 40px)); max-height: min(86dvh, 820px); margin: auto; padding: 0; border: none; border-radius: 20px; background: var(--cor-vidro-forte); backdrop-filter: var(--vidro-desfoque); -webkit-backdrop-filter: var(--vidro-desfoque); color: var(--cor-texto); box-shadow: var(--sombra-alta); overflow: hidden; }
 dialog.folha::backdrop { background: var(--cor-veu-painel); }
 .folha-caixa { display: flex; flex-direction: column; max-height: inherit; }
 .folha-topo { display: flex; align-items: center; gap: 12px; flex: none; padding: 12px 12px 8px 20px; h2 { flex: 1; min-width: 0; margin: 0; font-size: 18px; overflow-wrap: anywhere; } }

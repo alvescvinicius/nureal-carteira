@@ -15,7 +15,7 @@
   .abas { margin-left: -14px; margin-right: -14px; padding: 0 14px; }
   /* abas fixas logo abaixo do topo */
   .abas { position: sticky; top: calc(56px + env(safe-area-inset-top)); z-index: 20; background: var(--cor-abas-vidro);
-    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+    backdrop-filter: var(--vidro-desfoque); -webkit-backdrop-filter: var(--vidro-desfoque); }
   .aba { min-height: 46px; padding: 10px 12px; }
   .abas { margin-top: -12px; margin-bottom: 12px; }
   /* Abas dentro de um cartão não ficam presas no topo (as da tela já ficam) */

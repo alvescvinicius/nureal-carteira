@@ -3,7 +3,8 @@
 /* ---------- Layout ---------- */
 .app { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
 .lateral {
-  background: var(--cor-superficie); border-right: 1px solid var(--cor-borda); padding: 24px 14px 16px;
+  background: var(--cor-vidro); border-right: 1px solid var(--cor-vidro-borda); padding: 24px 14px 16px;
+  backdrop-filter: var(--vidro-desfoque); -webkit-backdrop-filter: var(--vidro-desfoque);
   display: flex; flex-direction: column; gap: 24px; position: sticky; top: 0; height: 100vh; overflow-y: auto;
 }
 .lateral > .marca { padding: 0 8px; }
@@ -47,7 +48,7 @@
   .topo-movel {
     display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 30;
     height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 16px 0;
-    background: var(--cor-topo-vidro); backdrop-filter: saturate(180%) blur(14px); -webkit-backdrop-filter: saturate(180%) blur(14px);
+    background: var(--cor-topo-vidro); backdrop-filter: var(--vidro-desfoque); -webkit-backdrop-filter: var(--vidro-desfoque);
     border-bottom: 1px solid var(--cor-topo-vidro-borda);
   }
   .titulo-movel { font-weight: 700; font-size: 17px; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
@@ -57,8 +58,8 @@
   .barra-inferior {
     display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
     height: calc(var(--barra-inferior) + env(safe-area-inset-bottom)); padding: 6px 6px env(safe-area-inset-bottom);
-    background: var(--cor-barra-vidro); backdrop-filter: saturate(180%) blur(16px); -webkit-backdrop-filter: saturate(180%) blur(16px);
-    border-top: 1px solid var(--cor-borda);
+    background: var(--cor-barra-vidro); backdrop-filter: var(--vidro-desfoque); -webkit-backdrop-filter: var(--vidro-desfoque);
+    border-top: 1px solid var(--cor-vidro-borda);
   }
   .barra-inferior a, .barra-inferior button {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
@@ -77,7 +78,7 @@
     position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 40; width: 100%; height: auto; max-height: 86dvh;
     border-right: none; border-radius: 22px 22px 0 0; padding: 10px 16px calc(18px + env(safe-area-inset-bottom));
     transform: translateY(105%); transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); box-shadow: var(--sombra-alta); gap: 14px;
-    visibility: hidden;
+    visibility: hidden; background: var(--cor-vidro-forte);
   }
   .lateral::before { content: ''; display: block; width: 40px; height: 4px; border-radius: 4px; background: var(--cor-borda-forte); margin: 0 auto 2px; flex: none; }
   .lateral > .marca { display: none; }
@@ -114,7 +115,7 @@
   .topo-movel > .marca { margin-right: 8px; }
   .conteudo { padding: 12px 14px 28px; }
   .tem-flutuante .conteudo { padding-bottom: 92px; }
-  .flutuante { display: inline-flex; align-items: center; gap: 8px; position: fixed; right: 16px; bottom: calc(var(--barra-inferior) + 14px + env(safe-area-inset-bottom)); z-index: 25; height: 52px; padding: 0 20px 0 16px; border: none; border-radius: 26px; background: var(--cor-acao); color: var(--cor-sobre-acao); font: inherit; font-size: 15px; font-weight: 650; box-shadow: var(--sombra-flutuante); cursor: pointer;
+  .flutuante { display: inline-flex; align-items: center; gap: 8px; position: fixed; right: 16px; bottom: calc(var(--barra-inferior) + 14px + env(safe-area-inset-bottom)); z-index: 25; height: 52px; padding: 0 20px 0 16px; border: none; border-radius: 26px; background: var(--gradiente-acao); color: var(--cor-sobre-acao); font: inherit; font-size: 15px; font-weight: 650; box-shadow: var(--sombra-flutuante); transition: transform var(--duracao-1) var(--curva-mola); cursor: pointer;
     svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round; } &:active { transform: scale(0.97); } }
   .puxar.ativa { display: grid; place-items: center; overflow: hidden; color: var(--cor-acao-forte); svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; } }
 }
