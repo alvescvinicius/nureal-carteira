@@ -36,7 +36,8 @@ export class AtualizacaoService {
           this.recarregarTudo();
         }
       });
-      setInterval(() => document.visibilityState === 'visible' && this.atualizarCotacoes(), 60 * 60_000);
+      // A cada hora: o servidor pode já ter atualizado sozinho, então recarrega as telas mesmo se este pedido não mudou nada
+      setInterval(() => document.visibilityState === 'visible' && this.atualizarCotacoes(0, true), 60 * 60_000);
     }
   }
 
@@ -45,12 +46,12 @@ export class AtualizacaoService {
    * Pede ao servidor para atualizar só as cotações velhas (da carteira e dos cenários), rodar as estratégias pendentes e
    * pôr o CDI em dia; recarrega as telas se algo mudou. `intervaloMinimoMs`: não repete se pediu há menos tempo que isso.
    */
-  atualizarCotacoes(intervaloMinimoMs = 0) {
+  atualizarCotacoes(intervaloMinimoMs = 0, recarregarSempre = false) {
     if (Date.now() - this.ultimoPedidoCotacoes < intervaloMinimoMs) return;
     this.ultimoPedidoCotacoes = Date.now();
     this.http.post<{ atualizadas: number }>(`${API}/cotacoes/atualizar-automatico`, {}).subscribe({
-      next: (r) => r.atualizadas > 0 && this.recarregarTudo(),
-      error: () => undefined, // sem token/sem rede: segue com as cotações que já existem
+      next: (r) => (recarregarSempre || r.atualizadas > 0) && this.recarregarTudo(),
+      error: () => recarregarSempre && this.recarregarTudo(), // sem token/sem rede: segue com as cotações que já existem
     });
   }
 

@@ -64,26 +64,34 @@ function chamar(tickers: string[], fetchFn: Fetch): Promise<Response> {
 /*
  * Ritmo único para TODAS as consultas à brapi (cotações, histórico e CDI, de qualquer tela ou rotina): uma por vez e
  * no máximo `env.brapiPorMinuto` por minuto. Quem chega além disso espera a vez em vez de levar "limite por minuto".
- * Se mesmo assim a brapi recusar (429), ninguém consulta até a janela dela renovar.
+ * Recusa (429) numa cotação pausa tudo até a janela renovar. Recusa no histórico pausa SÓ o histórico, por 10 min:
+ * a brapi tem recusado o histórico com folga no limite por minuto, e isso não pode atrasar os preços.
  * Cotações do dia têm prioridade: passam à frente das buscas de histórico dos backtests, que podem ser dezenas.
  */
 const JANELA_MS = 60_000;
+const PAUSA_HISTORICO_MS = 10 * 60_000;
 const feitas: number[] = [];
-let bloqueadaAte = 0;
 type Prioridade = 'alta' | 'baixa';
+/** alta = cotações, lista e CDI; baixa = histórico. */
+const bloqueadaAte: Record<Prioridade, number> = { alta: 0, baixa: 0 };
 const filas: Record<Prioridade, (() => Promise<void>)[]> = { alta: [], baixa: [] };
 let girando = false;
 
-function esperaParaConsultar(agora = Date.now()): number {
+function esperaParaConsultar(prioridade: Prioridade = 'alta', agora = Date.now()): number {
   while (feitas.length && feitas[0] <= agora - JANELA_MS) feitas.shift();
   const pelaJanela = feitas.length >= env.brapiPorMinuto ? feitas[0] + JANELA_MS - agora : 0;
-  return Math.max(0, bloqueadaAte - agora, pelaJanela);
+  return Math.max(0, bloqueadaAte[prioridade] - agora, pelaJanela);
 }
 
 /** Situação do ritmo (para a tela de status e para decidir se vale esperar). */
 export function ritmoBrapi() {
-  const espera = esperaParaConsultar();
-  return { porMinuto: env.brapiPorMinuto, noUltimoMinuto: feitas.length, livreEmMs: espera, naFila: filas.alta.length + filas.baixa.length };
+  return {
+    porMinuto: env.brapiPorMinuto,
+    noUltimoMinuto: feitas.length,
+    livreEmMs: esperaParaConsultar('alta'),
+    historicoLivreEmMs: esperaParaConsultar('baixa'),
+    naFila: filas.alta.length + filas.baixa.length,
+  };
 }
 
 /** Atende a fila uma consulta por vez; a cada vez escolhe de novo, para uma cotação que chegou passar à frente. */
@@ -92,12 +100,14 @@ async function girarFila() {
   girando = true;
   try {
     while (filas.alta.length || filas.baixa.length) {
-      const e = esperaParaConsultar();
+      const eAlta = filas.alta.length ? esperaParaConsultar('alta') : Infinity;
+      const eBaixa = filas.baixa.length ? esperaParaConsultar('baixa') : Infinity;
+      const e = Math.min(eAlta, eBaixa);
       if (e > 0) {
-        await dormir(e + 50);
+        await dormir(Math.min(e, 5_000) + 50); // acorda logo se chegar uma cotação enquanto o histórico está em pausa
         continue;
       }
-      const proxima = (filas.alta.length ? filas.alta : filas.baixa).shift()!;
+      const proxima = (eAlta === 0 ? filas.alta : filas.baixa).shift()!;
       feitas.push(Date.now());
       await proxima();
     }
@@ -119,15 +129,31 @@ async function chamarUrl(url: string, fetchFn: Fetch, prioridade: Prioridade = '
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!usaRitmo(fetchFn)) return pedir(); // testes (fetch simulado) não passam pelo ritmo
+  // Histórico em pausa: responde na hora em vez de segurar a tela por minutos na fila
+  if (prioridade === 'baixa' && bloqueadaAte.baixa > Date.now()) {
+    return new Response('{}', { status: 429, headers: { 'retry-after': String(Math.ceil((bloqueadaAte.baixa - Date.now()) / 1000)) } });
+  }
   const inicio = Date.now();
   const resp = await naVez(pedir, prioridade);
   const ms = Date.now() - inicio;
+  const rotulo = url.replace(/^https:\/\/brapi\.dev/, '').slice(0, 120);
   if (!resp.ok || ms > 5_000 || resp.headers.get('ratelimit-remaining') === '0') {
-    const rotulo = url.replace(/^https:\/\/brapi\.dev/, '').slice(0, 120);
-    console.log(`[brapi] ${resp.status} ${rotulo} em ${ms} ms (fila ${prioridade}; restantes no minuto: ${resp.headers.get('ratelimit-remaining') ?? '?'})`);
+    const corpo = resp.ok ? '' : ` resposta: ${(await resp.clone().text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300)}`;
+    console.log(`[brapi] ${resp.status} ${rotulo} em ${ms} ms (fila ${prioridade}; restantes no minuto: ${resp.headers.get('ratelimit-remaining') ?? '?'})${corpo}`);
   }
-  if (resp.status === 429) bloqueadaAte = Date.now() + segundos(resp.headers.get('retry-after') ?? resp.headers.get('ratelimit-reset'), 61) * 1000;
-  else if (resp.headers.get('ratelimit-remaining') === '0') bloqueadaAte = Date.now() + segundos(resp.headers.get('ratelimit-reset'), 61) * 1000;
+  const renova = Date.now() + segundos(resp.headers.get('retry-after') ?? resp.headers.get('ratelimit-reset'), 61) * 1000;
+  if (resp.status === 429) {
+    if (prioridade === 'baixa') {
+      bloqueadaAte.baixa = Date.now() + PAUSA_HISTORICO_MS;
+      console.log(`[brapi] histórico em pausa por ${PAUSA_HISTORICO_MS / 60_000} min; cotações seguem normalmente`);
+    } else {
+      bloqueadaAte.alta = Math.max(bloqueadaAte.alta, renova);
+      bloqueadaAte.baixa = Math.max(bloqueadaAte.baixa, renova);
+    }
+  } else if (resp.headers.get('ratelimit-remaining') === '0') {
+    bloqueadaAte.alta = Math.max(bloqueadaAte.alta, renova);
+    bloqueadaAte.baixa = Math.max(bloqueadaAte.baixa, renova);
+  }
   return resp;
 }
 
@@ -304,8 +330,9 @@ async function pedirHistorico(ticker: string, inicio: string | null, fim: string
     : 'range=3mo';
   const url = `${URL_HISTORICO}?symbols=${encodeURIComponent(ticker)}&interval=1d&sortOrder=asc&${q}`;
   let resp = await chamarUrl(url, fetchFn);
-  for (let i = 0; resp.status === 429 && i < MAX_TENTATIVAS_429; i++) {
-    if (!usaRitmo(fetchFn)) await esperar(segundos(resp.headers.get('retry-after') ?? resp.headers.get('ratelimit-reset'), 61) * 1000);
+  // Em produção não insiste: um 429 do histórico já põe o histórico em pausa (10 min) e a busca é refeita depois
+  for (let i = 0; resp.status === 429 && !usaRitmo(fetchFn) && i < MAX_TENTATIVAS_429; i++) {
+    await esperar(segundos(resp.headers.get('retry-after') ?? resp.headers.get('ratelimit-reset'), 61) * 1000);
     resp = await chamarUrl(url, fetchFn);
   }
   return resp;

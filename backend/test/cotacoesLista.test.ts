@@ -83,4 +83,24 @@ describe('cotações pela lista completa da brapi', () => {
     await hist;
     expect(ordem.indexOf('cot:PETR4')).toBeLessThan(ordem.indexOf('hist:H3'));
   });
+
+  it('429 no histórico pausa só o histórico: a cotação sai na hora', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (u: string) => {
+      urls.push(u);
+      if (u.includes('historical')) return new Response('{"message":"limite"}', { status: 429, headers: { 'ratelimit-remaining': '20' } });
+      return json(200, { results: [{ symbol: 'PETR4', regularMarketPrice: 30 }] });
+    }));
+    const { atualizarCotacoesBrapi, atualizarHistoricoBrapi } = await import('../src/services/cotacoes.service');
+    const h = await atualizarHistoricoBrapi(['H1', 'H2'], null, '2026-12-17');
+    expect(h.interrompidoPor).toMatch(/Muitas/);
+    const t0 = Date.now();
+    const r = await atualizarCotacoesBrapi(['PETR4']);
+    expect(r.atualizadas).toHaveLength(1);
+    expect(Date.now() - t0).toBeLessThan(1000);
+    // histórico seguinte nem vai à brapi enquanto a pausa durar
+    urls.length = 0;
+    await atualizarHistoricoBrapi(['H3'], null, '2026-12-17');
+    expect(urls).toHaveLength(0);
+  });
 });
