@@ -11,6 +11,7 @@
 import { z } from 'zod';
 import { IndiceCdi, Livro, OperacaoVirtual, ordenarOps, TabelaPrecos, diasUteis } from './laboratorio';
 import { round2 } from './util';
+import { CarteiraFatiada, Fatia } from './fatias';
 
 export interface Ordem {
   tipo: 'COMPRA' | 'VENDA' | 'APORTE';
@@ -997,6 +998,8 @@ export interface ResultadoExecucaoMultipla {
   memorias: Map<number, MemoriaExecucao>;
   processadoAte: string | null;
   diasProcessados: number;
+  /** Avisos das fatias (ex.: fatia maior que o caixa livre). */
+  avisos: string[];
 }
 
 /**
@@ -1021,6 +1024,11 @@ export function executarEstrategias(a: {
    * ficar esses dias corridos no caixa rendendo CDI. Até lá as estratégias não o enxergam como caixa para compras.
    */
   carenciaVendaDias?: number;
+  /**
+   * Fatias do patrimônio (de todas as estratégias do cenário que têm uma, ativas ou não). Cada estratégia com fatia
+   * decide e opera só com o caixa e as posições dela; as sem fatia dividem o resto (a parte livre).
+   */
+  fatias?: Fatia[];
 }): ResultadoExecucaoMultipla {
   const cdiRef = a.cdiReferencia ?? a.cdi;
   const est = a.estrategias.map((e) => ({
@@ -1031,30 +1039,32 @@ export function executarEstrategias(a: {
       : ({ estado: {}, pendentes: [] } as MemoriaExecucao),
   }));
   const ops = ordenarOps(a.operacoes);
-  const livro = new Livro(a.cdi);
+  const carteira = new CarteiraFatiada(a.cdi, a.fatias ?? [], a.precos);
   const novas: OperacaoVirtual[] = [];
   let i = 0;
   let processadoAte = a.processadoAte;
   let diasProcessados = 0;
   const fatorCusto = 1 + a.custoOperacaoPct / 100;
   const carencia = a.carenciaVendaDias ?? 0;
-  const vendas: { libera: string; valor: number }[] = [];
+  const vendas: { parte: number; libera: string; valor: number }[] = [];
   const anotarVenda = (o: OperacaoVirtual) => {
-    if (carencia > 0 && o.tipo === 'VENDA') vendas.push({ libera: liberacaoDaVenda(o.data, carencia), valor: o.valor - o.taxas });
+    if (carencia > 0 && o.tipo === 'VENDA') vendas.push({ parte: carteira.dono(o.estrategiaId), libera: liberacaoDaVenda(o.data, carencia), valor: o.valor - o.taxas });
   };
-  /** Caixa que pode ir para compras em `d`: o total menos o das vendas ainda na carência. */
-  const caixaLivre = (d: string) => {
-    if (!carencia) return livro.caixa;
-    const preso = vendas.reduce((s, v) => (v.libera > d ? s + v.valor : s), 0);
-    return Math.max(0, livro.caixa - preso);
+  /** Caixa que a estratégia pode usar em compras em `d`: o da parte dela menos o das vendas ainda na carência. */
+  const caixaLivre = (d: string, estrategiaId: number) => {
+    const parte = carteira.dono(estrategiaId);
+    const caixa = carteira.livroDe(estrategiaId).caixa;
+    if (!carencia) return caixa;
+    const preso = vendas.reduce((s, v) => (v.parte === parte && v.libera > d ? s + v.valor : s), 0);
+    return Math.max(0, caixa - preso);
   };
 
   for (const d of diasUteis(a.inicio, a.ate)) {
     while (i < ops.length && ops[i].data <= d) {
       anotarVenda(ops[i]);
-      livro.aplicar(ops[i++]);
+      carteira.aplicar(ops[i++]);
     }
-    livro.avancar(d);
+    carteira.avancar(d);
     if (processadoAte && d <= processadoAte) continue;
 
     // 1) execução das ordens pendentes de todas as estratégias: aportes, depois vendas, depois compras
@@ -1069,7 +1079,7 @@ export function executarEstrategias(a: {
             const op: OperacaoVirtual = {
               data: d, tipo: 'APORTE', ticker: null, quantidade: 0, preco: null, valor, taxas: 0, origem: 'ESTRATEGIA', estrategiaId: e.id, motivo: o.motivo,
             };
-            if (!livro.aplicar(op)) novas.push(op);
+            if (!carteira.aplicar(op)) novas.push(op);
           }
           continue;
         }
@@ -1080,15 +1090,15 @@ export function executarEstrategias(a: {
         }
         const q =
           o.tipo === 'VENDA'
-            ? Math.min(o.quantidade, livro.quantidade(o.ticker)) // vender tudo pode envolver fração (carteira clonada)
-            : Math.min(Math.floor(o.quantidade), Math.floor(caixaLivre(d) / (preco * fatorCusto)));
+            ? Math.min(o.quantidade, carteira.livroDe(e.id).quantidade(o.ticker)) // vender tudo pode envolver fração (carteira clonada)
+            : Math.min(Math.floor(o.quantidade), Math.floor(caixaLivre(d, e.id) / (preco * fatorCusto)));
         if (!(q > 0)) continue;
         const valor = round2(q * preco);
         const op: OperacaoVirtual = {
           data: d, tipo: o.tipo, ticker: o.ticker, quantidade: q, preco, valor,
           taxas: round2((valor * a.custoOperacaoPct) / 100), origem: 'ESTRATEGIA', estrategiaId: e.id, motivo: o.motivo,
         };
-        if (!livro.aplicar(op)) {
+        if (!carteira.aplicar(op)) {
           novas.push(op);
           anotarVenda(op);
         }
@@ -1099,9 +1109,10 @@ export function executarEstrategias(a: {
     // 2) decisões com o fechamento de hoje
     for (const e of est) {
       if (d < e.desde) continue;
+      const livro = carteira.livroDe(e.id);
       const ctx: ContextoDecisao = {
         data: d,
-        caixa: caixaLivre(d),
+        caixa: caixaLivre(d, e.id),
         patrimonio: livro.patrimonio((t) => a.precos.em(t, d)),
         quantidade: (t) => livro.quantidade(t),
         precoMedio: (t) => livro.precoMedio(t),
@@ -1117,7 +1128,7 @@ export function executarEstrategias(a: {
     processadoAte = d;
     diasProcessados++;
   }
-  return { novas, memorias: new Map(est.map((e) => [e.id, e.mem])), processadoAte, diasProcessados };
+  return { novas, memorias: new Map(est.map((e) => [e.id, e.mem])), processadoAte, diasProcessados, avisos: [...new Set(carteira.avisos)] };
 }
 
 export interface ResultadoExecucao {
