@@ -1,3 +1,4 @@
+import { MARCA_RECARGA } from './app.config';
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
@@ -45,6 +46,7 @@ export class App {
     this.router.events.pipe(
       filter((e): e is NavigationEnd => e instanceof NavigationEnd),
       map((e) => {
+        sessionStorage.removeItem(MARCA_RECARGA); // a tela abriu: a próxima versão nova pode recarregar de novo
         this.menuAberto.set(false);
         this.opcoesAbertas.set(false);
         if (e.url.split('?')[0] !== this.caminho) window.scrollTo(0, 0);

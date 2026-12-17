@@ -10,12 +10,14 @@ import { sessaoExpiradaInterceptor } from './core/auth';
  * Aba aberta numa versão antiga: depois de uma publicação, os arquivos das telas mudam de nome e o pedido do antigo dá 404.
  * Recarrega a página uma vez, já no endereço pedido (a marca na sessionStorage evita recarregar em laço).
  */
+/** Limpa quando uma tela abre bem (app.ts), para a próxima publicação também recarregar sozinha. */
+export const MARCA_RECARGA = 'recarregou-versao-nova';
+
 function recarregarSeVersaoAntiga(e: NavigationError) {
   const msg = String((e.error as Error)?.message ?? e.error ?? '');
   if (!/dynamically imported module|Importing a module script failed|Loading chunk|error loading dynamically/i.test(msg)) return;
-  const marca = 'recarregou-versao-nova';
-  if (sessionStorage.getItem(marca) === e.url) return;
-  sessionStorage.setItem(marca, e.url);
+  if (sessionStorage.getItem(MARCA_RECARGA) === e.url) return;
+  sessionStorage.setItem(MARCA_RECARGA, e.url);
   // Publicado num subcaminho (/carteira/): o endereço completo vem da estratégia de rotas
   location.assign(inject(LocationStrategy).prepareExternalUrl(e.url));
 }
