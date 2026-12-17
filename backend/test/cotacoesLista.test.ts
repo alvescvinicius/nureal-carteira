@@ -103,4 +103,14 @@ describe('cotações pela lista completa da brapi', () => {
     await atualizarHistoricoBrapi(['H3'], null, '2026-12-17');
     expect(urls).toHaveLength(0);
   });
+
+  it('cota mensal esgotada no histórico: pausa até a data da brapi e explica', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ message: 'Limite mensal de 1.000 requisições atingido no plano Gratuito.', code: 'MONTHLY_LIMIT_EXCEEDED' }), { status: 429, headers: { 'retry-after': '2072193' } })));
+    const { atualizarHistoricoBrapi, ritmoBrapi } = await import('../src/services/cotacoes.service');
+    const h = await atualizarHistoricoBrapi(['H1'], null, '2026-12-17');
+    expect(h.interrompidoPor).toMatch(/Limite mensal de 1.000/);
+    expect(h.interrompidoPor).toMatch(/Os preços do dia seguem/);
+    const r = ritmoBrapi();
+    expect(Date.parse(r.historicoPausadoAte!) - Date.now()).toBeGreaterThan(20 * 86_400_000);
+  });
 });

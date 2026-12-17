@@ -67,7 +67,10 @@ export class App {
     const d = new Date(s.ultimaAtualizacaoBrapi);
     const hoje = new Date().toDateString() === d.toDateString();
     const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    return { texto: hoje ? `Atualizadas hoje às ${hora}` : `Atualizadas em ${d.toLocaleDateString('pt-BR')} ${hora}`, ok: hoje };
+    const pausa = s.ritmo?.historicoPausadoAte
+      ? ` · Histórico em pausa até ${new Date(s.ritmo.historicoPausadoAte).toLocaleDateString('pt-BR')} (cota da brapi)`
+      : '';
+    return { texto: (hoje ? `Atualizadas hoje às ${hora}` : `Atualizadas em ${d.toLocaleDateString('pt-BR')} ${hora}`) + pausa, ok: hoje };
   });
   /** Trilha do topo (computador): grupo › tela › detalhe. */
   protected readonly trilha = computed(() => {

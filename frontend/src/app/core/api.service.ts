@@ -110,6 +110,8 @@ export interface StatusCotacoes {
   ultimaAtualizacaoBrapi: string | null;
   /** Erro geral da última busca (token, cota mensal da brapi, limite por minuto). */
   ultimoErro?: { mensagem: string; em: string } | null;
+  /** Histórico de preços em pausa por muito tempo (ex.: cota mensal da brapi esgotada). */
+  ritmo?: { historicoPausadoAte?: string | null; motivoPausaHistorico?: string | null };
 }
 
 /** Texto e tipo de aviso para o resultado de uma atualização de cotações. */

@@ -74,6 +74,37 @@ const feitas: number[] = [];
 type Prioridade = 'alta' | 'baixa';
 /** alta = cotações, lista e CDI; baixa = histórico. */
 const bloqueadaAte: Record<Prioridade, number> = { alta: 0, baixa: 0 };
+/** Por que o histórico está em pausa (ex.: cota mensal esgotada), para mostrar na tela em vez de "tente em instantes". */
+let motivoPausaHistorico: string | null = null;
+/** Recusa longa (retry-after de horas ou dias): a cota do ciclo acabou e só volta na data indicada. */
+const RECUSA_LONGA_S = 3600;
+const MAX_PAUSA_MS = 35 * 86_400_000;
+
+function pausarHistorico(ate: number, motivo: string | null, guardar: boolean) {
+  bloqueadaAte.baixa = Math.max(bloqueadaAte.baixa, ate);
+  motivoPausaHistorico = motivo;
+  if (guardar && motivo) {
+    Promise.resolve()
+      .then(() => repo.salvarPausaBrapi('historico', new Date(ate), motivo))
+      .catch((e) => console.error('Não consegui guardar a pausa da brapi:', (e as Error).message));
+  }
+}
+
+/** Na subida da API: retoma a pausa do histórico guardada (a cota mensal não volta porque a API reiniciou). */
+export async function carregarPausasBrapi() {
+  try {
+    for (const p of await repo.listarPausasBrapi()) {
+      if (p.chave === 'historico') pausarHistorico(p.ate.getTime(), p.motivo, false);
+    }
+  } catch (e) {
+    console.error('Não consegui carregar as pausas da brapi:', (e as Error).message);
+  }
+}
+
+/** Mensagem para a tela quando o histórico está em pausa. */
+function mensagemPausaHistorico(): string {
+  return motivoPausaHistorico ?? mensagemHttp(429);
+}
 const filas: Record<Prioridade, (() => Promise<void>)[]> = { alta: [], baixa: [] };
 let girando = false;
 
@@ -90,6 +121,8 @@ export function ritmoBrapi() {
     noUltimoMinuto: feitas.length,
     livreEmMs: esperaParaConsultar('alta'),
     historicoLivreEmMs: esperaParaConsultar('baixa'),
+    historicoPausadoAte: bloqueadaAte.baixa > Date.now() + 15 * 60_000 ? new Date(bloqueadaAte.baixa).toISOString() : null,
+    motivoPausaHistorico: bloqueadaAte.baixa > Date.now() ? motivoPausaHistorico : null,
     naFila: filas.alta.length + filas.baixa.length,
   };
 }
@@ -144,8 +177,21 @@ async function chamarUrl(url: string, fetchFn: Fetch, prioridade: Prioridade = '
   const renova = Date.now() + segundos(resp.headers.get('retry-after') ?? resp.headers.get('ratelimit-reset'), 61) * 1000;
   if (resp.status === 429) {
     if (prioridade === 'baixa') {
-      bloqueadaAte.baixa = Date.now() + PAUSA_HISTORICO_MS;
-      console.log(`[brapi] histórico em pausa por ${PAUSA_HISTORICO_MS / 60_000} min; cotações seguem normalmente`);
+      const retry = Number(resp.headers.get('retry-after'));
+      const longa = Number.isFinite(retry) && retry > RECUSA_LONGA_S;
+      let motivo: string | null = null;
+      try {
+        const j = (await resp.clone().json()) as { message?: string; error?: string; code?: string };
+        motivo = j.message ?? j.error ?? null;
+      } catch { /* corpo sem JSON */ }
+      if (longa) {
+        const ate = Date.now() + Math.min(retry * 1000, MAX_PAUSA_MS);
+        const quando = new Date(ate).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+        pausarHistorico(ate, `Histórico de preços em pausa até ${quando}: ${motivo ?? 'a cota da brapi acabou.'} Os preços do dia seguem atualizando.`, true);
+      } else {
+        pausarHistorico(Date.now() + PAUSA_HISTORICO_MS, null, false);
+      }
+      console.log(`[brapi] histórico em pausa até ${new Date(bloqueadaAte.baixa).toISOString()}; cotações seguem normalmente`);
     } else {
       bloqueadaAte.alta = Math.max(bloqueadaAte.alta, renova);
       bloqueadaAte.baixa = Math.max(bloqueadaAte.baixa, renova);
@@ -363,7 +409,8 @@ export async function atualizarHistoricoBrapi(
         if (resp.ok) r.limitadoPeloPlano = true;
       }
       if (!resp.ok) {
-        if ([401, 402, 429].includes(resp.status)) throw new ErroGeral(mensagemHttp(resp.status));
+        if (resp.status === 429) throw new ErroGeral(mensagemPausaHistorico());
+        if ([401, 402].includes(resp.status)) throw new ErroGeral(mensagemHttp(resp.status));
         r.falhas.push({ ticker: t, erro: resp.status === 404 ? 'ticker não encontrado na brapi' : mensagemHttp(resp.status) });
         continue;
       }

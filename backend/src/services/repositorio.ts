@@ -268,3 +268,16 @@ export async function salvarConfigIR(cfg: Partial<ConfigIR>) {
     await pool.query('INSERT INTO configuracoes (chave, valor) VALUES (?,?) ON DUPLICATE KEY UPDATE valor = VALUES(valor)', [k, String(v)]);
   }
 }
+
+/* Pausas da brapi (ex.: cota mensal esgotada) */
+export async function salvarPausaBrapi(chave: string, ate: Date, motivo: string) {
+  await pool.query(
+    `INSERT INTO brapi_pausas (chave, ate, motivo) VALUES (?,?,?) ON DUPLICATE KEY UPDATE ate = VALUES(ate), motivo = VALUES(motivo)`,
+    [chave, ate, motivo.slice(0, 500)],
+  );
+}
+
+export async function listarPausasBrapi(): Promise<{ chave: string; ate: Date; motivo: string }[]> {
+  const [rows] = await pool.query<RowDataPacket[]>('SELECT chave, ate, motivo FROM brapi_pausas WHERE ate > NOW()');
+  return rows.map((r) => ({ chave: String(r.chave), ate: new Date(r.ate), motivo: String(r.motivo) }));
+}
