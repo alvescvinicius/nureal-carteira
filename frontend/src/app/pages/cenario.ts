@@ -13,6 +13,7 @@ import { RentabilidadeComponent } from '../shared/rentabilidade.component';
 import { ParametrosComponent } from '../shared/parametros.component';
 import { ExplicacaoComponent } from '../shared/explicacao.component';
 import { BacktestComponent } from '../shared/backtest.component';
+import { FatiaComponent, FatiaForm, fatiaDoForm, formDaFatia, SEM_FATIA } from '../shared/fatia.component';
 import { fmtBRL, FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
 import { CORES, GraficoComponent } from '../shared/grafico.component';
 import { baixarArquivo, Coluna, copiarTexto, dataBr as dataTxt, nomeArquivo, numBr, tabelaCSV, tabelaTSV } from '../shared/exportar';
@@ -23,7 +24,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
 
 @Component({
   selector: 'app-cenario',
-  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, GraficoComponent, RentabilidadeComponent, ParametrosComponent, ExplicacaoComponent, BacktestComponent, EvolucaoAtivosComponent, ResultadoAtivosComponent, PrecosOperacoesComponent, ...FORMATOS],
+  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, GraficoComponent, RentabilidadeComponent, ParametrosComponent, ExplicacaoComponent, BacktestComponent, FatiaComponent, EvolucaoAtivosComponent, ResultadoAtivosComponent, PrecosOperacoesComponent, ...FORMATOS],
   template: `
     <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
     @if (res.value(); as v) {
@@ -157,6 +158,9 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
                 <li [class.inativa]="!e.ativa"><button class="item" type="button" (click)="abrirEstrategia(e)">
                   <span class="t"><span class="codigo">E{{ e.estrategiaId }}</span>{{ e.nome }}</span><span class="v" [class]="cls(e.noPeriodo.lucro)">{{ e.noPeriodo.lucro | brl: true }}</span>
                   <span class="s">{{ e.ativa ? e.nomeTipo : 'Desativada' }}</span><span class="x">{{ e.noPeriodo.compras | plural: 'compra' : 'compras' }} · {{ e.noPeriodo.vendas | plural: 'venda' : 'vendas' }}</span>
+                  @if (e.parte; as pt) {
+                    <span class="linha-toda pequeno suave" style="margin: 2px 0 0">Fatia: {{ e.descricaoFatia }} · hoje {{ pt.patrimonio | brl }} ({{ pt.resultado | brl: true }}@if (pt.metricas) { · {{ pt.metricas.rentabilidade | pct: true }} }) · caixa {{ pt.caixa | brl }}</span>
+                  }
                   @for (o of e.pendentes; track $index) {
                     <span class="linha-toda aprox" style="margin: 2px 0 0">Próximo pregão: @if (o.tipo === 'APORTE') { aportar {{ o.valor | brl }} } @else { {{ o.tipo === 'COMPRA' ? 'comprar' : 'vender' }} {{ o.quantidade | qtd }} {{ o.ticker }} }</span>
                   }
@@ -165,6 +169,9 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
                 <li class="sem-nada">Este cenário é operado à mão.<br /><button class="btn btn-primario" type="button" (click)="abrirAdicionar()">Adicionar estratégia</button></li>
               }
             </ul>
+            @if (v.parteLivre; as pl) {
+              <p class="pequeno suave" style="margin-top: 10px">Parte livre (sem fatia: operações manuais e estratégias sem fatia): {{ pl.patrimonio | brl }} · caixa {{ pl.caixa | brl }}</p>
+            }
           </section>
           <section class="card">
             <div class="titulo-lista"><h2>Execução automática</h2><button class="btn btn-mini so-desktop" type="button" (click)="reprocessar()" [disabled]="ocupado() || !temAtivas()">Refazer desde o começo</button></div>
@@ -308,6 +315,16 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
       @if (estrategiaAberta(); as e) {
         <app-folha [titulo]="'E' + e.estrategiaId + ' · ' + e.nome" (fechar)="editandoEstr.set(null)">
           <p class="pequeno suave">{{ e.nomeTipo }} · versão {{ e.versao }} · desde {{ e.desde | dataBr }}</p>
+          @if (e.parte; as pt) {
+            <dl class="pares">
+              <div><dt>Fatia</dt><dd>{{ e.descricaoFatia }}</dd></div>
+              <div><dt>Recebeu</dt><dd>{{ pt.recebido | brl }}</dd></div>
+              <div><dt>Patrimônio hoje</dt><dd>{{ pt.patrimonio | brl }}</dd></div>
+              <div><dt>Resultado</dt><dd [class]="cls(pt.resultado)">{{ pt.resultado | brl: true }}@if (pt.metricas) { · {{ pt.metricas.rentabilidade | pct: true }} }</dd></div>
+              <div><dt>Caixa</dt><dd>{{ pt.caixa | brl }}</dd></div>
+              <div><dt>Posições</dt><dd>@for (x of pt.posicoes; track x.ticker) { {{ x.quantidade | qtd }} {{ x.ticker }}@if (!$last) {, } } @empty { nenhuma }</dd></div>
+            </dl>
+          }
           @if (e.ativa) {
             @if (tipoDe(e.tipo); as t) { <app-parametros [campos]="t.campos" [(valor)]="paramsEdicao" /><app-explicacao [tipo]="t.tipo" [parametros]="paramsEdicao()" [compacto]="true" /> }
             <div class="campo" style="margin-top: 14px"><label for="ep-desde">Ao salvar, vale</label>
@@ -316,6 +333,8 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
                 <option value="hoje">Daqui para frente</option>
               </select></div>
             <p class="pequeno suave" style="margin-top: 8px">A mudança vale em todos os cenários que usam esta estratégia. Para testar antes, use o Backtest.</p>
+            <div style="margin-top: 16px"><app-fatia id="ep-fatia" [(valor)]="fatiaEdicao" /></div>
+            <button class="btn" style="margin-top: 8px" type="button" (click)="salvarFatia()" [disabled]="ocupado()">Salvar fatia (refaz o cenário)</button>
           } @else { <p>{{ resumo(e.tipo, e.parametros) }}</p> }
           <ul class="menu-acoes">
             <li><button type="button" (click)="verOperacoes(e.id)">Ver as operações dela</button></li>
@@ -364,6 +383,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
               <div class="campo"><label for="ae-data">Data</label><input id="ae-data" type="date" [min]="v.carteira.dataInicio" [max]="hoje" [value]="novaEstr().data" #adt (change)="novaEstr.set({ ...novaEstr(), data: adt.value })" /></div>
             }
           </div>
+          <div style="margin-top: 14px"><app-fatia id="ae-fatia" [(valor)]="fatiaNova" /></div>
           @if (erroEstr(); as e) { <div class="aviso aviso-erro" style="margin: 12px 0 0">{{ e }}</div> }
           <div rodape class="acoes">
             @if (modoAdicionar() === 'existente') {
@@ -576,6 +596,9 @@ export class CenarioPage {
 
   protected readonly todasEstrategias = recurso<Estrategia[]>(() => `${LAB}/estrategias`);
   protected readonly novaEstr = signal({ versao: '', desde: 'inicio', data: hojeISO() });
+  /** Fatia do patrimônio da estratégia a adicionar e da que está aberta. */
+  protected readonly fatiaNova = signal<FatiaForm>({ ...SEM_FATIA });
+  protected readonly fatiaEdicao = signal<FatiaForm>({ ...SEM_FATIA });
   protected readonly filtroLivro = signal<string>('todas');
   private readonly colunasLivro: Coluna<OperacaoVirtual>[] = [
     { titulo: 'Data', valor: (o) => dataTxt(o.data) },
@@ -667,6 +690,19 @@ export class CenarioPage {
   });
   protected abrirEstrategia(e: EstrategiaNoCenario) {
     this.editarParametros(e.id, e.tipo, e.parametros);
+    this.fatiaEdicao.set(formDaFatia(e.fatia));
+  }
+
+  protected async salvarFatia() {
+    const ed = this.editandoEstr();
+    if (!ed) return;
+    const f = this.fatiaEdicao();
+    if (f.tipo && !fatiaDoForm(f)) return this.avisar({ tipo: 'aviso-erro', texto: 'Informe o tamanho da fatia.' });
+    const ok = await this.acao(
+      () => this.lab.definirFatia(Number(this.id()), ed.ceId, fatiaDoForm(f)),
+      (r) => `Fatia salva. Cenário refeito desde o começo: ${r?.novas ?? 0} operação(ões).`,
+    );
+    if (ok) this.editandoEstr.set(null);
   }
   private editarParametros(ceId: number, tipo: string, parametros: Record<string, unknown>) {
     this.editandoEstr.set({ ceId, desde: 'inicio' });
@@ -710,11 +746,12 @@ export class CenarioPage {
     this.ocupado.set(true);
     try {
       const nova = await this.lab.criarEstrategia({ nome: c.nome.trim(), tipo: c.tipo, parametros: this.paramsCriar() });
-      const r = await this.lab.adicionarEstrategia(Number(this.id()), nova.versaoId, this.desdeEscolhido());
+      const r = await this.lab.adicionarEstrategia(Number(this.id()), nova.versaoId, this.desdeEscolhido(), fatiaDoForm(this.fatiaNova()));
       this.avisar({ tipo: 'aviso-ok', texto: `"${c.nome.trim()}" criada e adicionada ao cenário.${r.reprocessado ? ' O cenário foi refeito desde o início.' : ''} ${r.execucao?.novas ?? 0} operação(ões) nova(s).` });
       this.folha.set(null);
       this.criar.set({ nome: '', tipo: c.tipo });
       this.novaEstr.set({ versao: '', desde: 'inicio', data: hojeISO() });
+      this.fatiaNova.set({ ...SEM_FATIA });
     } catch (e) {
       this.erroEstr.set(msgErro(e));
     } finally {
@@ -727,11 +764,12 @@ export class CenarioPage {
     if (!f.versao) return;
     this.erroEstr.set(null);
     const ok = await this.acao(
-      () => this.lab.adicionarEstrategia(Number(this.id()), Number(f.versao), this.desdeEscolhido()),
+      () => this.lab.adicionarEstrategia(Number(this.id()), Number(f.versao), this.desdeEscolhido(), fatiaDoForm(this.fatiaNova())),
       (r) => `Estratégia adicionada.${r?.reprocessado ? ' O cenário foi refeito desde o início com todas as estratégias ativas.' : ''} ${r?.execucao?.novas ?? 0} operação(ões) nova(s).${r?.avisos?.length ? ' ' + r.avisos.join(' ') : ''}`,
     );
     if (!ok) return;
     this.novaEstr.set({ versao: '', desde: 'inicio', data: hojeISO() });
+    this.fatiaNova.set({ ...SEM_FATIA });
     this.folha.set(null);
   }
 

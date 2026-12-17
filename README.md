@@ -65,6 +65,11 @@ Telas **Laboratório** e **Comparador** no menu. Nada aqui mexe na carteira real
 - **Várias estratégias por cenário**: dividem o mesmo caixa e as mesmas posições; cada operação registra qual
   estratégia a fez (coluna "Feita por" no livro, com o motivo e o lucro da venda). Adicione uma estratégia a um cenário
   existente "a partir de hoje" ou "desde o início" (refaz o backtest); desative para ela parar (o histórico fica).
+- **Fatia do patrimônio por estratégia** (opcional): cada estratégia pode ter a sua parte do cenário, em % do
+  patrimônio ou num valor fixo em R$ (ex.: 25% para uma, 75% para outra). Ela opera só com o caixa e as posições dela
+  e mostra patrimônio e rentabilidade próprios. A fatia é paga do caixa livre no dia em que a estratégia começa; aportes
+  e retiradas manuais seguintes são divididos pelas %. Estratégias sem fatia dividem o resto (a "parte livre"), como antes.
+  Mudar a fatia refaz o cenário desde o começo. No backtest do cenário dá para testar fatias sem mudar o cenário.
 - **Editar cenário**: nome, descrição, % do CDI do caixa e custo por operação (opcional: refazer as operações das
   estratégias com as novas configurações). "Editar parâmetros" altera a própria estratégia (vale em todos os cenários
   que a usam); por padrão os cenários são refeitos desde o começo. A data de início não muda — use o backtest.

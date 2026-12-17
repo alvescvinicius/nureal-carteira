@@ -14,6 +14,7 @@ import { ParametrosComponent } from './parametros.component';
 import { ResultadoBacktestComponent } from './resultado-backtest.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
 import { VariacoesComponent } from './variacoes.component';
+import { FatiaComponent, FatiaForm, fatiaDoForm, formDaFatia } from './fatia.component';
 
 type Partida = 'CENARIO' | 'REAL' | 'CAPITAL';
 type Params = Record<string, unknown>;
@@ -27,7 +28,7 @@ const ESPERA_MS = 800;
  */
 @Component({
   selector: 'app-backtest',
-  imports: [FolhaComponent, SegmentosComponent, ResultadoBacktestComponent, ParametrosComponent, ExplicacaoComponent, VariacoesComponent, OtimizadorComponent, ...FORMATOS],
+  imports: [FolhaComponent, SegmentosComponent, ResultadoBacktestComponent, ParametrosComponent, ExplicacaoComponent, VariacoesComponent, OtimizadorComponent, FatiaComponent, ...FORMATOS],
   template: `
     <app-segmentos rotulo="Período do backtest" [opcoes]="janelas" [valor]="janela()" (valorChange)="escolherJanela($event)" />
     <div class="bt-montagem">
@@ -119,6 +120,14 @@ const ESPERA_MS = 800;
                 }
               }
             </details>
+          }
+        }
+        @if (e.ligada) {
+          <div style="margin-top: 14px"><app-fatia id="bt-fatia" [valor]="e.fatia" (valorChange)="ajustarFatia(e.versaoId, $event)" /></div>
+          <p class="pequeno suave">A fatia aqui vale só para a simulação. Para usar no cenário, defina-a na estratégia, na aba Estratégias.</p>
+          @if (parteDe(e.versaoId); as pt) {
+            <p class="pequeno" style="margin-top: 6px">Na simulação, a fatia recebeu {{ pt.recebido | brl }} e terminou com {{ pt.patrimonio | brl }}
+              (<span [class]="cls(pt.resultado)">{{ pt.resultado | brl: true }}@if (pt.metricas) { · {{ pt.metricas.rentabilidade | pct: true }} }</span>).</p>
           }
         }
         <ul class="menu-acoes" style="margin-top: 8px">
@@ -253,6 +262,8 @@ export class BacktestComponent {
   private readonly ligadas = signal<number[]>([]);
   private readonly trazidas = signal<number[]>([]);
   private readonly ajustes = signal<Record<number, Params>>({});
+  /** Fatias alteradas só na simulação (por versaoId); sem entrada = a do cenário. */
+  private readonly fatiasAjuste = signal<Record<number, FatiaForm>>({});
 
   protected readonly editando = signal<number | null>(null);
   protected readonly testando = signal<string | null>(null);
@@ -286,6 +297,7 @@ export class BacktestComponent {
       return [{
         id: e.id, versaoId, nome: e.nome, tipo, parametros, resumo: resumoParametros(tipo, parametros),
         ajustada: !!ajuste && JSON.stringify(ajuste) !== JSON.stringify(e.parametros), noCenario: noCenario.has(versaoId), ligada: this.ligadas().includes(versaoId),
+        fatia: this.fatiasAjuste()[versaoId] ?? formDaFatia(this.doCenario().find((x) => x.versaoId === versaoId)?.fatia),
       }];
     });
   });
@@ -328,12 +340,13 @@ export class BacktestComponent {
     return {
       ...b, versaoIds: usadas.map((e) => e.versaoId),
       parametros: Object.fromEntries(usadas.filter((e) => e.ajustada).map((e) => [String(e.versaoId), e.parametros])),
+      fatias: Object.fromEntries(usadas.flatMap((e) => (fatiaDoForm(e.fatia) ? [[String(e.versaoId), fatiaDoForm(e.fatia)]] : []))),
     };
   });
   /** Muda só quando muda algo que altera o resultado (recarregar a tela não dispara outra simulação). */
   private readonly assinatura = computed(() => {
     const c = this.config();
-    return c && JSON.stringify([this.base(), this.situacao(), this.cartoes().filter((e) => e.ligada).map((e) => [e.versaoId, e.parametros])]);
+    return c && JSON.stringify([this.base(), this.situacao(), this.cartoes().filter((e) => e.ligada).map((e) => [e.versaoId, e.parametros, fatiaDoForm(e.fatia)])]);
   });
   /** O resultado na tela ainda não é o da configuração escolhida (simulando ou prestes a simular). */
   protected readonly velho = computed(() => this.rodando() || (!!this.r() && this.assinaturaDoResultado() !== this.assinatura()));
@@ -407,6 +420,12 @@ export class BacktestComponent {
     this.editando.set(null);
   }
   /** Guarda os parâmetros só na simulação; voltar aos salvos desfaz a alteração. */
+  protected ajustarFatia(v: number, f: FatiaForm) {
+    this.fatiasAjuste.update((a) => ({ ...a, [v]: f }));
+  }
+  protected parteDe(versaoId: number) {
+    return this.velho() ? null : (this.r()?.estrategias.find((x) => x.versaoId === versaoId)?.parte ?? null);
+  }
   protected ajustar(v: number, parametros: Params) {
     const salvo = this.catalogo().find((e) => e.versaoId === v)?.parametros;
     if (JSON.stringify(salvo) === JSON.stringify(parametros)) return this.desfazer(v);

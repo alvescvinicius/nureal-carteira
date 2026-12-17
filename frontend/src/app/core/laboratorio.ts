@@ -87,6 +87,27 @@ export interface Metricas {
   retornoRisco: number | null;
 }
 
+/** Parte do patrimônio só de uma estratégia: % do patrimônio ou valor fixo em R$. */
+export interface ConfigFatia {
+  tipo: 'PCT' | 'VALOR';
+  valor: number;
+}
+
+/** Situação de uma parte do cenário (a fatia de uma estratégia ou a parte livre). */
+export interface ParteFatia {
+  patrimonio: number;
+  caixa: number;
+  investido: number;
+  /** Aportes menos retiradas que a parte recebeu (inclui a fatia inicial). */
+  recebido: number;
+  resultado: number;
+  lucroRealizado: number;
+  /** Quanto a fatia recebeu no início (pode ser menos que o pedido, se faltou caixa livre). */
+  pago: number | null;
+  posicoes: { ticker: string; quantidade: number }[];
+  metricas: Metricas | null;
+}
+
 /** Estratégia associada a um cenário (um cenário pode ter várias). `id` = id da associação. */
 export interface EstrategiaDoCenario {
   id: number;
@@ -98,6 +119,7 @@ export interface EstrategiaDoCenario {
   parametros: Record<string, unknown>;
   desde: string;
   ativa: boolean;
+  fatia?: ConfigFatia | null;
 }
 
 export interface Ordem {
@@ -118,6 +140,8 @@ export interface EstrategiaNoCenario extends EstrategiaDoCenario {
   vendas: number;
   lucroRealizado: number;
   ultimaOperacao: string | null;
+  descricaoFatia?: string | null;
+  parte?: ParteFatia | null;
 }
 
 export interface CenarioResumo {
@@ -177,6 +201,8 @@ export interface DetalheCenario {
   evolucaoAtivos: EvolucaoAtivos;
   carteira: Omit<CenarioResumo, 'patrimonio' | 'caixa' | 'operacoes' | 'pendentes' | 'metricas' | 'estrategias'>;
   estrategias: EstrategiaNoCenario[];
+  /** Parte que não é de nenhuma fatia (só quando o cenário tem fatias). */
+  parteLivre?: ParteFatia | null;
   resumo: {
     patrimonio: number; caixa: number; investido: number; aportes: number; retiradas: number; proventos: number;
     taxas: number; lucroRealizado: number; rendimentoCaixa: number; pesoCaixa: number;
@@ -302,10 +328,13 @@ export class LaboratorioService {
   reprocessar(id: number) {
     return firstValueFrom(this.http.post<Execucao>(`${LAB}/carteiras/${id}/reprocessar`, {}));
   }
-  adicionarEstrategia(id: number, estrategiaVersaoId: number, desde: string | 'inicio' | 'hoje') {
+  adicionarEstrategia(id: number, estrategiaVersaoId: number, desde: string | 'inicio' | 'hoje', fatia: ConfigFatia | null = null) {
     return firstValueFrom(
-      this.http.post<{ reprocessado: boolean; execucao: Execucao; avisos: string[] }>(`${LAB}/carteiras/${id}/estrategias`, { estrategiaVersaoId, desde }),
+      this.http.post<{ reprocessado: boolean; execucao: Execucao; avisos: string[] }>(`${LAB}/carteiras/${id}/estrategias`, { estrategiaVersaoId, desde, fatia }),
     );
+  }
+  definirFatia(id: number, ceId: number, fatia: ConfigFatia | null) {
+    return firstValueFrom(this.http.put<Execucao>(`${LAB}/carteiras/${id}/estrategias/${ceId}/fatia`, { fatia }));
   }
   trocarParametros(id: number, ceId: number, parametros: unknown, desde: 'inicio' | 'hoje') {
     return firstValueFrom(
@@ -399,6 +428,8 @@ export interface ConfigBacktest {
   custoOperacaoPct?: number;
   /** Parâmetros ajustados só nesta simulação, por id da estratégia. */
   parametros?: Record<string, unknown>;
+  /** Fatia do patrimônio de cada estratégia, por id (versão). */
+  fatias?: Record<string, ConfigFatia | null>;
 }
 
 export interface CandidataOtimizacao {
@@ -468,7 +499,8 @@ export interface ResultadoBacktest {
   comEstrategias: { metricas: Metricas | null; pontos: { data: string; cota: number; valor: number }[] };
   semEstrategias: { metricas: Metricas | null; pontos: { data: string; cota: number; valor: number }[] };
   cdi: { data: string; cota: number }[];
-  estrategias: { versaoId: number; codigo?: string | null; nome: string; versao: number; tipo: string; nomeTipo: string; parametros?: Record<string, unknown>; ajustada?: boolean; operacoes: number; compras: number; vendas: number; lucroRealizado: number; pendentes: Ordem[] }[];
+  estrategias: { versaoId: number; codigo?: string | null; nome: string; versao: number; tipo: string; nomeTipo: string; parametros?: Record<string, unknown>; ajustada?: boolean; fatia?: ConfigFatia | null; descricaoFatia?: string | null; parte?: ParteFatia | null; operacoes: number; compras: number; vendas: number; lucroRealizado: number; pendentes: Ordem[] }[];
+  parteLivre?: ParteFatia | null;
   posicoesFinais: { ticker: string; quantidade: number; precoMedio: number; valor: number; peso: number }[];
   caixaFinal: number;
   patrimonioFinal: number;
