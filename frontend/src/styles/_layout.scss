@@ -181,3 +181,8 @@ dialog.paleta { width: min(620px, calc(100vw - 32px)); margin: 12vh auto auto; p
 
 /* Logo do topo do celular na cor do menu */
 .topo-movel .logo { background: var(--gradiente-escuro); }
+
+/* Botão do olho (esconder valores): no computador, do tamanho da busca */
+.topo-desktop .btn-olho { width: 38px; height: 38px; border-radius: var(--raio-p); color: var(--cor-texto-suave);
+  &:hover { background: var(--cor-hover); color: var(--cor-texto); }
+  &[aria-pressed="true"] { color: var(--cor-acao-forte); } }

@@ -12,6 +12,9 @@
         <a class="marca" routerLink="/carteira" aria-label="Nureal · Carteira"><span class="logo">N<span class="quadrados"><i></i><i></i></span></span></a>
       }
       <span class="titulo-movel">{{ tituloAtual() }}</span>
+      <button class="btn-icone btn-olho" type="button" (click)="alternarValores()" [attr.aria-pressed]="ocultos()" [attr.aria-label]="ocultos() ? 'Mostrar valores' : 'Esconder valores'" [title]="ocultos() ? 'Mostrar valores' : 'Esconder valores (fica só o %)'">
+        <svg [appIcone]="ocultos() ? 'olho-fechado' : 'olho'"></svg>
+      </button>
       @for (a of atalhos(); track a.rotulo) {
         <button class="btn-icone" type="button" [attr.aria-label]="a.rotulo" [disabled]="a.desabilitada" (click)="executar(a)">
           <svg [appIcone]="a.icone ?? 'mais'" [class.girando]="a.icone === 'atualizar' && a.desabilitada"></svg>
@@ -69,6 +72,9 @@
         </nav>
         <button class="busca-rapida" type="button" (click)="buscando.set(true)">
           <svg appIcone="buscar"></svg><span>Buscar ativo, tela ou operação…</span><kbd>{{ ehMac ? '⌘' : 'Ctrl' }} K</kbd>
+        </button>
+        <button class="btn-icone btn-olho" type="button" (click)="alternarValores()" [attr.aria-pressed]="ocultos()" [attr.aria-label]="ocultos() ? 'Mostrar valores' : 'Esconder valores'" [title]="ocultos() ? 'Mostrar valores' : 'Esconder valores (fica só o %)'">
+          <svg [appIcone]="ocultos() ? 'olho-fechado' : 'olho'"></svg>
         </button>
         <a class="avatar" routerLink="/conta" [title]="auth.estado()?.usuario ?? 'Minha conta'">{{ inicial() }}</a>
       </header>

@@ -1,16 +1,19 @@
 import { Pipe, PipeTransform } from '@angular/core';
+import { OCULTO, OCULTO_QTD, valoresOcultos } from './privacidade';
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const num = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 8 });
 const pct = new Intl.NumberFormat('pt-BR', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 2 });
 
-export const fmtBRL = (v: number | null | undefined) => (v === null || v === undefined ? '—' : brl.format(v));
+export const fmtBRL = (v: number | null | undefined) => (v === null || v === undefined ? '—' : valoresOcultos() ? OCULTO : brl.format(v));
 export const fmtPct = (v: number | null | undefined) => (v === null || v === undefined ? '—' : pct.format(v));
 
-@Pipe({ name: 'brl' })
+/** Impuro para acompanhar o botão do olho (valores ocultos). */
+@Pipe({ name: 'brl', pure: false })
 export class BrlPipe implements PipeTransform {
   transform(v: number | null | undefined, sinal = false): string {
     if (v === null || v === undefined) return '—';
+    if (valoresOcultos()) return OCULTO;
     return (sinal && v > 0 ? '+' : '') + brl.format(v);
   }
 }
@@ -23,10 +26,10 @@ export class PctPipe implements PipeTransform {
   }
 }
 
-@Pipe({ name: 'qtd' })
+@Pipe({ name: 'qtd', pure: false })
 export class QtdPipe implements PipeTransform {
   transform(v: number | null | undefined): string {
-    return v === null || v === undefined ? '—' : num.format(v);
+    return v === null || v === undefined ? '—' : valoresOcultos() ? OCULTO_QTD : num.format(v);
   }
 }
 
@@ -57,7 +60,8 @@ export const hojeISO = () => {
 export const NOME_FORMATO: Record<string, string> = { negociacao: 'Negociação', movimentacao: 'Movimentação' };
 
 const compacto = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
-export const fmtCompacto = (v: number) => compacto.format(v);
+/** Número curto para eixos de gráfico em R$ (some no modo de valores ocultos). */
+export const fmtCompacto = (v: number) => (valoresOcultos() ? '' : compacto.format(v));
 
 /** 1 | plural:'aviso':'avisos' -> '1 aviso' */
 @Pipe({ name: 'plural' })

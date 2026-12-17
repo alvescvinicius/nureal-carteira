@@ -1,4 +1,5 @@
 import { fmtBRL, mesCurto } from '../core/formatos';
+import { OCULTO_QTD, valoresOcultos } from '../core/privacidade';
 
 /** Como um número ou texto aparece na tela. "-sinal" põe + nos positivos e pinta de verde ou vermelho. */
 export type Formato = 'texto' | 'brl' | 'brl-sinal' | 'pct' | 'pct-sinal' | 'qtd' | 'data';
@@ -13,13 +14,13 @@ export function formatar(v: unknown, f: Formato = 'texto'): string {
     case 'brl':
       return fmtBRL(Number(v));
     case 'brl-sinal':
-      return (Number(v) > 0 ? '+' : '') + fmtBRL(Number(v));
+      return (Number(v) > 0 && !valoresOcultos() ? '+' : '') + fmtBRL(Number(v));
     case 'pct':
       return pct.format(Number(v));
     case 'pct-sinal':
       return (Number(v) > 0 ? '+' : '') + pct.format(Number(v));
     case 'qtd':
-      return qtd.format(Number(v));
+      return valoresOcultos() ? OCULTO_QTD : qtd.format(Number(v));
     case 'data': {
       const s = String(v);
       if (/^\d{4}-\d{2}$/.test(s)) return mesCurto(s);

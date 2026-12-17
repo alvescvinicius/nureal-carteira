@@ -1,4 +1,5 @@
 import { recurso } from '../core/atualizacao';
+import { OCULTO_QTD, valoresOcultos } from '../core/privacidade';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { API, ApiService, msgErro } from '../core/api.service';
@@ -148,10 +149,10 @@ export class AtivoPage {
       },
       options: {
         interaction: { mode: 'index' as const, intersect: false },
-        plugins: { tooltip: { callbacks: { label: (c: { dataset: { label?: string; yAxisID?: string }; parsed: { y: number } }) => c.dataset.yAxisID === 'y' ? ` Preço médio: ${fmtBRL(c.parsed.y)}` : ` Quantidade: ${c.parsed.y}` } } },
+        plugins: { tooltip: { callbacks: { label: (c: { dataset: { label?: string; yAxisID?: string }; parsed: { y: number } }) => c.dataset.yAxisID === 'y' ? ` Preço médio: ${fmtBRL(c.parsed.y)}` : ` Quantidade: ${valoresOcultos() ? OCULTO_QTD : c.parsed.y}` } } },
         scales: {
-          y: { position: 'left' as const, ticks: { callback: (v: string | number) => fmtBRL(Number(v)) } },
-          y1: { position: 'right' as const, grid: { drawOnChartArea: false } },
+          y: { position: 'left' as const, ticks: { callback: (v: string | number) => (valoresOcultos() ? '' : fmtBRL(Number(v))) } },
+          y1: { position: 'right' as const, grid: { drawOnChartArea: false }, ticks: { callback: (v: string | number) => (valoresOcultos() ? '' : v) } },
           x: { ticks: { maxTicksLimit: 8 } },
         },
       },

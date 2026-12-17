@@ -12,6 +12,7 @@ import { API, StatusCotacoes } from './core/api.service';
 import { recurso } from './core/atualizacao';
 import { GRUPOS_MENU, ITENS_MENU, ondeEstou } from './shell/navegacao';
 import { PaletaComponent } from './shell/paleta.component';
+import { alternarValoresOcultos, valoresOcultos } from './core/privacidade';
 
 @Component({
   selector: 'app-root',
@@ -28,6 +29,9 @@ export class App {
   protected readonly opcoes = computed(() => this.tela.config().menu?.() ?? []);
   protected readonly principal = computed(() => this.tela.config().principal?.() ?? null);
   protected readonly opcoesAbertas = signal(false);
+  /** Botão do olho: esconde os valores em R$ e deixa só os percentuais. */
+  protected readonly ocultos = valoresOcultos;
+  protected readonly alternarValores = alternarValoresOcultos;
   protected readonly grupos = GRUPOS_MENU;
   private readonly menu = ITENS_MENU;
   /** Busca rápida (Ctrl+K). */

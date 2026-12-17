@@ -1,4 +1,5 @@
 import { Component, computed, input, output } from '@angular/core';
+import { OCULTO, valoresOcultos } from '../../core/privacidade';
 import { NOME_TIPO, TipoAtivo } from '../../core/models';
 import { FORMATOS } from '../../core/formatos';
 
@@ -49,6 +50,7 @@ export class AlocacaoComponent {
   protected readonly total = computed(() => this.classes().reduce((s, c) => s + c.valor, 0));
   protected readonly totalCurto = computed(() => {
     const t = this.total();
+    if (valoresOcultos()) return OCULTO;
     return t >= 1e6 ? `R$ ${(t / 1e6).toFixed(2).replace('.', ',')} mi` : t >= 1e3 ? `R$ ${(t / 1e3).toFixed(1).replace('.', ',')} mil` : `R$ ${t.toFixed(0)}`;
   });
   protected readonly fatias = computed(() => {

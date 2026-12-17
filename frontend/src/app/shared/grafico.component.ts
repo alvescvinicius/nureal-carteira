@@ -1,4 +1,5 @@
 import { Component, DestroyRef, ElementRef, effect, inject, input, viewChild } from '@angular/core';
+import { valoresOcultos } from '../core/privacidade';
 import { Chart, ChartConfiguration, registerables } from 'chart.js';
 import { GRAFICO, PALETA } from '../core/tema';
 
@@ -28,6 +29,7 @@ export class GraficoComponent {
   constructor() {
     effect(() => {
       const cfg = this.config();
+      valoresOcultos(); // redesenha ao tocar no olho (eixos e dicas em R$)
       const el = this.canvas().nativeElement;
       this.chart?.destroy();
       this.chart = new Chart(el, {

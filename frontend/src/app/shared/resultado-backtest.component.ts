@@ -1,4 +1,5 @@
 import { Component, computed, effect, input, signal, untracked } from '@angular/core';
+import { valoresOcultos } from '../core/privacidade';
 import { baixarArquivo, Coluna, copiarTexto, dataBr as dataTxt, nomeArquivo, numBr, tabelaCSV, tabelaTSV } from './exportar';
 import { NOME_PARTIDA, ResultadoBacktest } from '../core/laboratorio';
 import { fmtBRL, FORMATOS, sinalClasse } from '../core/formatos';
@@ -470,7 +471,7 @@ export class ResultadoBacktestComponent {
               callback: (v: number | string) => {
                 const n = Number(v);
                 return emReais
-                  ? (Math.abs(n) >= 1000 ? `R$ ${(n / 1000).toFixed(0)} mil` : fmtBRL(n))
+                  ? (valoresOcultos() ? '' : Math.abs(n) >= 1000 ? `R$ ${(n / 1000).toFixed(0)} mil` : fmtBRL(n))
                   : `${n > 0 ? '+' : ''}${n.toFixed(0)}%`;
               },
             },

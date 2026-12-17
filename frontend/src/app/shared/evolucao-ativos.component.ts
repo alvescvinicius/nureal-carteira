@@ -1,4 +1,5 @@
 import { Component, computed, input, signal } from '@angular/core';
+import { OCULTO_QTD, valoresOcultos } from '../core/privacidade';
 import { Opcao } from '../core/periodo';
 import { fmtBRL, fmtCompacto, sinalClasse } from '../core/formatos';
 import { SegmentosComponent } from '../ui/segmentos.component';
@@ -243,7 +244,7 @@ export class PrecosOperacoesComponent {
       for (const o of ops.filter((x) => x.tipo === tipo)) {
         const i = idx(o.data);
         arr[i] = o.preco;
-        info[i].push(`${o.tipo === 'COMPRA' ? 'Compra' : 'Venda'} ${o.quantidade.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} a ${fmtBRL(o.preco!)} em ${dataBr(o.data)}${o.estrategia ? ` (${o.estrategia})` : ''}${o.motivo ? ' — ' + o.motivo : ''}`);
+        info[i].push(`${o.tipo === 'COMPRA' ? 'Compra' : 'Venda'} ${valoresOcultos() ? OCULTO_QTD : o.quantidade.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} a ${fmtBRL(o.preco!)} em ${dataBr(o.data)}${o.estrategia ? ` (${o.estrategia})` : ''}${o.motivo ? ' — ' + o.motivo : ''}`);
       }
       return { arr, info };
     };
@@ -270,7 +271,7 @@ export class PrecosOperacoesComponent {
             },
           },
         },
-        scales: { x: { ticks: { maxTicksLimit: 8 } }, y: { ticks: { callback: (v: string | number) => fmtBRL(Number(v)) } } },
+        scales: { x: { ticks: { maxTicksLimit: 8 } }, y: { ticks: { callback: (v: string | number) => (valoresOcultos() ? '' : fmtBRL(Number(v))) } } },
       },
     };
   });

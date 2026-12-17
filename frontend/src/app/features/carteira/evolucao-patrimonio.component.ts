@@ -1,4 +1,5 @@
 import { Component, computed, input } from '@angular/core';
+import { OCULTO, valoresOcultos } from '../../core/privacidade';
 import { Chart, ChartConfiguration, Plugin } from 'chart.js';
 import { API } from '../../core/api.service';
 import { recurso } from '../../core/atualizacao';
@@ -21,7 +22,7 @@ const etiquetaFinal: Plugin<'line'> = {
     const v = chart.data.datasets[0].data[meta.data.length - 1] as number | undefined;
     if (!p || v === undefined) return;
     const { ctx, chartArea } = chart;
-    const texto = `R$ ${fmtCompacto(v)}`;
+    const texto = valoresOcultos() ? OCULTO : `R$ ${fmtCompacto(v)}`;
     ctx.save();
     ctx.font = `600 11px ${Chart.defaults.font.family}`;
     const w = ctx.measureText(texto).width + 14;
