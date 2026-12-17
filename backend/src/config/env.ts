@@ -24,6 +24,8 @@ export const env = {
   brapiPorMinuto: Math.max(1, num(process.env.BRAPI_POR_MINUTO, 15)),
   // Usa /api/quote/list (preço de todos os ativos numa consulta só). BRAPI_LISTA=false volta a pedir um ativo por vez.
   brapiLista: process.env.BRAPI_LISTA !== 'false',
+  // De quanto em quanto tempo (min) o servidor atualiza sozinho as cotações durante o pregão.
+  cotacoesIntervaloMin: Math.max(5, num(process.env.COTACOES_INTERVALO_MIN, 60)),
   auth: {
     /** Exige login em toda a API (ligue ao publicar na internet). */
     obrigatorio: process.env.LOGIN_OBRIGATORIO === 'true',

@@ -1,7 +1,6 @@
 import { Component, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { msgErro } from '../core/api.service';
-import { AtualizacaoService } from '../core/atualizacao';
 import { AuthService } from '../core/auth';
 
 @Component({
@@ -32,7 +31,6 @@ import { AuthService } from '../core/auth';
 export class LoginPage {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
-  private readonly atualizacao = inject(AtualizacaoService);
   /** Para onde voltar depois de entrar (?voltar=). */
   readonly voltar = input<string>('');
   protected readonly usuario = signal('');
@@ -47,7 +45,6 @@ export class LoginPage {
       await this.auth.entrar(this.usuario().trim(), this.senha());
       const destino = this.voltar() && this.voltar().startsWith('/') && !this.voltar().startsWith('/login') ? this.voltar() : '/carteira';
       await this.router.navigateByUrl(destino);
-      this.atualizacao.atualizarCotacoes();
     } catch (e) {
       this.erro.set(msgErro(e));
       this.senha.set('');

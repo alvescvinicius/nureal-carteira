@@ -60,14 +60,34 @@ cadastrosRoutes.post('/cotacoes/atualizar', async (req, res) => {
   res.json(await atualizarCotacoesBrapi(tickers));
 });
 
-/** Chamado pelo app automaticamente: atualiza só as cotações velhas das posições abertas de renda variável. */
-cadastrosRoutes.post('/cotacoes/atualizar-automatico', async (_req, res) => {
+/** Ativos de renda variável das posições abertas e dos cenários: os que a atualização automática mantém em dia. */
+async function tickersParaCotar() {
   const { carteira } = await calcularTudo();
   const reais = carteira.posicoes
     .filter((p) => p.quantidade > 0 && ['ACAO', 'FII', 'ETF', 'BDR'].includes(p.tipo))
     .map((p) => p.ticker);
   // Os ativos dos cenários também: o patrimônio deles acompanha o pregão como o da carteira real
-  const r = await atualizarCotacoesSeAntigas([...reais, ...(await tickersEmCenarios())]);
+  return [...reais, ...(await tickersEmCenarios())];
+}
+
+/**
+ * O servidor confere a cada 5 min e só busca o que passou da idade máxima (1 h no pregão; fora dele, só o fechamento).
+ * Assim as cotações ficam em dia mesmo com o app fechado, e abrir ou recarregar a página não dispara busca.
+ */
+export function agendarCotacoesAutomaticas() {
+  const rodar = () => {
+    void tickersParaCotar()
+      .then((t) => atualizarCotacoesSeAntigas(t))
+      .then((r) => r.executou && console.log(`Cotações automáticas: ${r.atualizadas} atualizada(s)${r.falhas.length ? `, ${r.falhas.length} falha(s)` : ''}${r.motivo ? ` (${r.motivo})` : ''}.`))
+      .catch((e) => console.error('Cotações automáticas:', (e as Error).message));
+  };
+  setTimeout(rodar, 20_000);
+  setInterval(rodar, 5 * 60_000).unref();
+}
+
+/** Chamado pelo app a cada hora: atualiza só as cotações velhas das posições abertas e dos cenários. */
+cadastrosRoutes.post('/cotacoes/atualizar-automatico', async (_req, res) => {
+  const r = await atualizarCotacoesSeAntigas(await tickersParaCotar());
   // Com cotações novas, as estratégias avançam e o CDI do caixa fica em dia. Espera terminar para que a tela,
   // ao recarregar, já mostre as operações novas.
   const exec = await executarPendentes({ intervaloMinimoMs: 60_000 });

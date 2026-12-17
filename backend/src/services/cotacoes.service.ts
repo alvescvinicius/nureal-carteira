@@ -446,8 +446,9 @@ const PREGAO_INICIO_MIN = 10 * 60;
 const PREGAO_FIM_MIN = 18 * 60 + 30;
 /** Depois do fechamento a brapi leva até ~30 min para refletir o preço final. */
 const FECHAMENTO_DISPONIVEL_MIN = 19 * 60;
-const IDADE_MAX_PREGAO_S = 15 * 60;
-const INTERVALO_MIN_TENTATIVAS_MS = 2 * 60_000;
+/** No pregão, cotação com menos que isso não é buscada de novo (recarregar a página não dispara busca). */
+const idadeMaxPregaoS = () => (env.cotacoesIntervaloMin ?? 60) * 60;
+const INTERVALO_MIN_TENTATIVAS_MS = 5 * 60_000;
 
 /** Relógio de São Paulo (dia da semana e minutos desde a meia-noite). */
 function relogioSP(agora: Date) {
@@ -461,12 +462,12 @@ function relogioSP(agora: Date) {
 
 /**
  * Idade máxima aceitável de uma cotação agora, em segundos.
- * Pregão (seg–sex 10h–18h30 SP): 15 min. Fora dele: até o último fechamento disponível (19h do último dia útil).
+ * Pregão (seg–sex 10h–18h30 SP): `COTACOES_INTERVALO_MIN` (1 h por padrão). Fora dele: até o último fechamento disponível (19h do último dia útil).
  */
 export function idadeMaximaCotacao(agora = new Date()): number {
   const { dow, minutos } = relogioSP(agora);
   const diaUtil = dow >= 1 && dow <= 5;
-  if (diaUtil && minutos >= PREGAO_INICIO_MIN && minutos <= PREGAO_FIM_MIN) return IDADE_MAX_PREGAO_S;
+  if (diaUtil && minutos >= PREGAO_INICIO_MIN && minutos <= PREGAO_FIM_MIN) return idadeMaxPregaoS();
   // minutos desde o último "fechamento disponível"
   let desde = minutos - FECHAMENTO_DISPONIVEL_MIN;
   let d = dow;
@@ -478,7 +479,7 @@ export function idadeMaximaCotacao(agora = new Date()): number {
       d = (d + 6) % 7;
     }
   }
-  return Math.max(IDADE_MAX_PREGAO_S, desde * 60);
+  return Math.max(idadeMaxPregaoS(), desde * 60);
 }
 
 let emAndamento: Promise<ResultadoAutomatico> | null = null;
@@ -492,8 +493,8 @@ export interface ResultadoAutomatico {
 }
 
 /**
- * Atualiza só as cotações velhas das posições abertas (chamada pelo app ao abrir, a cada 15 min e ao voltar à aba).
- * Cotações informadas à mão nas últimas 24 h são respeitadas. Uma execução por vez; no mínimo 2 min entre tentativas.
+ * Atualiza só as cotações velhas das posições abertas (chamada pelo servidor a cada poucos minutos e pelo app a cada hora).
+ * Cotações informadas à mão nas últimas 24 h são respeitadas. Uma execução por vez; no mínimo 5 min entre tentativas.
  */
 export async function atualizarCotacoesSeAntigas(tickers: string[], agora = new Date()): Promise<ResultadoAutomatico> {
   if (!env.brapiToken) return { executou: false, motivo: 'BRAPI_TOKEN não configurado', atualizadas: 0, falhas: [] };

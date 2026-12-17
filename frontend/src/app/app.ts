@@ -48,8 +48,6 @@ export class App {
         this.menuAberto.set(false);
         this.opcoesAbertas.set(false);
         if (e.url.split('?')[0] !== this.caminho) window.scrollTo(0, 0);
-        // Cada tela aberta confere se há cotações, operações das estratégias ou CDI novos (no máximo 1x por minuto)
-        if (e.url.split('?')[0] !== this.caminho && !e.urlAfterRedirects.startsWith('/login')) this.dados.atualizarCotacoes(60_000);
         this.caminho = e.url.split('?')[0];
         return e.urlAfterRedirects;
       }),

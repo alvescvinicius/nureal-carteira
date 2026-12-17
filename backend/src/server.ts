@@ -3,6 +3,7 @@ import { migrate } from './db/migrate';
 import { criarApp } from './app';
 import { agendarExecucaoAutomatica, carregarBuscasHistorico, preencherCustoDosClones } from './services/laboratorio.service';
 import { garantirPrimeiroUsuario } from './services/auth.service';
+import { agendarCotacoesAutomaticas } from './routes/cadastros.routes';
 
 async function main() {
   await migrate(); // garante o schema na subida
@@ -20,6 +21,7 @@ async function main() {
   if (buscas) console.log(`Buscas de histórico de ${buscas} ativo(s) recuperadas: a brapi só recebe pedidos do trecho que falta.`);
   criarApp().listen(env.port, () => console.log(`API da carteira em http://localhost:${env.port}/api`));
   agendarExecucaoAutomatica(); // estratégias dos cenários rodam sozinhas a cada pregão fechado
+  agendarCotacoesAutomaticas(); // cotações em dia (1 h no pregão) mesmo com o app fechado
 }
 
 main().catch((e) => {
