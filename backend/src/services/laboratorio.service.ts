@@ -2,6 +2,7 @@ import type { PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/prom
 import { pool } from '../db/pool';
 import { calcularCarteira } from '../domain/carteira';
 import { ObsCdi } from '../domain/cdi';
+import { ConfigFatia, Fatia, LIVRE, reproduzirFatiado, validarFatias } from '../domain/fatias';
 import { definicao, ESTRATEGIAS, executarEstrategias, gerarCombinacoes, MemoriaExecucao, pregoesAntes } from '../domain/estrategias';
 import {
   amostrar, auditarSimulacao, caixaParaCompra, diasBase, decomporResultado, evolucaoAtivos, calcularCotas, calcularMetricas, comPontoDePartida, criarIndiceCdi, diasUteis, diaUtilAnterior, Livro, Metricas, OperacaoVirtual, ordenarOps, PontoCota,
@@ -37,6 +38,8 @@ export interface EstrategiaDoCenario {
   desde: string;
   ativa: boolean;
   memoria: MemoriaExecucao | null;
+  /** Parte do patrimônio só desta estratégia (null = divide a parte livre com as outras sem fatia). */
+  fatia: ConfigFatia | null;
 }
 
 export interface CarteiraVirtual {
@@ -102,6 +105,7 @@ async function estrategiasDosCenarios(ids: number[], conn: Conn = pool): Promise
     l.push({
       id: r.id, versaoId: r.estrategia_versao_id, estrategiaId: r.estrategia_id, nome: r.estrategia_nome, tipo: r.estrategia_tipo,
       versao: r.versao, parametros: json(r.parametros), desde: dataStr(r.desde)!, ativa: !!r.ativa, memoria: json<MemoriaExecucao>(r.memoria),
+      fatia: r.fatia_tipo ? { tipo: r.fatia_tipo, valor: Number(r.fatia_valor) } : null,
     });
     mapa.set(r.carteira_id, l);
   }
@@ -123,6 +127,11 @@ export async function listarCarteiras(incluirArquivadas = false): Promise<Cartei
 }
 
 const ativas = (cv: CarteiraVirtual) => cv.estrategias.filter((e) => e.ativa);
+/** Fatias de todas as estratégias do cenário (as desativadas continuam donas do que compraram). */
+const fatiasDo = (cv: CarteiraVirtual): Fatia[] =>
+  cv.estrategias.flatMap((e) => (e.fatia ? [{ id: e.id, desde: e.desde, tipo: e.fatia.tipo, valor: e.fatia.valor }] : []));
+const descreverFatia = (f: ConfigFatia) =>
+  f.tipo === 'PCT' ? `${String(f.valor).replace('.', ',')}% do patrimônio` : `R$ ${f.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** Código curto e sequencial da estratégia (o id dela): E1, E2… Aparece junto do nome para identificar e reproduzir. */
 export const codigoEstrategia = (id: number) => `E${id}`;
 const rotulo = (e: { estrategiaId: number; nome: string }) => `${codigoEstrategia(e.estrategiaId)} ${e.nome}`;
@@ -417,8 +426,22 @@ export interface NovaCarteira {
   estrategiaVersaoIds?: number[];
   /** Compatibilidade: uma estratégia só. */
   estrategiaVersaoId?: number | null;
+  /** Fatia de cada estratégia, pelo id da versão (sem entrada = sem fatia). */
+  fatias?: Record<string, ConfigFatia | null>;
   incluirRendaFixa?: boolean;
   buscarCotacoes?: boolean;
+}
+
+/** Fatias pedidas por id de versão (o pedido pode citar uma versão antiga): devolve pela versão atual. */
+async function fatiasPorVersao(pedido: Record<string, ConfigFatia | null | undefined> | undefined): Promise<Map<number, ConfigFatia>> {
+  const out = new Map<number, ConfigFatia>();
+  for (const [k, f] of Object.entries(pedido ?? {})) {
+    const n = Number(k);
+    if (!f || !Number.isInteger(n)) continue;
+    const [atual] = await versoesAtuais([n]).catch(() => [undefined]);
+    if (atual) out.set(atual, { tipo: f.tipo, valor: Number(f.valor) });
+  }
+  return out;
 }
 
 /** Tipo e parâmetros das versões de estratégia (valida que existem). */
@@ -468,7 +491,8 @@ export async function criarCarteira(d: NovaCarteira) {
     ops = [{ data: dataInicio, tipo: 'APORTE', ticker: null, quantidade: 0, preco: null, valor: d.capitalInicial, taxas: 0, origem: 'MANUAL', motivo: 'Capital inicial' }];
   }
 
-  const id = await gravarNovaCarteira({ ...d, dataInicio }, ops, versoes);
+  const fatias = await fatiasPorVersao(d.fatias);
+  const id = await gravarNovaCarteira({ ...d, dataInicio }, ops, versoes, fatias);
   const execucao = versoes.length ? await executar(id, hoje) : null;
   return { id, avisos, execucao };
 }
@@ -476,8 +500,10 @@ export async function criarCarteira(d: NovaCarteira) {
 /** Grava um cenário novo com as operações iniciais e as estratégias (todas valendo desde a data de início). */
 async function gravarNovaCarteira(
   d: { nome: string; descricao?: string | null; origem: 'ZERADA' | 'CLONE'; dataInicio: string; caixaPctCdi?: number; custoOperacaoPct?: number; carenciaVendaDias?: number },
-  ops: OperacaoVirtual[], versoes: number[],
+  ops: OperacaoVirtual[], versoes: number[], fatias: Map<number, ConfigFatia> = new Map(),
 ): Promise<number> {
+  const e = validarFatias(versoes.map((v) => fatias.get(v)));
+  if (e) throw erro(400, e);
   return emTransacao(async (c) => {
     const [dup] = await c.query<RowDataPacket[]>('SELECT id FROM carteiras_virtuais WHERE nome = ?', [d.nome]);
     if (dup.length) throw erro(409, `Já existe um cenário chamado "${d.nome}".`);
@@ -488,7 +514,10 @@ async function gravarNovaCarteira(
     );
     await inserirOps(c, r.insertId, ops);
     for (const [ordem, v] of versoes.entries()) {
-      await c.query('INSERT INTO cenario_estrategias (carteira_id, estrategia_versao_id, desde, ordem) VALUES (?,?,?,?)', [r.insertId, v, d.dataInicio, ordem]);
+      const f = fatias.get(v);
+      await c.query('INSERT INTO cenario_estrategias (carteira_id, estrategia_versao_id, desde, ordem, fatia_tipo, fatia_valor) VALUES (?,?,?,?,?,?)', [
+        r.insertId, v, d.dataInicio, ordem, f?.tipo ?? null, f?.valor ?? null,
+      ]);
     }
     return r.insertId;
   });
@@ -522,8 +551,8 @@ export async function duplicarCarteira(id: number, nome?: string) {
     const ids = new Map<number, number>();
     for (const e of cv.estrategias) {
       const [ins] = await c.query<ResultSetHeader>(
-        'INSERT INTO cenario_estrategias (carteira_id, estrategia_versao_id, desde, ativa, memoria, ordem) VALUES (?,?,?,?,?,?)',
-        [novoId, e.versaoId, e.desde, e.ativa ? 1 : 0, e.memoria ? JSON.stringify(e.memoria) : null, ids.size],
+        'INSERT INTO cenario_estrategias (carteira_id, estrategia_versao_id, desde, ativa, memoria, ordem, fatia_tipo, fatia_valor) VALUES (?,?,?,?,?,?,?,?)',
+        [novoId, e.versaoId, e.desde, e.ativa ? 1 : 0, e.memoria ? JSON.stringify(e.memoria) : null, ids.size, e.fatia?.tipo ?? null, e.fatia?.valor ?? null],
       );
       ids.set(e.id, ins.insertId);
     }
@@ -803,6 +832,7 @@ export async function executar(carteiraId: number, hoje = hojeISO()) {
       ate,
       custoOperacaoPct: cv.custoOperacaoPct,
       carenciaVendaDias: cv.carenciaVendaDias,
+      fatias: fatiasDo(cv),
     });
     await inserirOps(c, carteiraId, r.novas);
     for (const [id, mem] of r.memorias) await c.query('UPDATE cenario_estrategias SET memoria = ? WHERE id = ?', [JSON.stringify(mem), id]);
@@ -827,7 +857,7 @@ export async function reprocessar(carteiraId: number) {
  * Associa mais uma estratégia ao cenário. `desde`: data a partir da qual ela decide (padrão: 'inicio' = desde o início
  * do cenário; 'hoje' = daqui para frente). Se essa data já foi processada, o cenário é refeito do início para incluí-la.
  */
-export async function adicionarEstrategia(carteiraId: number, versaoPedida: number, desde: string | 'inicio' | 'hoje' | null) {
+export async function adicionarEstrategia(carteiraId: number, versaoPedida: number, desde: string | 'inicio' | 'hoje' | null, fatia: ConfigFatia | null = null) {
   const hoje = hojeISO();
   const [versaoId] = await versoesAtuais([versaoPedida]);
   await exigirAtivas([versaoId]);
@@ -837,11 +867,15 @@ export async function adicionarEstrategia(carteiraId: number, versaoPedida: numb
   if (data > hoje) throw erro(400, 'A data não pode ser no futuro.');
   if (data < cv.dataInicio) throw erro(400, `O cenário começa em ${cv.dataInicio}.`);
   if (ativas(cv).some((e) => e.versaoId === versaoId)) throw erro(409, 'Essa estratégia já está ativa neste cenário.');
+  const ef = validarFatias([...ativas(cv).map((e) => e.fatia), fatia]);
+  if (ef) throw erro(400, ef);
   // Estratégia que vale para "todos os ativos da carteira" e olha para trás também precisa do histórico deles
   const daCarteira = definicao(configs[0].tipo).aquecimento ? (await listarOps(carteiraId)).flatMap((o) => (o.ticker ? [o.ticker] : [])) : [];
   const avisos = (await atualizarDadosMercado([...tickersDe(configs), ...daCarteira], data, hoje, inicioCotacoes(data, configs))).avisos.filter((a) => !a.startsWith('Sem BRAPI_TOKEN'));
   const ordem = cv.estrategias.length;
-  await pool.query('INSERT INTO cenario_estrategias (carteira_id, estrategia_versao_id, desde, ordem) VALUES (?,?,?,?)', [carteiraId, versaoId, data, ordem]);
+  await pool.query('INSERT INTO cenario_estrategias (carteira_id, estrategia_versao_id, desde, ordem, fatia_tipo, fatia_valor) VALUES (?,?,?,?,?,?)', [
+    carteiraId, versaoId, data, ordem, fatia?.tipo ?? null, fatia?.valor ?? null,
+  ]);
   const precisaReprocessar = !!cv.processadoAte && data <= cv.processadoAte;
   const execucao = precisaReprocessar ? await reprocessar(carteiraId) : await executar(carteiraId, hoje);
   return { reprocessado: precisaReprocessar, execucao, avisos };
@@ -860,6 +894,23 @@ export async function trocarParametros(carteiraId: number, ceId: number, paramet
   const reprocessado = desde === 'inicio';
   const execucao = await executar(carteiraId, hojeISO()); // com reprocessar, o cenário já foi refeito acima
   return { reprocessado, execucao, outrosCenarios: r.cenarios.filter((x) => x !== carteiraId).length };
+}
+
+/**
+ * Muda a fatia de uma estratégia do cenário (null = sem fatia). Como muda de quem é o dinheiro desde o começo, o que as
+ * estratégias fizeram é apagado e refeito desde o início.
+ */
+export async function definirFatia(carteiraId: number, ceId: number, fatia: ConfigFatia | null) {
+  await emTransacao(async (c) => {
+    const cv = await buscarCarteira(carteiraId, c, true);
+    const e = cv.estrategias.find((x) => x.id === ceId);
+    if (!e) throw erro(404, 'Estratégia não encontrada neste cenário.');
+    const ef = validarFatias([...ativas(cv).filter((x) => x.id !== ceId).map((x) => x.fatia), fatia]);
+    if (ef) throw erro(400, ef);
+    await c.query('UPDATE cenario_estrategias SET fatia_tipo = ?, fatia_valor = ? WHERE id = ?', [fatia?.tipo ?? null, fatia?.valor ?? null, ceId]);
+    await apagarExecucao(c, carteiraId);
+  });
+  return executar(carteiraId);
 }
 
 /** Desativa uma estratégia do cenário: ela para de decidir e as ordens pendentes dela são canceladas. As operações já feitas ficam. */
@@ -1126,12 +1177,29 @@ export async function detalheCarteira(id: number) {
     }
   }
   const nomeEstrategia = new Map(cv.estrategias.map((e) => [e.id, rotulo(e)]));
+  // Fatias: cada estratégia com fatia tem caixa, posições e rentabilidade próprios
+  const fatias = fatiasDo(cv);
+  const fatiado = fatias.length ? reproduzirFatiado(ops, cdi, fatias, base.precos, base.hoje) : null;
+  const parte = (id: number) => {
+    if (!fatiado) return null;
+    const cotasParte = calcularCotas(serieVirtual(fatiado.ops.get(id) ?? [], cdi, base.precos, base.hoje));
+    return { ...fatiado.resumo(id, preco), pago: fatiado.pagas.get(id) ?? null, metricas: calcularMetricas(cotasParte, base.cdi100) };
+  };
+  if (fatiado) {
+    avisos.push(...fatiado.avisos);
+    for (const e of ativas(cv)) {
+      if (e.fatia && e.tipo === 'APORTES' && (e.parametros as { destino?: string })?.destino === 'CAIXA') {
+        avisos.push(`${rotulo(e)} tem fatia própria: o dinheiro que ela deixa em caixa fica só na fatia dela (as outras estratégias não usam).`);
+      }
+    }
+  }
   const estrategias = cv.estrategias.map((e) => {
     const dela = ops.filter((o) => o.estrategiaId === e.id);
     const d = definicao(e.tipo);
     return {
       id: e.id, versaoId: e.versaoId, estrategiaId: e.estrategiaId, codigo: codigoEstrategia(e.estrategiaId), nome: e.nome, tipo: e.tipo, versao: e.versao, parametros: e.parametros,
       desde: e.desde, ativa: e.ativa, nomeTipo: d.nome, descricaoTipo: d.descricao,
+      fatia: e.fatia, descricaoFatia: e.fatia ? descreverFatia(e.fatia) : null, parte: e.fatia ? parte(e.id) : null,
       pendentes: e.ativa ? (e.memoria?.pendentes ?? []) : [],
       operacoes: dela.length,
       compras: dela.filter((o) => o.tipo === 'COMPRA').length,
@@ -1145,6 +1213,8 @@ export async function detalheCarteira(id: number) {
     carteira: { ...cv, estrategias: undefined },
     evolucaoAtivos: evolucaoAtivos(ops, cdi, base.precos, base.hoje),
     estrategias,
+    /** Parte que não é de nenhuma fatia (manual, clone e estratégias sem fatia). Só quando há fatias. */
+    parteLivre: parte(LIVRE),
     resumo: {
       patrimonio: round2(patrimonio), caixa: round2(livro.caixa), investido: round2(patrimonio - livro.caixa),
       aportes: round2(livro.aportes), retiradas: round2(livro.retiradas), proventos: round2(livro.proventos), taxas: round2(livro.taxas),
@@ -1466,6 +1536,8 @@ export interface ConfigBacktest {
   carenciaVendaDias?: number;
   /** Parâmetros ajustados só nesta simulação, por id (versaoId) da estratégia; a estratégia salva não muda. */
   parametros?: Record<string, unknown>;
+  /** Fatia do patrimônio de cada estratégia, por id (versaoId); sem entrada = divide a parte livre. */
+  fatias?: Record<string, ConfigFatia | null>;
 }
 
 export type PedidoBacktest = ConfigBacktest & { inicio: string };
@@ -1494,6 +1566,10 @@ interface Preparacao {
   avisos: string[];
   todos: string[];
 }
+
+/** Fatias das estratégias de uma simulação (cada estratégia é o id i + 1, todas desde o início). */
+const fatiasSimulacao = (versoes: RowDataPacket[], inicio: string): Fatia[] =>
+  versoes.flatMap((v, i) => (v.fatia ? [{ id: i + 1, desde: inicio, tipo: v.fatia.tipo, valor: v.fatia.valor }] : []));
 
 /** Monta o ponto de partida (operações do primeiro dia) e garante cotações e CDI do período. */
 /** Quanto uma simulação pedida na tela espera pela brapi antes de seguir com o que há no banco. */
@@ -1530,6 +1606,10 @@ async function prepararBacktest(p: PedidoBacktest, esperaMaxMs = ESPERA_BACKTEST
       v.ajustada = JSON.stringify(r.data) !== salvo;
       v.parametros = r.data;
     }
+    const fatias = await fatiasPorVersao(p.fatias);
+    for (const v of versoes) v.fatia = fatias.get(v.id) ?? null;
+    const ef = validarFatias(versoes.map((v) => v.fatia));
+    if (ef) throw erro(400, ef);
   }
 
   // Configuração (do cenário, quando a partida é um cenário)
@@ -1637,6 +1717,7 @@ export async function backtest(p: PedidoBacktest) {
   const r = executarEstrategias({
     estrategias: versoes.map((v, i) => ({ id: i + 1, definicao: definicao(v.tipo), parametros: json(v.parametros), memoria: null, desde: p.inicio })),
     operacoes: ops0, cdi, cdiReferencia: base.cdi100, precos: base.precos, inicio: p.inicio, processadoAte: null, ate, custoOperacaoPct: custoPct, carenciaVendaDias: carencia,
+    fatias: fatiasSimulacao(versoes, p.inicio),
   });
   const opsCom = [...ops0, ...r.novas.map((o, i) => ({ ...o, id: ops0.length + i + 1 }))];
 
@@ -1648,12 +1729,22 @@ export async function backtest(p: PedidoBacktest) {
     if (!livro.aplicar(o) && o.tipo === 'VENDA') lucro.set(o.id!, round2(o.valor - o.taxas - pm * o.quantidade));
   }
   livro.avancar(hoje);
+  const fatias = fatiasSimulacao(versoes, p.inicio);
+  const fatiado = fatias.length ? reproduzirFatiado(opsCom, cdi, fatias, base.precos, hoje) : null;
+  if (fatiado) avisos.push(...fatiado.avisos);
+  const precoHoje = (t: string) => base.precos.em(t, hoje);
+  const parte = (id: number) => {
+    if (!fatiado) return null;
+    const c = calcularCotas(serieVirtual(fatiado.ops.get(id) ?? [], cdi, base.precos, hoje));
+    return { ...fatiado.resumo(id, precoHoje), pago: fatiado.pagas.get(id) ?? null, metricas: calcularMetricas(c, base.cdi100) };
+  };
   const nomes = new Map(versoes.map((v, i) => [i + 1, v.estrategia_id ? `${codigoEstrategia(v.estrategia_id)} ${v.nome}` : (v.nome as string)]));
   const estrategias = versoes.map((v, i) => {
     const dela = opsCom.filter((o) => o.estrategiaId === i + 1);
     return {
       versaoId: v.id, codigo: v.estrategia_id ? codigoEstrategia(v.estrategia_id) : null, nome: v.nome, versao: v.versao, tipo: v.tipo, nomeTipo: definicao(v.tipo).nome,
       parametros: json(v.parametros), ajustada: !!v.ajustada,
+      fatia: (v.fatia ?? null) as ConfigFatia | null, descricaoFatia: v.fatia ? descreverFatia(v.fatia) : null, parte: v.fatia ? parte(i + 1) : null,
       operacoes: dela.length, compras: dela.filter((o) => o.tipo === 'COMPRA').length, vendas: dela.filter((o) => o.tipo === 'VENDA').length,
       lucroRealizado: round2(dela.reduce((s2, o) => s2 + (lucro.get(o.id!) ?? 0), 0)),
       pendentes: r.memorias.get(i + 1)?.pendentes ?? [],
@@ -1673,6 +1764,7 @@ export async function backtest(p: PedidoBacktest) {
     semEstrategias: { metricas: calcularMetricas(sem, base.cdi100), pontos: pontos(sem) },
     cdi: amostrar(serieCdi(base.cdi100, com.map((x) => x.data))),
     estrategias,
+    parteLivre: parte(LIVRE),
     posicoesFinais: [...livro.posicoes.entries()].map(([ticker, x]) => {
       const cot = preco(ticker);
       const valor = x.quantidade * (cot ?? x.custo / x.quantidade);
@@ -1698,6 +1790,7 @@ async function backtestResumido(p: PedidoBacktest) {
   const r = executarEstrategias({
     estrategias: versoes.map((v, i) => ({ id: i + 1, definicao: definicao(v.tipo), parametros: json(v.parametros), memoria: null, desde: p.inicio })),
     operacoes: ops0, cdi, cdiReferencia: base.cdi100, precos: base.precos, inicio: p.inicio, processadoAte: null, ate, custoOperacaoPct: custoPct, carenciaVendaDias: carencia,
+    fatias: fatiasSimulacao(versoes, p.inicio),
   });
   const hoje = hojeISO();
   const serie = (ops: OperacaoVirtual[]) => calcularCotas(serieVirtual(ops, cdi, base.precos, hoje));
@@ -1737,7 +1830,7 @@ export function backtestAnual(): Promise<BacktestAnual[]> {
       const buscados = [...buscasHistorico.values()].filter((b) => b.ate >= pregao).length;
       const lista = ativas(cv);
       const ops = await listarOps(cv.id);
-      const chave = JSON.stringify([pregao, buscados, lista.map((e) => [e.versaoId, e.parametros]), ops.map((o) => [o.id, o.data, o.tipo, o.ticker, o.quantidade, o.preco, o.valor]), cv.caixaPctCdi, cv.custoOperacaoPct, cv.carenciaVendaDias]);
+      const chave = JSON.stringify([pregao, buscados, lista.map((e) => [e.versaoId, e.parametros, e.fatia]), ops.map((o) => [o.id, o.data, o.tipo, o.ticker, o.quantidade, o.preco, o.valor]), cv.caixaPctCdi, cv.custoOperacaoPct, cv.carenciaVendaDias]);
       const salvo = cacheBacktestAnual.get(cv.id);
       if (salvo?.chave === chave) {
         out.push(salvo.r);
@@ -1745,7 +1838,10 @@ export function backtestAnual(): Promise<BacktestAnual[]> {
       }
       let r: BacktestAnual;
       try {
-        const config: ConfigBacktest = { periodo: '1a', partida: 'CENARIO', cenarioId: cv.id, versaoIds: lista.map((e) => e.versaoId) };
+        const config: ConfigBacktest = {
+          periodo: '1a', partida: 'CENARIO', cenarioId: cv.id, versaoIds: lista.map((e) => e.versaoId),
+          fatias: Object.fromEntries(lista.filter((e) => e.fatia).map((e) => [String(e.versaoId), e.fatia])),
+        };
         const b = await backtestResumido({ ...config, inicio: resolverInicio(config) });
         const m = b.com;
         r = {
@@ -1926,6 +2022,7 @@ export async function cenarioDeBacktest(d: { config: ConfigBacktest; nome: strin
       dataInicio: inicio, caixaPctCdi: prep.caixaPct, custoOperacaoPct: prep.custoPct, carenciaVendaDias: prep.carencia,
     },
     ops, prep.versoes.map((v) => v.id as number),
+    new Map(prep.versoes.filter((v) => v.fatia).map((v) => [v.id as number, v.fatia as ConfigFatia])),
   );
   const execucao = prep.versoes.length ? await executar(id, hojeISO()) : null;
   return { id, avisos: prep.avisos, execucao };

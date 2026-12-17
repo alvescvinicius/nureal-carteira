@@ -10,6 +10,11 @@ const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'data no formato AAAA-MM-DD
 const id = z.coerce.number().int().positive();
 const nome = z.string().trim().min(1).max(120);
 
+/** Fatia do patrimônio de uma estratégia: % do patrimônio ou valor fixo em R$. */
+const fatia = z.object({ tipo: z.enum(['PCT', 'VALOR']), valor: z.number().positive() }).refine((f) => f.tipo !== 'PCT' || f.valor <= 100, {
+  message: 'a fatia em % vai até 100', path: ['valor'],
+});
+
 /* ---------- Estratégias ---------- */
 
 laboratorioRoutes.get('/estrategias/tipos', (_req, res) => {
@@ -93,6 +98,7 @@ laboratorioRoutes.post('/carteiras', async (req, res) => {
       carenciaVendaDias: z.number().int().min(0).max(365).optional(),
       estrategiaVersaoId: z.number().int().positive().nullish(),
       estrategiaVersaoIds: z.array(z.number().int().positive()).max(20).optional(),
+      fatias: z.record(z.string(), fatia.nullable()).optional(),
       incluirRendaFixa: z.boolean().optional(),
       buscarCotacoes: z.boolean().optional(),
     }),
@@ -181,10 +187,16 @@ laboratorioRoutes.delete('/carteiras/:id/operacoes/:opId', async (req, res) => {
 /** Adiciona uma estratégia ao cenário. `desde`: AAAA-MM-DD, 'inicio' (desde o início do cenário) ou omitido (hoje). */
 laboratorioRoutes.post('/carteiras/:id/estrategias', async (req, res) => {
   const body = validar(
-    z.object({ estrategiaVersaoId: z.number().int().positive(), desde: z.union([data, z.literal('inicio'), z.literal('hoje')]).nullish() }),
+    z.object({ estrategiaVersaoId: z.number().int().positive(), desde: z.union([data, z.literal('inicio'), z.literal('hoje')]).nullish(), fatia: fatia.nullish() }),
     req.body,
   );
-  res.status(201).json(await lab.adicionarEstrategia(validar(id, req.params.id), body.estrategiaVersaoId, body.desde ?? null));
+  res.status(201).json(await lab.adicionarEstrategia(validar(id, req.params.id), body.estrategiaVersaoId, body.desde ?? null, body.fatia ?? null));
+});
+
+/** Define (ou tira, com `fatia: null`) a fatia do patrimônio de uma estratégia do cenário. Refaz o cenário desde o início. */
+laboratorioRoutes.put('/carteiras/:id/estrategias/:ceId/fatia', async (req, res) => {
+  const body = validar(z.object({ fatia: fatia.nullable() }), req.body);
+  res.json(await lab.definirFatia(validar(id, req.params.id), validar(id, req.params.ceId), body.fatia));
 });
 
 /** Altera os parâmetros da estratégia a partir do cenário. `desde`: 'inicio' (padrão, refaz os cenários que a usam) ou 'hoje'. */
@@ -235,6 +247,7 @@ const configBacktest = z
     custoOperacaoPct: z.number().min(0).max(10).optional(),
     carenciaVendaDias: z.number().int().min(0).max(365).optional(),
     parametros: z.record(z.string(), z.unknown()).optional(),
+    fatias: z.record(z.string(), fatia.nullable()).optional(),
   })
   .refine((c) => (c.periodo && c.periodo !== 'data') || c.inicio, { message: 'informe a data de início', path: ['inicio'] })
   .refine((c) => c.partida !== 'CAPITAL' || c.versaoIds.length > 0, { message: 'com capital só em caixa, escolha ao menos uma estratégia', path: ['versaoIds'] });
