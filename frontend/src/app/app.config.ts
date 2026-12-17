@@ -1,15 +1,30 @@
 import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
-import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
-import { provideRouter, withComponentInputBinding, withViewTransitions } from '@angular/router';
+import { LocationStrategy } from '@angular/common';
+import { ApplicationConfig, inject, provideBrowserGlobalErrorListeners } from '@angular/core';
+import { NavigationError, provideRouter, withComponentInputBinding, withNavigationErrorHandler, withViewTransitions } from '@angular/router';
 import { routes } from './app.routes';
 import { recarregarAposGravacao } from './core/atualizacao';
 import { sessaoExpiradaInterceptor } from './core/auth';
+
+/**
+ * Aba aberta numa versão antiga: depois de uma publicação, os arquivos das telas mudam de nome e o pedido do antigo dá 404.
+ * Recarrega a página uma vez, já no endereço pedido (a marca na sessionStorage evita recarregar em laço).
+ */
+function recarregarSeVersaoAntiga(e: NavigationError) {
+  const msg = String((e.error as Error)?.message ?? e.error ?? '');
+  if (!/dynamically imported module|Importing a module script failed|Loading chunk|error loading dynamically/i.test(msg)) return;
+  const marca = 'recarregou-versao-nova';
+  if (sessionStorage.getItem(marca) === e.url) return;
+  sessionStorage.setItem(marca, e.url);
+  // Publicado num subcaminho (/carteira/): o endereço completo vem da estratégia de rotas
+  location.assign(inject(LocationStrategy).prepareExternalUrl(e.url));
+}
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideHttpClient(withFetch(), withInterceptors([sessaoExpiradaInterceptor, recarregarAposGravacao])),
     // Troca de tela animada (View Transitions API); o estilo fica em styles/_movimento.scss
-    provideRouter(routes, withComponentInputBinding(), withViewTransitions({ skipInitialTransition: true })),
+    provideRouter(routes, withComponentInputBinding(), withViewTransitions({ skipInitialTransition: true }), withNavigationErrorHandler(recarregarSeVersaoAntiga)),
   ],
 };
