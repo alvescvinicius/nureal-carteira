@@ -35,6 +35,7 @@ services:
       DB_NAME: carteira
       BRAPI_TOKEN: ${BRAPI_TOKEN:-}
       BRAPI_LOTE: ${BRAPI_LOTE:-1}
+      BRAPI_LISTA: ${BRAPI_LISTA:-true}
       LOGIN_OBRIGATORIO: "true"
       SESSAO_SEGREDO: ${SESSAO_SEGREDO:?defina SESSAO_SEGREDO no .env.producao}
       SESSAO_DIAS: ${SESSAO_DIAS:-30}

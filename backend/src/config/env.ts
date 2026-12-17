@@ -22,6 +22,8 @@ export const env = {
   brapiLote: Math.max(1, num(process.env.BRAPI_LOTE, 1)),
   // Máximo de consultas à brapi por minuto (somando tudo: cotações, histórico, CDI). Gratuito ≈ 20: fica abaixo.
   brapiPorMinuto: Math.max(1, num(process.env.BRAPI_POR_MINUTO, 15)),
+  // Usa /api/quote/list (preço de todos os ativos numa consulta só). BRAPI_LISTA=false volta a pedir um ativo por vez.
+  brapiLista: process.env.BRAPI_LISTA !== 'false',
   auth: {
     /** Exige login em toda a API (ligue ao publicar na internet). */
     obrigatorio: process.env.LOGIN_OBRIGATORIO === 'true',

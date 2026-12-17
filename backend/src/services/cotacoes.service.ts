@@ -45,32 +45,34 @@ function segundos(h: string | null, padrao: number): number {
   return Math.min(MAX_ESPERA_S, Number.isFinite(n) && n > 0 ? n : padrao);
 }
 
+/** Em produção o ritmo único já espera a janela da brapi após 429/limite; só os testes (fetch simulado) esperam aqui. */
+const usaRitmo = (fetchFn: Fetch) => fetchFn === fetch;
+
 async function buscarLote(tickers: string[], fetchFn: Fetch, esperar: Dormir): Promise<Map<string, number>> {
   let resp = await chamar(tickers, fetchFn);
   for (let i = 0; resp.status === 429 && i < MAX_TENTATIVAS_429; i++) {
-    await esperar(segundos(resp.headers.get('retry-after') ?? resp.headers.get('ratelimit-reset'), 61) * 1000);
+    if (!usaRitmo(fetchFn)) await esperar(segundos(resp.headers.get('retry-after') ?? resp.headers.get('ratelimit-reset'), 61) * 1000);
     resp = await chamar(tickers, fetchFn);
-  }
-  // Perto do limite por minuto: espera a janela renovar antes da próxima chamada
-  if (resp.ok && resp.headers.get('ratelimit-remaining') === '0') {
-    await esperar(segundos(resp.headers.get('ratelimit-reset'), 61) * 1000);
   }
   return interpretar(resp);
 }
 
 function chamar(tickers: string[], fetchFn: Fetch): Promise<Response> {
-  return chamarUrl(`${URL_BRAPI}/${tickers.map(encodeURIComponent).join(',')}`, fetchFn);
+  return chamarUrl(`${URL_BRAPI}/${tickers.map(encodeURIComponent).join(',')}`, fetchFn, 'alta');
 }
 
 /*
  * Ritmo único para TODAS as consultas à brapi (cotações, histórico e CDI, de qualquer tela ou rotina): uma por vez e
  * no máximo `env.brapiPorMinuto` por minuto. Quem chega além disso espera a vez em vez de levar "limite por minuto".
  * Se mesmo assim a brapi recusar (429), ninguém consulta até a janela dela renovar.
+ * Cotações do dia têm prioridade: passam à frente das buscas de histórico dos backtests, que podem ser dezenas.
  */
 const JANELA_MS = 60_000;
 const feitas: number[] = [];
 let bloqueadaAte = 0;
-let filaRitmo: Promise<unknown> = Promise.resolve();
+type Prioridade = 'alta' | 'baixa';
+const filas: Record<Prioridade, (() => Promise<void>)[]> = { alta: [], baixa: [] };
+let girando = false;
 
 function esperaParaConsultar(agora = Date.now()): number {
   while (feitas.length && feitas[0] <= agora - JANELA_MS) feitas.shift();
@@ -81,29 +83,78 @@ function esperaParaConsultar(agora = Date.now()): number {
 /** Situação do ritmo (para a tela de status e para decidir se vale esperar). */
 export function ritmoBrapi() {
   const espera = esperaParaConsultar();
-  return { porMinuto: env.brapiPorMinuto, noUltimoMinuto: feitas.length, livreEmMs: espera };
+  return { porMinuto: env.brapiPorMinuto, noUltimoMinuto: feitas.length, livreEmMs: espera, naFila: filas.alta.length + filas.baixa.length };
 }
 
-function naVez<T>(fn: () => Promise<T>): Promise<T> {
-  const vez = filaRitmo.then(async () => {
-    for (let e = esperaParaConsultar(); e > 0; e = esperaParaConsultar()) await dormir(e + 50);
-    feitas.push(Date.now());
-    return fn();
+/** Atende a fila uma consulta por vez; a cada vez escolhe de novo, para uma cotação que chegou passar à frente. */
+async function girarFila() {
+  if (girando) return;
+  girando = true;
+  try {
+    while (filas.alta.length || filas.baixa.length) {
+      const e = esperaParaConsultar();
+      if (e > 0) {
+        await dormir(e + 50);
+        continue;
+      }
+      const proxima = (filas.alta.length ? filas.alta : filas.baixa).shift()!;
+      feitas.push(Date.now());
+      await proxima();
+    }
+  } finally {
+    girando = false;
+  }
+}
+
+function naVez<T>(fn: () => Promise<T>, prioridade: Prioridade): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    filas[prioridade].push(() => fn().then(resolve, reject));
+    void girarFila();
   });
-  filaRitmo = vez.catch(() => undefined);
-  return vez;
 }
 
-async function chamarUrl(url: string, fetchFn: Fetch): Promise<Response> {
+async function chamarUrl(url: string, fetchFn: Fetch, prioridade: Prioridade = 'baixa'): Promise<Response> {
   const pedir = () => fetchFn(url, {
     headers: { Authorization: `Bearer ${env.brapiToken}`, Accept: 'application/json' },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (fetchFn !== fetch) return pedir(); // testes (fetch simulado) não passam pelo ritmo
-  const resp = await naVez(pedir);
+  if (!usaRitmo(fetchFn)) return pedir(); // testes (fetch simulado) não passam pelo ritmo
+  const resp = await naVez(pedir, prioridade);
   if (resp.status === 429) bloqueadaAte = Date.now() + segundos(resp.headers.get('retry-after') ?? resp.headers.get('ratelimit-reset'), 61) * 1000;
   else if (resp.headers.get('ratelimit-remaining') === '0') bloqueadaAte = Date.now() + segundos(resp.headers.get('ratelimit-reset'), 61) * 1000;
   return resp;
+}
+
+/*
+ * Lista completa da B3 numa chamada só (`/api/quote/list`): traz o preço de todos os ativos de uma vez, então 30
+ * ativos custam 1 consulta em vez de 30 (mais rápido e gasta bem menos da cota mensal, que no gratuito é pequena).
+ * Ativo que não vier na lista é buscado um a um como antes. Se o plano não liberar a lista, volta ao modo antigo por 6 h.
+ */
+const URL_LISTA = 'https://brapi.dev/api/quote/list';
+const LISTA_INDISPONIVEL_MS = 6 * 3600_000;
+const MAX_PAGINAS_LISTA = 4;
+let listaIndisponivelAte = 0;
+
+interface ItemLista { stock?: string; close?: number | null }
+
+async function buscarLista(fetchFn: Fetch): Promise<Map<string, number> | null> {
+  if (!env.brapiLista || Date.now() < listaIndisponivelAte) return null;
+  const mapa = new Map<string, number>();
+  for (let pagina = 1; pagina <= MAX_PAGINAS_LISTA; pagina++) {
+    const resp = await chamarUrl(`${URL_LISTA}?limit=2000&page=${pagina}`, fetchFn, 'alta');
+    if (resp.status === 402 || resp.status === 401) throw new ErroGeral(mensagemHttp(resp.status));
+    if (!resp.ok) {
+      if (resp.status !== 429) listaIndisponivelAte = Date.now() + LISTA_INDISPONIVEL_MS;
+      return mapa.size ? mapa : null;
+    }
+    const json = (await resp.json()) as { stocks?: ItemLista[]; hasNextPage?: boolean };
+    for (const s of json.stocks ?? []) {
+      if (s.stock && typeof s.close === 'number' && s.close > 0) mapa.set(s.stock.toUpperCase(), s.close);
+    }
+    if (!json.hasNextPage) break;
+  }
+  if (!mapa.size) listaIndisponivelAte = Date.now() + LISTA_INDISPONIVEL_MS;
+  return mapa.size ? mapa : null;
 }
 
 async function interpretar(resp: Response): Promise<Map<string, number>> {
@@ -134,11 +185,32 @@ export async function atualizarCotacoesBrapi(tickers: string[], fetchFn: Fetch =
       { status: 400 },
     );
   }
-  const unicos = [...new Set(tickers.map((t) => t.trim().toUpperCase()).filter(Boolean))];
+  let unicos = [...new Set(tickers.map((t) => t.trim().toUpperCase()).filter(Boolean))];
+  const resultado: ResultadoCotacoes = { atualizadas: [], falhas: [] };
+
+  // Vale a lista inteira quando há mais de um ativo (1 consulta cobre todos); com 1 ativo a busca direta é igual.
+  if (unicos.length > 1) {
+    try {
+      const lista = await buscarLista(fetchFn);
+      if (lista) {
+        for (const t of unicos) {
+          const preco = lista.get(t);
+          if (preco === undefined) continue;
+          await repo.salvarCotacao(t, preco, 'brapi');
+          resultado.atualizadas.push({ ticker: t, preco });
+        }
+        unicos = unicos.filter((t) => !lista.has(t));
+      }
+    } catch (e) {
+      registrarErro((e as Error).message);
+      resultado.interrompidoPor = (e as Error).message;
+      for (const t of unicos) resultado.falhas.push({ ticker: t, erro: 'não consultado' });
+      return resultado;
+    }
+  }
+
   const lotes: string[][] = [];
   for (let i = 0; i < unicos.length; i += env.brapiLote) lotes.push(unicos.slice(i, i + env.brapiLote));
-
-  const resultado: ResultadoCotacoes = { atualizadas: [], falhas: [] };
   let fila = [...lotes];
 
   async function processar(lote: string[]) {
@@ -183,7 +255,14 @@ export async function atualizarCotacoesBrapi(tickers: string[], fetchFn: Fetch =
 
   await Promise.all(Array.from({ length: Math.min(CONCORRENCIA, lotes.length) }, trabalhador));
   if (resultado.atualizadas.length) await registrarSnapshotHoje();
+  registrarErro(resultado.interrompidoPor ?? null);
   return resultado;
+}
+
+/** Último erro geral da brapi (token, cota mensal, limite): aparece no rodapé em vez de as cotações pararem em silêncio. */
+let ultimoErro: { mensagem: string; em: string } | null = null;
+function registrarErro(mensagem: string | null) {
+  ultimoErro = mensagem ? { mensagem, em: new Date().toISOString() } : null;
 }
 
 export async function statusCotacoes() {
@@ -193,6 +272,8 @@ export async function statusCotacoes() {
     tokenConfigurado: Boolean(env.brapiToken),
     tickersPorRequisicao: env.brapiLote,
     ultimaAtualizacaoBrapi: brapi.length ? brapi[brapi.length - 1] : null,
+    ultimoErro,
+    ritmo: ritmoBrapi(),
   };
 }
 
@@ -217,7 +298,7 @@ async function pedirHistorico(ticker: string, inicio: string | null, fim: string
   const url = `${URL_HISTORICO}?symbols=${encodeURIComponent(ticker)}&interval=1d&sortOrder=asc&${q}`;
   let resp = await chamarUrl(url, fetchFn);
   for (let i = 0; resp.status === 429 && i < MAX_TENTATIVAS_429; i++) {
-    await esperar(segundos(resp.headers.get('retry-after') ?? resp.headers.get('ratelimit-reset'), 61) * 1000);
+    if (!usaRitmo(fetchFn)) await esperar(segundos(resp.headers.get('retry-after') ?? resp.headers.get('ratelimit-reset'), 61) * 1000);
     resp = await chamarUrl(url, fetchFn);
   }
   return resp;
@@ -293,10 +374,10 @@ export async function atualizarCdiBrapi(
     throw Object.assign(new Error('Defina BRAPI_TOKEN no .env para buscar o CDI automaticamente.'), { status: 400 });
   }
   const url = `${URL_MACRO}?symbols=cdi&startDate=${inicio}&endDate=${hoje}&sortOrder=asc&limit=10000`;
-  let resp = await chamarUrl(url, fetchFn);
+  let resp = await chamarUrl(url, fetchFn, 'alta');
   for (let i = 0; resp.status === 429 && i < MAX_TENTATIVAS_429; i++) {
-    await esperar(segundos(resp.headers.get('retry-after') ?? resp.headers.get('ratelimit-reset'), 61) * 1000);
-    resp = await chamarUrl(url, fetchFn);
+    if (!usaRitmo(fetchFn)) await esperar(segundos(resp.headers.get('retry-after') ?? resp.headers.get('ratelimit-reset'), 61) * 1000);
+    resp = await chamarUrl(url, fetchFn, 'alta');
   }
   if (!resp.ok) throw Object.assign(new Error(mensagemHttp(resp.status)), { status: resp.status >= 500 ? 502 : 400 });
   const json = (await resp.json()) as { results?: { observations?: { date?: string; value?: number | string | null }[] }[] };

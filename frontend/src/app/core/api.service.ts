@@ -108,6 +108,8 @@ export interface StatusCotacoes {
   tokenConfigurado: boolean;
   tickersPorRequisicao: number;
   ultimaAtualizacaoBrapi: string | null;
+  /** Erro geral da última busca (token, cota mensal da brapi, limite por minuto). */
+  ultimoErro?: { mensagem: string; em: string } | null;
 }
 
 /** Texto e tipo de aviso para o resultado de uma atualização de cotações. */

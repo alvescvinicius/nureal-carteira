@@ -60,6 +60,7 @@ export class App {
     const s = this.statusCot.value();
     if (!s) return null;
     if (!s.tokenConfigurado) return { texto: 'Cotações manuais', ok: false };
+    if (s.ultimoErro) return { texto: `Cotações paradas: ${s.ultimoErro.mensagem}`, ok: false };
     if (!s.ultimaAtualizacaoBrapi) return { texto: 'Cotações ainda não buscadas', ok: false };
     const d = new Date(s.ultimaAtualizacaoBrapi);
     const hoje = new Date().toDateString() === d.toDateString();
