@@ -541,24 +541,25 @@ export class CarteiraPage {
 
   protected async atualizarCotacoes() {
     this.atualizando.set(true);
+    let msg: { tipo: string; texto: string };
     try {
-      const msg = resumoCotacoes(await this.api.atualizarCotacoes());
+      msg = resumoCotacoes(await this.api.atualizarCotacoes());
       this.tela.avisar(msg.texto, msg.tipo);
-      if (this.periodo() !== 'total' && msg.tipo !== 'aviso-erro') {
-        // Evolução do período precisa dos fechamentos diários; pode levar um pouco (limite da brapi: ~20 chamadas/min)
-        const h = await this.api.buscarHistorico(this.periodo());
-        const partes = [msg.texto];
-        if (h.interrompidoPor) partes.push(`Histórico interrompido: ${h.interrompidoPor}`);
-        else partes.push(`Histórico de preços atualizado para ${h.atualizados.length} ativo(s).`);
-        if (h.limitadoPeloPlano) partes.push('Seu plano da brapi cobre só os últimos meses de histórico (3 no gratuito); antes disso o app usa o último preço de negociação (≈).');
-        if (h.falhas.length) partes.push(`Sem histórico: ${h.falhas.map((f) => f.ticker).join(', ')}.`);
-        this.tela.avisar(partes.join(' '), h.interrompidoPor || h.falhas.length || h.limitadoPeloPlano ? 'aviso-alerta' : msg.tipo);
-      }
     } catch (e) {
       this.tela.avisar(msgErro(e), 'aviso-erro');
+      return;
     } finally {
-      this.atualizando.set(false);
+      this.atualizando.set(false); // o botão volta assim que os preços chegam; o histórico segue em segundo plano
     }
+    if (this.periodo() === 'total' || msg.tipo === 'aviso-erro') return;
+    // Evolução do período precisa dos fechamentos diários; pode levar um pouco (limite da brapi: ~20 chamadas/min)
+    this.api.buscarHistorico(this.periodo()).then((h) => {
+      const partes: string[] = [];
+      if (h.interrompidoPor) partes.push(`Histórico interrompido: ${h.interrompidoPor}`);
+      if (h.limitadoPeloPlano) partes.push('Seu plano da brapi cobre só os últimos meses de histórico (3 no gratuito); antes disso o app usa o último preço de negociação (≈).');
+      if (h.falhas.length) partes.push(`Sem histórico: ${h.falhas.map((f) => f.ticker).join(', ')}.`);
+      if (partes.length) this.tela.avisar(partes.join(' '), 'aviso-alerta');
+    }, () => undefined);
   }
 
   private readonly historicoTentado = new Set<string>();

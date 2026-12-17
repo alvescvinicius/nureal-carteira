@@ -17,7 +17,7 @@ async function main() {
   });
   if (clones) console.log(`Preço médio real aplicado a ${clones} posição(ões) de cenários clonados.`);
   const buscas = await carregarBuscasHistorico();
-  if (buscas) console.log(`Histórico de ${buscas} ativo(s) já buscado hoje: não será pedido de novo à brapi.`);
+  if (buscas) console.log(`Buscas de histórico de ${buscas} ativo(s) recuperadas: a brapi só recebe pedidos do trecho que falta.`);
   criarApp().listen(env.port, () => console.log(`API da carteira em http://localhost:${env.port}/api`));
   agendarExecucaoAutomatica(); // estratégias dos cenários rodam sozinhas a cada pregão fechado
 }

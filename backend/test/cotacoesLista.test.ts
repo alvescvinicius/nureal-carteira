@@ -30,6 +30,18 @@ describe('cotações pela lista completa da brapi', () => {
     expect(urls[1]).toMatch(/quote\/XPTO3$/);
   });
 
+  it('não pede a 2ª página quando a 1ª já trouxe todos', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (u: string) => {
+      urls.push(u);
+      return json(200, { stocks: [{ stock: 'IVVB11', close: 455 }, { stock: 'KNCR11', close: 100 }], hasNextPage: true });
+    }));
+    const { atualizarCotacoesBrapi } = await import('../src/services/cotacoes.service');
+    const r = await atualizarCotacoesBrapi(['IVVB11', 'KNCR11']);
+    expect(r.atualizadas).toHaveLength(2);
+    expect(urls).toHaveLength(1);
+  });
+
   it('plano sem a lista (403): volta a buscar um por vez', async () => {
     const urls: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (u: string) => {

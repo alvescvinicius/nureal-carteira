@@ -119,7 +119,13 @@ async function chamarUrl(url: string, fetchFn: Fetch, prioridade: Prioridade = '
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!usaRitmo(fetchFn)) return pedir(); // testes (fetch simulado) não passam pelo ritmo
+  const inicio = Date.now();
   const resp = await naVez(pedir, prioridade);
+  const ms = Date.now() - inicio;
+  if (!resp.ok || ms > 5_000 || resp.headers.get('ratelimit-remaining') === '0') {
+    const rotulo = url.replace(/^https:\/\/brapi\.dev/, '').slice(0, 120);
+    console.log(`[brapi] ${resp.status} ${rotulo} em ${ms} ms (fila ${prioridade}; restantes no minuto: ${resp.headers.get('ratelimit-remaining') ?? '?'})`);
+  }
   if (resp.status === 429) bloqueadaAte = Date.now() + segundos(resp.headers.get('retry-after') ?? resp.headers.get('ratelimit-reset'), 61) * 1000;
   else if (resp.headers.get('ratelimit-remaining') === '0') bloqueadaAte = Date.now() + segundos(resp.headers.get('ratelimit-reset'), 61) * 1000;
   return resp;
@@ -137,7 +143,8 @@ let listaIndisponivelAte = 0;
 
 interface ItemLista { stock?: string; close?: number | null }
 
-async function buscarLista(fetchFn: Fetch): Promise<Map<string, number> | null> {
+/** Para de paginar assim que todos os `procurados` apareceram (a 1ª página já traz os ~2.000 mais negociados). */
+async function buscarLista(fetchFn: Fetch, procurados: string[]): Promise<Map<string, number> | null> {
   if (!env.brapiLista || Date.now() < listaIndisponivelAte) return null;
   const mapa = new Map<string, number>();
   for (let pagina = 1; pagina <= MAX_PAGINAS_LISTA; pagina++) {
@@ -151,7 +158,7 @@ async function buscarLista(fetchFn: Fetch): Promise<Map<string, number> | null> 
     for (const s of json.stocks ?? []) {
       if (s.stock && typeof s.close === 'number' && s.close > 0) mapa.set(s.stock.toUpperCase(), s.close);
     }
-    if (!json.hasNextPage) break;
+    if (!json.hasNextPage || procurados.every((t) => mapa.has(t))) break;
   }
   if (!mapa.size) listaIndisponivelAte = Date.now() + LISTA_INDISPONIVEL_MS;
   return mapa.size ? mapa : null;
@@ -191,7 +198,7 @@ export async function atualizarCotacoesBrapi(tickers: string[], fetchFn: Fetch =
   // Vale a lista inteira quando há mais de um ativo (1 consulta cobre todos); com 1 ativo a busca direta é igual.
   if (unicos.length > 1) {
     try {
-      const lista = await buscarLista(fetchFn);
+      const lista = await buscarLista(fetchFn, unicos);
       if (lista) {
         for (const t of unicos) {
           const preco = lista.get(t);
@@ -311,7 +318,7 @@ async function pedirHistorico(ticker: string, inicio: string | null, fim: string
  */
 export async function atualizarHistoricoBrapi(
   tickers: string[],
-  inicio: string | null,
+  inicioPedido: string | null | ((ticker: string) => string | null),
   hoje: string,
   fetchFn: Fetch = fetch,
   esperar: Dormir = dormir,
@@ -321,6 +328,7 @@ export async function atualizarHistoricoBrapi(
   }
   const r: ResultadoHistorico = { atualizados: [], falhas: [], limitadoPeloPlano: false };
   for (const t of [...new Set(tickers.map((x) => x.toUpperCase()))]) {
+    const inicio = typeof inicioPedido === 'function' ? inicioPedido(t) : inicioPedido;
     try {
       let resp = await pedirHistorico(t, inicio, hoje, fetchFn, esperar);
       if ([400, 403, 422].includes(resp.status) && inicio) {

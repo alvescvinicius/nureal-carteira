@@ -1190,7 +1190,8 @@ function registrarBusca(tickers: string[], hoje: string, desde: string) {
   const linhas: (string)[][] = [];
   for (const t of tickers) {
     const b = buscasHistorico.get(t);
-    const novo = { dia: hoje, desde: b && b.dia === hoje && b.desde < desde ? b.desde : desde, ate };
+    // A busca incremental (só desde o fim da anterior) continua a série já gravada: o começo é o da busca anterior
+    const novo = { dia: hoje, desde: b && b.desde < desde ? b.desde : desde, ate };
     buscasHistorico.set(t, novo);
     linhas.push([t, novo.dia, novo.desde, novo.ate]);
   }
@@ -1204,16 +1205,29 @@ function registrarBusca(tickers: string[], hoje: string, desde: string) {
   }
 }
 
+/** Folga ao continuar uma série: repete alguns dias para corrigir fechamentos gravados no meio do pregão. */
+const FOLGA_INCREMENTAL_DIAS = 7;
+/**
+ * De onde pedir o histórico de `t`: se uma busca anterior (de qualquer dia) já cobriu desde `desde`, só o trecho novo
+ * (fim da anterior menos uma folga). Antes, a cada dia novo, o ano inteiro de todos os ativos era pedido de novo.
+ */
+export function inicioIncremental(t: string, desde: string): string {
+  const b = buscasHistorico.get(t);
+  if (!b || b.desde > desde) return desde;
+  const continuar = new Date(Date.parse(b.ate) - FOLGA_INCREMENTAL_DIAS * 86_400_000).toISOString().slice(0, 10);
+  return continuar > desde ? continuar : desde;
+}
+
 /** Histórico de `t` já buscado hoje desde `desde` e depois do último pregão fechado: não precisa pedir à brapi. */
 function jaBuscado(t: string, desde: string, hoje = hojeISO()): boolean {
   const b = buscasHistorico.get(t);
   return !!b && b.dia === hoje && b.desde <= desde && b.ate >= ultimoPregaoFechado();
 }
 
-/** Na subida da API: recupera quando cada histórico foi buscado (só o de hoje interessa). */
+/** Na subida da API: recupera quando cada histórico foi buscado (o de hoje evita repetir; os antigos permitem buscar só o trecho novo). */
 export async function carregarBuscasHistorico() {
   try {
-    const [rows] = await pool.query<RowDataPacket[]>('SELECT ticker, dia, desde, ate FROM buscas_historico WHERE dia = ?', [hojeISO()]);
+    const [rows] = await pool.query<RowDataPacket[]>('SELECT ticker, dia, desde, ate FROM buscas_historico');
     for (const r of rows) buscasHistorico.set(String(r.ticker), { dia: dataStr(r.dia)!, desde: dataStr(r.desde)!, ate: dataStr(r.ate)! });
     return rows.length;
   } catch (e) {
@@ -1232,7 +1246,7 @@ const AVISO_PAUSA = 'A brapi atingiu o limite de consultas; as cotações que fa
 /** `tickers` é avaliado quando chega a vez na fila: o que outra busca acabou de trazer não é pedido de novo. `null` = em pausa. */
 function buscarHistorico(tickers: () => string[], desde: string, hoje: string) {
   return filaHistorico.executar(async () => {
-    const r = await atualizarHistoricoBrapi(tickers(), desde, hoje);
+    const r = await atualizarHistoricoBrapi(tickers(), (t) => inicioIncremental(t, desde), hoje);
     if (hoje === hojeISO()) registrarBusca(r.atualizados.map((a) => a.ticker), hoje, desde);
     for (const f of r.falhas) falhasHistorico.set(f.ticker, Date.now());
     for (const a of r.atualizados) falhasHistorico.delete(a.ticker);
