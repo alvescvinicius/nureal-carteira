@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { env } from '../config/env';
 import * as repo from './repositorio';
 import { registrarSnapshotHoje } from './carteira.service';
@@ -80,21 +81,24 @@ let motivoPausaHistorico: string | null = null;
 const RECUSA_LONGA_S = 3600;
 const MAX_PAUSA_MS = 35 * 86_400_000;
 
+/** A pausa vale para o token que a recebeu: trocar o token (ex.: plano pago) libera o histórico na hora. */
+const chavePausa = () => `historico:${createHash('sha256').update(env.brapiToken ?? '').digest('hex').slice(0, 12)}`;
+
 function pausarHistorico(ate: number, motivo: string | null, guardar: boolean) {
   bloqueadaAte.baixa = Math.max(bloqueadaAte.baixa, ate);
   motivoPausaHistorico = motivo;
   if (guardar && motivo) {
     Promise.resolve()
-      .then(() => repo.salvarPausaBrapi('historico', new Date(ate), motivo))
+      .then(() => repo.salvarPausaBrapi(chavePausa(), new Date(ate), motivo))
       .catch((e) => console.error('Não consegui guardar a pausa da brapi:', (e as Error).message));
   }
 }
 
-/** Na subida da API: retoma a pausa do histórico guardada (a cota mensal não volta porque a API reiniciou). */
+/** Na subida da API: retoma a pausa do histórico guardada (a cota mensal não volta porque a API reiniciou), se o token for o mesmo. */
 export async function carregarPausasBrapi() {
   try {
     for (const p of await repo.listarPausasBrapi()) {
-      if (p.chave === 'historico') pausarHistorico(p.ate.getTime(), p.motivo, false);
+      if (p.chave === chavePausa()) pausarHistorico(p.ate.getTime(), p.motivo, false);
     }
   } catch (e) {
     console.error('Não consegui carregar as pausas da brapi:', (e as Error).message);
