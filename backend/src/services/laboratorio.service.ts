@@ -1813,7 +1813,7 @@ async function prepararBacktest(p: PedidoBacktest, esperaMaxMs = ESPERA_BACKTEST
   let carencia = p.carenciaVendaDias ?? 0;
   let posicoesCenario: { ticker: string; quantidade: number }[] = [];
   let caixaCenario = 0;
-  let partidaReal = p.partida === 'REAL';
+  const partidaReal = p.partida === 'REAL';
   let base = await carregarBase();
   if (p.partida === 'CENARIO') {
     if (!p.cenarioId) throw erro(400, 'Informe o cenário de partida.');
@@ -1821,10 +1821,7 @@ async function prepararBacktest(p: PedidoBacktest, esperaMaxMs = ESPERA_BACKTEST
     caixaPct = p.caixaPctCdi ?? cv.caixaPctCdi;
     custoPct = p.custoOperacaoPct ?? cv.custoOperacaoPct;
     carencia = p.carenciaVendaDias ?? cv.carenciaVendaDias;
-    const opsCv = await listarOps(cv.id);
-    // Cenário copiado da carteira real: a partida é a carteira real na data, seguindo o que ela fez depois
-    partidaReal = ehCloneDaReal(cv, opsCv);
-    const { livro } = reproduzir(opsCv, criarIndiceCdi(base.cdiObs, cv.caixaPctCdi), base.hoje);
+    const { livro } = reproduzir(await listarOps(cv.id), criarIndiceCdi(base.cdiObs, cv.caixaPctCdi), base.hoje);
     posicoesCenario = [...livro.posicoes.entries()].map(([ticker, x]) => ({ ticker, quantidade: x.quantidade }));
     caixaCenario = livro.caixa;
   }
@@ -1839,13 +1836,14 @@ async function prepararBacktest(p: PedidoBacktest, esperaMaxMs = ESPERA_BACKTEST
 
   // Histórico de cotações e CDI desde o início (o que faltar é buscado)
   const ctx = await carregarContexto();
+  // Carteira real: só os ativos que você ainda tem hoje (o que já foi vendido não entra no backtest)
+  const naCarteiraHoje = new Set(
+    calcularCarteira(ctx.movimentacoes, ctx.ativos, new Map()).posicoes
+      .filter((x) => x.quantidade > 0 && !['RENDA_FIXA', 'TESOURO'].includes(x.tipo)).map((x) => x.ticker),
+  );
   const tickersPartida = partidaReal
-    ? [
-      ...calcularCarteira(ctx.movimentacoes.filter((m) => m.data <= p.inicio), ctx.ativos, new Map()).posicoes
-        .filter((x) => !['RENDA_FIXA', 'TESOURO'].includes(x.tipo)).map((x) => x.ticker),
-      // só os ativos da foto (e os que vieram deles por evento): ativos comprados depois ficam fora do backtest
-      ...tickersNegociadosDepois(ctx, p.inicio).filter((t) => !ctx.movimentacoes.some((m) => m.ticker === t && m.categoria === 'COMPRA' && m.data > p.inicio)),
-    ]
+    ? calcularCarteira(ctx.movimentacoes.filter((m) => m.data <= p.inicio), ctx.ativos, new Map()).posicoes
+      .filter((x) => !['RENDA_FIXA', 'TESOURO'].includes(x.tipo) && naCarteiraHoje.has(x.ticker)).map((x) => x.ticker)
     : p.partida === 'ALOCACAO' ? alocacao.map((a) => a.ticker) : posicoesCenario.map((x) => x.ticker);
   const tickersEstr = versoes.flatMap((v) => definicao(v.tipo).tickers(definicao(v.tipo).schema.parse(json(v.parametros))));
   const todos = [...new Set([...tickersPartida, ...tickersEstr])];
@@ -1861,16 +1859,18 @@ async function prepararBacktest(p: PedidoBacktest, esperaMaxMs = ESPERA_BACKTEST
   // Ponto de partida
   let ops0: OperacaoVirtual[];
   if (partidaReal) {
-    // Carteira real na data e, depois, o que ela fez com os ativos que já tinha (compras, vendas, eventos da B3) e na
-    // renda fixa. Ativos comprados depois da data ficam de fora, com o dinheiro das compras deles.
+    // Carteira real na data (posições e renda fixa como caixa), só com os ativos que você ainda tem hoje
     const rf = await carregarRendaFixa();
-    ops0 = [
-      ...planoClone({
-        movimentacoes: ctx.movimentacoes, ativos: ctx.ativos, precos: base.precos, cotacoesAtuais: ctx.cotacoes, cdi: base.cdiObs,
-        rendaFixa: rf, data: p.inicio, hoje, caixaExtra: 0,
-      }).operacoes,
-      ...movimentosReaisDepois({ movimentacoes: ctx.movimentacoes, ativos: ctx.ativos, rendaFixa: rf, de: p.inicio, ate: hoje, precos: base.precos, somenteAtivosDaFoto: true }),
-    ];
+    const [aporte, ...compras] = planoClone({
+      movimentacoes: ctx.movimentacoes, ativos: ctx.ativos, precos: base.precos, cotacoesAtuais: ctx.cotacoes, cdi: base.cdiObs,
+      rendaFixa: rf, data: p.inicio, hoje, caixaExtra: 0,
+    }).operacoes;
+    const fora = compras.filter((c) => !naCarteiraHoje.has(c.ticker!));
+    if (fora.length) avisos.push(`Fora do backtest por não estarem mais na carteira: ${fora.map((c) => c.ticker).join(', ')}.`);
+    const mantidas = compras.filter((c) => naCarteiraHoje.has(c.ticker!));
+    const valor = round2(aporte.valor - fora.reduce((s2, c) => s2 + c.valor, 0));
+    if (valor <= 0) throw erro(400, 'Nenhum ativo que você tem hoje estava na carteira nessa data.');
+    ops0 = [{ ...aporte, valor }, ...mantidas];
   } else if (p.partida === 'CENARIO') {
     const compras: OperacaoVirtual[] = [];
     let caixaExtra = caixaCenario;

@@ -456,8 +456,10 @@ describe('realizar o que passar do CDI', () => {
     expect(vendas.every((o) => o.data <= '2026-02-06')).toBe(true);
   });
 
-  it('venda mínima e só os ativos escolhidos', () => {
-    expect(rodar({ ativos: ['Y'], janela: 10, margem: 1, carencia: 5, valorMinimo: 0 }).novas).toEqual([]);
+  it('venda mínima; a regra de venda vale também para o ativo da carteira fora da lista', () => {
+    const fora = rodar({ ativos: ['Y'], janela: 10, margem: 1, carencia: 5, valorMinimo: 0 }).novas;
+    expect(fora.length).toBeGreaterThan(0);
+    expect(fora.every((o) => o.tipo === 'VENDA' && o.ticker === 'X')).toBe(true);
     expect(rodar({ ativos: ['X'], janela: 10, margem: 1, carencia: 5, valorMinimo: 1e9 }).novas).toEqual([]);
   });
 
@@ -504,7 +506,7 @@ describe('sair na queda do pico, voltar na subida do fundo', () => {
     expect(r[0]).toMatchObject({ tipo: 'VENDA', preco: 15 });
   });
 
-  it('com ativos definidos, não mexe nos outros, nem nos que acompanhava antes de a lista mudar', () => {
+  it('com ativos definidos, compra só neles; nos outros da carteira só vende', () => {
     const tabXY = precos({ X: dias.map((d, i) => [d, caminho[i]] as [string, number]), Y: dias.map((d, i) => [d, caminho[i]] as [string, number]) });
     const opsXY = [aporte(dias[0], 2000), compra(dias[0], 'X', 100, 10), compra(dias[0], 'Y', 100, 10)];
     // memória de quando a lista estava vazia (acompanhava X e Y)
@@ -513,8 +515,9 @@ describe('sair na queda do pico, voltar na subida do fundo', () => {
       estrategias: [{ id: 1, definicao: definicao('SEGUIR_TENDENCIA'), parametros: { ativos: ['X'], quedaDoPico: 8, subidaDoFundo: 5, confirmacao: 1, valorEntrada: 0 }, memoria: memoria as never, desde: dias[0] }],
       operacoes: opsXY, cdi: semCdi, precos: tabXY, inicio: dias[0], processadoAte: null, ate: dias[dias.length - 1], custoOperacaoPct: 0,
     }).novas;
-    expect(r.length).toBeGreaterThan(0);
-    expect(r.every((o) => o.ticker === 'X')).toBe(true);
+    expect(r.some((o) => o.ticker === 'X')).toBe(true);
+    expect(r.some((o) => o.ticker === 'Y' && o.tipo === 'VENDA')).toBe(true); // Y está na carteira: a regra de venda vale
+    expect(r.some((o) => o.ticker === 'Y' && o.tipo === 'COMPRA')).toBe(false); // mas só compra o que foi escolhido
   });
 
   it('ativo fora da carteira só entra com valor de entrada, quando sobe do fundo', () => {
