@@ -10,6 +10,11 @@ const TIPOS = [
   { tipo: 'REALIZAR_ACIMA_CDI', rotulo: 'Realizar o que passar do CDI', padrao: true },
   { tipo: 'FORCA_MOVIMENTO', rotulo: 'Força da queda e da alta', padrao: true },
   { tipo: 'COMPRA_EM_QUEDAS', rotulo: 'Compra em quedas (precisa de caixa)', padrao: false },
+  { tipo: 'MEDIA_MOVEL', rotulo: 'Média móvel', padrao: true },
+  { tipo: 'MOMENTO_ABSOLUTO', rotulo: 'Momento vs. CDI', padrao: true },
+  { tipo: 'ROTACAO_MOMENTO', rotulo: 'Rotação pelos que mais subiram', padrao: false },
+  { tipo: 'VOLATILIDADE_ALVO', rotulo: 'Volatilidade-alvo', padrao: true },
+  { tipo: 'IFR_CURTO', rotulo: 'IFR curto (precisa de caixa)', padrao: false },
 ];
 
 /**

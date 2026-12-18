@@ -277,18 +277,23 @@ laboratorioRoutes.post('/otimizar', async (req, res) => {
   res.json(await lab.otimizar(b));
 });
 
-/** Testa todas as combinações das estratégias salvas escolhidas sobre a partida e o período (nada é gravado). */
+/** Começa a testar as combinações das estratégias salvas (e, se pedido, dos parâmetros delas); a tela acompanha pelo id. */
 laboratorioRoutes.post('/combinar', async (req, res) => {
   const b = validar(
     z.object({
       config: configBacktest,
       versaoIds: z.array(z.number().int().positive()).min(1).max(lab.MAXIMO_COMBINAR),
       aplicarAosAtivos: z.boolean().default(true),
+      ajustarParametros: z.boolean().default(false),
       atuais: z.array(z.number().int().positive()).max(50).optional(),
     }),
     req.body,
   );
-  res.json(await lab.combinarEstrategias(b));
+  res.status(202).json({ id: lab.iniciarCombinacao(b) });
+});
+
+laboratorioRoutes.get('/combinar/:id', async (req, res) => {
+  res.json(lab.estadoCombinacao(String(req.params.id)));
 });
 
 /* ---------- Simulações salvas ---------- */

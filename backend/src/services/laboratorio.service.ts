@@ -1,4 +1,5 @@
 import type { PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import { randomUUID } from 'node:crypto';
 import { pool } from '../db/pool';
 import { calcularCarteira } from '../domain/carteira';
 import { ObsCdi } from '../domain/cdi';
@@ -2171,7 +2172,10 @@ function precisaoBacktest(a: {
 /* ---------- Otimizador: procurar a estratégia que mais rendeu ---------- */
 
 /** Tipos que operam sozinhos sobre ativos que já estão na carteira (os que precisam de caixa ou alocação própria ficam de fora). */
-export const TIPOS_OTIMIZAVEIS = ['SEGUIR_TENDENCIA', 'VENDA_ESCALONADA', 'REALIZAR_ACIMA_CDI', 'COMPRA_EM_QUEDAS', 'FORCA_MOVIMENTO', 'REBALANCEAMENTO'];
+export const TIPOS_OTIMIZAVEIS = [
+  'SEGUIR_TENDENCIA', 'VENDA_ESCALONADA', 'REALIZAR_ACIMA_CDI', 'COMPRA_EM_QUEDAS', 'FORCA_MOVIMENTO', 'REBALANCEAMENTO',
+  'MEDIA_MOVEL', 'MOMENTO_ABSOLUTO', 'ROTACAO_MOMENTO', 'VOLATILIDADE_ALVO', 'IFR_CURTO',
+];
 
 export interface PedidoOtimizacao {
   config: ConfigBacktest;
@@ -2273,10 +2277,16 @@ export async function otimizar(p: PedidoOtimizacao) {
 }
 
 
-/* ---------- Combinador: todas as combinações das estratégias salvas ---------- */
+/* ---------- Combinador: todas as combinações das estratégias salvas (e dos parâmetros delas) ---------- */
 
-/** Até quantas estratégias entram de uma vez (2^10 − 1 = 1.023 simulações). */
+/** Até quantas estratégias entram de uma vez (2^10 − 1 = 1.023 combinações). */
 export const MAXIMO_COMBINAR = 10;
+/** Variações de parâmetros testadas por estratégia na 1ª etapa da busca com parâmetros. */
+const VARIACOES_POR_ESTRATEGIA = 60;
+/** Melhores variações de cada estratégia que seguem para a 2ª etapa. */
+const FINALISTAS_POR_ESTRATEGIA = 3;
+/** A busca para e devolve o que achou depois disto (o resto fica avisado). */
+const LIMITE_BUSCA_MS = 8 * 60_000;
 
 export interface PedidoCombinacao {
   config: ConfigBacktest;
@@ -2284,87 +2294,273 @@ export interface PedidoCombinacao {
   versaoIds: number[];
   /** Troca os ativos de cada estratégia pelos ativos da carteira de partida (as que têm campo "Ativos"). */
   aplicarAosAtivos: boolean;
+  /** Também testa variações dos parâmetros de cada estratégia. */
+  ajustarParametros?: boolean;
   /** Combinação que está no cenário hoje (para comparar). */
   atuais?: number[];
 }
 
+export interface ProgressoBusca { fase: string; feitas: number; total: number }
+
+type Params = Record<string, unknown>;
+interface CombinacaoAvaliada {
+  /** Estratégias da combinação e, das que tiveram os parâmetros trocados na busca, os parâmetros usados. */
+  versaoIds: number[];
+  parametros: Record<number, Params>;
+  rentabilidade: number;
+  /** Rendimento no período de escolha (2/3 iniciais) e no de prova (1/3 final). */
+  escolha: number;
+  prova: number;
+  drawdown: number;
+  operacoes: number;
+  /** Média do resultado com cada parâmetro trocado um passo acima ou abaixo (só na busca com parâmetros). */
+  vizinhos: number | null;
+  /** Bateu o "manter" na escolha e na prova. */
+  robusta: boolean;
+}
+
 /**
- * Testa todas as combinações (subconjuntos) das estratégias escolhidas sobre o mesmo ponto de partida e período e
- * ordena pelo resultado. Como no otimizador, mede as duas metades do período contra o "manter". Nada é gravado.
+ * Testa as combinações das estratégias escolhidas sobre o mesmo ponto de partida e período. Sem ajustar parâmetros,
+ * roda todos os subconjuntos. Com ajuste, em duas etapas: (1) cada estratégia sozinha com dezenas de variações de
+ * parâmetros, guardando as melhores no período de escolha (média com as vizinhas, para não premiar sorte); (2) todas
+ * as combinações de "fora / como salva / uma das finalistas" (exaustivo quando cabe; senão, busca coordenada a partir
+ * das melhores combinações). O período é dividido: escolhe-se nos 2/3 iniciais e prova-se no 1/3 final. Nada é gravado.
  */
-export async function combinarEstrategias(p: PedidoCombinacao) {
+export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: ProgressoBusca) => void = () => {}) {
+  const t0 = Date.now();
   const hoje = hojeISO();
   const ate = diaUtilAnterior(hoje);
   const inicio = resolverInicio(p.config);
   const ids = [...new Set(p.versaoIds)];
   if (!ids.length) throw erro(400, 'Escolha ao menos uma estratégia.');
   if (ids.length > MAXIMO_COMBINAR) throw erro(400, `Escolha no máximo ${MAXIMO_COMBINAR} estratégias (são ${2 ** MAXIMO_COMBINAR - 1} combinações).`);
+  progresso({ fase: 'Preparando cotações', feitas: 0, total: 0 });
   const prep = await prepararBacktest({ ...p.config, inicio, versaoIds: ids, parametros: {}, fatias: {} }, ESPERA_ATIVO_NOVO_MS);
   const ativosCarteira = [...new Set(prep.ops0.filter((o) => o.tipo === 'COMPRA' && o.ticker).map((o) => o.ticker!))];
   if (p.aplicarAosAtivos && !ativosCarteira.length) prep.avisos.push('A partida não tem ativos: as estratégias rodaram com os ativos salvos nelas.');
 
   const estrategias = prep.versoes.map((v) => {
     const d = definicao(v.tipo);
-    const salvos = d.schema.parse(json(v.parametros)) as Record<string, unknown>;
-    let parametros = salvos;
-    if (p.aplicarAosAtivos && ativosCarteira.length && Array.isArray(salvos.ativos)) parametros = d.schema.parse({ ...salvos, ativos: ativosCarteira }) as Record<string, unknown>;
+    const salvos = d.schema.parse(json(v.parametros)) as Params;
+    let base = salvos;
+    if (p.aplicarAosAtivos && ativosCarteira.length && Array.isArray(salvos.ativos)) base = d.schema.parse({ ...salvos, ativos: ativosCarteira }) as Params;
+    const variacoes = p.ajustarParametros ? gerarCombinacoes(d, base, VARIACOES_POR_ESTRATEGIA).map((k) => ({ ...k, parametros: d.schema.parse(k.parametros) as Params })) : [];
     return {
       versaoId: Number(v.id), estrategiaId: Number(v.estrategia_id), codigo: codigoEstrategia(Number(v.estrategia_id)), nome: String(v.nome), tipo: String(v.tipo), nomeTipo: d.nome,
-      parametros, ajustada: JSON.stringify(parametros) !== JSON.stringify(salvos), definicao: d,
+      salvos, base, ajustada: JSON.stringify(base) !== JSON.stringify(salvos), definicao: d, variacoes,
     };
   });
-  const faltam = ativosCarteira.filter((t) => !prep.base.precos.primeiraData(t));
-  if (faltam.length) prep.avisos.push(`Sem cotações para ${faltam.join(', ')}.`);
+  // Variações com janelas maiores precisam de mais histórico antes do início
+  const desde = inicioCotacoes(inicio, estrategias.flatMap((e) => [{ tipo: e.tipo, parametros: e.base }, ...e.variacoes.map((k) => ({ tipo: e.tipo, parametros: k.parametros }))]));
+  const tickers = [...new Set([...ativosCarteira, ...estrategias.flatMap((e) => e.definicao.tickers(e.base))])];
+  const curtos = tickers.filter((t) => (prep.base.precos.primeiraData(t) ?? '9999') > desde);
+  if (curtos.length) {
+    const g = await garantirDados(curtos, inicio, prep.base, desde, ESPERA_ATIVO_NOVO_MS);
+    prep.base = g.base;
+  }
+  const semHistorico = curtos.filter((t) => (prep.base.precos.primeiraData(t) ?? '9999') > desde);
+  if (semHistorico.length && estrategias.some((e) => e.definicao.aquecimento)) {
+    prep.avisos.push(`${semHistorico.join(', ')}: o histórico não cobre o aquecimento das médias antes de ${br(inicio)}; as estratégias que olham para trás só começam a decidir depois.`);
+  }
 
   const cdi = criarIndiceCdi(prep.base.cdiObs, prep.caixaPct);
   const serie = (ops: OperacaoVirtual[]) => calcularCotas(serieVirtual(ops, cdi, prep.base.precos, hoje));
   const sem = serie(prep.ops0);
-  if (sem.length < 10) throw erro(400, 'Período curto demais ou sem cotações para comparar.');
-  const meio = sem[Math.floor(sem.length / 2)].data;
-  const metade = (c: PontoCota[]) => {
-    const iMeio = c.findIndex((x) => x.data >= meio);
-    const a = c[0].cota, m = c[iMeio].cota, f = c[c.length - 1].cota;
-    return { h1: m / a - 1, h2: f / m - 1 };
+  if (sem.length < 30) throw erro(400, 'Período curto demais ou sem cotações para comparar.');
+  const corte = sem[Math.floor((sem.length * 2) / 3)].data;
+  const partes = (c: PontoCota[]) => {
+    const i = c.findIndex((x) => x.data >= corte);
+    const a = c[0].cota, m = c[i].cota, f = c[c.length - 1].cota;
+    return { escolha: m / a - 1, prova: f / m - 1 };
   };
   const mSem = calcularMetricas(sem, prep.base.cdi100)!;
-  const hSem = metade(sem);
+  const pSem = partes(sem);
 
-  type Combinacao = { versaoIds: number[]; rentabilidade: number; h1: number; h2: number; drawdown: number; operacoes: number; robusta: boolean };
-  const resultados: Combinacao[] = [];
-  const total = 2 ** estrategias.length - 1;
-  for (let mascara = 1; mascara <= total; mascara++) {
-    const escolhidas = estrategias.filter((_, i) => mascara & (1 << i));
+  // Uma simulação: as estratégias marcadas, cada uma com os parâmetros dados
+  type Escolha = Map<number, Params>; // índice da estratégia → parâmetros
+  const cache = new Map<string, CombinacaoAvaliada | null>();
+  let simulacoes = 0;
+  const chaveDe = (x: Escolha) => JSON.stringify([...x.entries()].sort((a, b) => a[0] - b[0]));
+  async function avaliar(x: Escolha): Promise<CombinacaoAvaliada | null> {
+    const k = chaveDe(x);
+    if (cache.has(k)) return cache.get(k)!;
+    const lista = [...x.entries()].sort((a, b) => a[0] - b[0]);
     const r = executarEstrategias({
-      estrategias: escolhidas.map((e, i) => ({ id: i + 1, definicao: e.definicao, parametros: e.parametros, memoria: null, desde: inicio })),
+      estrategias: lista.map(([i, par], j) => ({ id: j + 1, definicao: estrategias[i].definicao, parametros: par, memoria: null, desde: inicio })),
       operacoes: prep.ops0, cdi, cdiReferencia: prep.base.cdi100, precos: prep.base.precos, inicio, processadoAte: null, ate, custoOperacaoPct: prep.custoPct, carenciaVendaDias: prep.carencia,
     });
     const com = serie([...prep.ops0, ...r.novas]);
     const m = calcularMetricas(com, prep.base.cdi100);
+    let res: CombinacaoAvaliada | null = null;
     if (m) {
-      const h = metade(com);
-      resultados.push({
-        versaoIds: escolhidas.map((e) => e.versaoId), rentabilidade: m.rentabilidade, h1: h.h1, h2: h.h2, drawdown: m.drawdownMaximo, operacoes: r.novas.length,
-        robusta: h.h1 >= hSem.h1 - 1e-9 && h.h2 >= hSem.h2 - 1e-9 && r.novas.length > 0 && m.rentabilidade > mSem.rentabilidade,
-      });
+      const pt = partes(com);
+      res = {
+        versaoIds: lista.map(([i]) => estrategias[i].versaoId),
+        parametros: Object.fromEntries(lista.filter(([i, par]) => JSON.stringify(par) !== JSON.stringify(estrategias[i].salvos)).map(([i, par]) => [estrategias[i].versaoId, par])),
+        rentabilidade: m.rentabilidade, escolha: pt.escolha, prova: pt.prova, drawdown: m.drawdownMaximo, operacoes: r.novas.length, vizinhos: null,
+        robusta: pt.escolha >= pSem.escolha - 1e-9 && pt.prova >= pSem.prova - 1e-9 && r.novas.length > 0 && m.rentabilidade > mSem.rentabilidade,
+      };
     }
-    if (mascara % 16 === 0) await new Promise((ok) => setImmediate(ok)); // não trava o servidor nas buscas grandes
+    cache.set(k, res);
+    if (++simulacoes % 8 === 0) await new Promise((ok) => setImmediate(ok)); // não trava o servidor nas buscas grandes
+    return res;
   }
-  resultados.sort((a, b) => b.rentabilidade - a.rentabilidade || a.versaoIds.length - b.versaoIds.length);
-  const robustas = resultados.filter((x) => x.robusta);
-  const mesma = (a: number[], b: number[]) => a.length === b.length && a.every((x) => b.includes(x));
-  const atuais = (p.atuais ?? []).filter((x) => ids.includes(x));
-  const atual = atuais.length ? (resultados.find((x) => mesma(x.versaoIds, atuais)) ?? null) : null;
+  const tempoAcabou = () => Date.now() - t0 > LIMITE_BUSCA_MS;
+  let interrompida = false;
+
+  // Etapa: todos os subconjuntos com os parâmetros como estão
+  const N = estrategias.length;
+  const totalSub = 2 ** N - 1;
+  const totalPrevisto = totalSub + (p.ajustarParametros ? estrategias.reduce((s, e) => s + e.variacoes.length, 0) : 0);
+  for (let mascara = 1; mascara <= totalSub; mascara++) {
+    if (tempoAcabou()) { interrompida = true; break; }
+    await avaliar(new Map(estrategias.flatMap((e, i) => (mascara & (1 << i) ? [[i, e.base] as const] : []))));
+    if (mascara % 8 === 0) progresso({ fase: 'Combinando as estratégias como estão', feitas: mascara, total: totalSub });
+  }
+
+  if (p.ajustarParametros && !interrompida) {
+    // 1ª etapa: cada estratégia sozinha com as variações; finalistas pela média com as vizinhas no período de escolha
+    const finalistas: Params[][] = [];
+    let feitas = 0;
+    for (const [i, e] of estrategias.entries()) {
+      const notas: { k: (typeof e.variacoes)[number]; r: CombinacaoAvaliada }[] = [];
+      for (const k of e.variacoes) {
+        if (tempoAcabou()) { interrompida = true; break; }
+        const r = await avaliar(new Map([[i, k.parametros]]));
+        if (r) notas.push({ k, r });
+        progresso({ fase: `Testando parâmetros de ${e.codigo} ${e.nome}`, feitas: ++feitas, total: totalPrevisto - totalSub });
+      }
+      const chave = (ix: Record<string, number>) => JSON.stringify(Object.entries(ix).sort());
+      const porIndice = new Map(notas.map((x) => [chave(x.k.indices), x.r.escolha]));
+      const suavizada = (x: (typeof notas)[number]) => {
+        const v = [x.r.escolha];
+        for (const [c, ix] of Object.entries(x.k.indices)) for (const dl of [-1, 1]) {
+          const y = porIndice.get(chave({ ...x.k.indices, [c]: ix + dl }));
+          if (y !== undefined) v.push(y);
+        }
+        return v.reduce((s, y) => s + y, 0) / v.length;
+      };
+      finalistas.push(notas.filter((x) => x.r.operacoes > 0).sort((a, b) => suavizada(b) - suavizada(a)).slice(0, FINALISTAS_POR_ESTRATEGIA).map((x) => x.k.parametros));
+    }
+
+    // 2ª etapa: cada estratégia fica fora, como está ou com uma das finalistas
+    const opcoes = estrategias.map((e, i) => [null, e.base, ...finalistas[i] ?? []].filter((x, j, l) => !x || l.findIndex((y) => JSON.stringify(y) === JSON.stringify(x)) === j));
+    const totalExaustivo = opcoes.reduce((s, o) => s * o.length, 1) - 1;
+    const escolhaDe = (ix: number[]): Escolha => new Map(ix.flatMap((j, i) => (opcoes[i][j] ? [[i, opcoes[i][j]!] as const] : [])));
+    if (totalExaustivo <= 4000) {
+      for (let c = 1, feitas2 = 0; c <= totalExaustivo; c++) {
+        if (tempoAcabou()) { interrompida = true; break; }
+        let resto = c;
+        const ix = opcoes.map((o) => { const j = resto % o.length; resto = Math.floor(resto / o.length); return j; });
+        if (ix.every((j) => j === 0)) continue;
+        await avaliar(escolhaDe(ix));
+        if (++feitas2 % 8 === 0) progresso({ fase: 'Combinando estratégias e parâmetros', feitas: feitas2, total: totalExaustivo });
+      }
+    } else {
+      // Busca coordenada: parte das melhores combinações e troca uma estratégia por vez enquanto melhorar
+      const partidas = [...cache.values()].filter((x): x is CombinacaoAvaliada => !!x).sort((a, b) => b.escolha - a.escolha).slice(0, 5);
+      for (const [n0, inicial] of partidas.entries()) {
+        const ix = estrategias.map((e, i) => {
+          const par = inicial.parametros[e.versaoId] ?? (inicial.versaoIds.includes(e.versaoId) ? e.base : null);
+          return Math.max(0, opcoes[i].findIndex((o) => JSON.stringify(o) === JSON.stringify(par)));
+        });
+        let melhor = (await avaliar(escolhaDe(ix)))?.escolha ?? -Infinity;
+        for (let volta = 0, mudou = true; mudou && volta < 4 && !interrompida; volta++) {
+          mudou = false;
+          for (let i = 0; i < N && !interrompida; i++) {
+            for (let j = 0; j < opcoes[i].length; j++) {
+              if (tempoAcabou()) { interrompida = true; break; }
+              if (j === ix[i]) continue;
+              const tent = [...ix];
+              tent[i] = j;
+              if (tent.every((x) => x === 0)) continue;
+              const r = await avaliar(escolhaDe(tent));
+              if (r && r.escolha > melhor + 1e-9) { melhor = r.escolha; ix[i] = j; mudou = true; }
+            }
+            progresso({ fase: `Ajustando a combinação ${n0 + 1} de ${partidas.length}`, feitas: i + 1, total: N });
+          }
+        }
+      }
+    }
+  }
+
+  const todas = [...cache.values()].filter((x): x is CombinacaoAvaliada => !!x);
+  // Com parâmetros ajustados a ordem é pelo período de escolha (o de prova é a checagem honesta); sem ajuste, pelo total
+  const ordem = p.ajustarParametros ? (a: CombinacaoAvaliada, b: CombinacaoAvaliada) => b.escolha - a.escolha : (a: CombinacaoAvaliada, b: CombinacaoAvaliada) => b.rentabilidade - a.rentabilidade;
+  todas.sort((a, b) => ordem(a, b) || a.versaoIds.length - b.versaoIds.length);
+  const melhores = todas.slice(0, 30);
+
+  // Recomendação: a de melhor resultado entre as que bateram o manter na escolha e na prova
+  const recomendada = todas.filter((x) => x.robusta).sort((a, b) => b.rentabilidade - a.rentabilidade)[0] ?? null;
+  if (recomendada && !melhores.includes(recomendada)) melhores.push(recomendada);
+
+  // Sensibilidade das melhores com parâmetros trocados: cada parâmetro numérico um passo acima e abaixo
+  if (p.ajustarParametros) {
+    const medir = [...new Set([...(recomendada ? [recomendada] : []), ...melhores.slice(0, 8)])];
+    for (const [n0, c] of medir.entries()) {
+      if (!Object.keys(c.parametros).length || tempoAcabou()) continue;
+      progresso({ fase: 'Medindo a sensibilidade das melhores', feitas: n0, total: medir.length });
+      const escolha: Escolha = new Map(c.versaoIds.map((v) => { const i = estrategias.findIndex((e) => e.versaoId === v); return [i, c.parametros[v] ?? estrategias[i].base]; }));
+      const vals: number[] = [];
+      for (const [i, par] of escolha) {
+        for (const campo of estrategias[i].definicao.campos.filter((f) => f.tipo === 'numero' && (f.sugestoes?.length ?? 0) > 1)) {
+          const s = campo.sugestoes!;
+          const atual = s.indexOf(par[campo.chave] as number);
+          if (atual < 0) continue;
+          for (const dl of [-1, 1]) {
+            const v = s[atual + dl];
+            if (v === undefined || !estrategias[i].definicao.schema.safeParse({ ...par, [campo.chave]: v }).success) continue;
+            const r = await avaliar(new Map([...escolha, [i, estrategias[i].definicao.schema.parse({ ...par, [campo.chave]: v }) as Params]]));
+            if (r) vals.push(r.rentabilidade);
+          }
+        }
+      }
+      c.vizinhos = vals.length ? vals.reduce((s, x) => s + x, 0) / vals.length : null;
+    }
+  }
+
+  const atuais = estrategias.flatMap((e, i) => ((p.atuais ?? []).includes(e.versaoId) ? [[i, e.base] as const] : []));
+  const atual = atuais.length ? (cache.get(chaveDe(new Map(atuais))) ?? null) : null;
+  if (interrompida) prep.avisos.push(`A busca parou depois de ${Math.round(LIMITE_BUSCA_MS / 60000)} minutos; os resultados são das ${simulacoes} simulações feitas até ali. Escolha menos estratégias para testar tudo.`);
   return {
-    inicio, fim: sem[sem.length - 1].data, meio, simulacoes: total, ativos: ativosCarteira, aplicouAosAtivos: p.aplicarAosAtivos && ativosCarteira.length > 0,
-    manter: { rentabilidade: mSem.rentabilidade, h1: hSem.h1, h2: hSem.h2, drawdown: mSem.drawdownMaximo },
+    inicio, fim: sem[sem.length - 1].data, corte, simulacoes, ajustouParametros: !!p.ajustarParametros, ativos: ativosCarteira, aplicouAosAtivos: p.aplicarAosAtivos && ativosCarteira.length > 0,
+    manter: { rentabilidade: mSem.rentabilidade, escolha: pSem.escolha, prova: pSem.prova, drawdown: mSem.drawdownMaximo },
     cdi: mSem.cdiPeriodo,
-    estrategias: estrategias.map(({ definicao: _, ...e }) => e),
-    melhores: resultados.slice(0, 30),
+    estrategias: estrategias.map((e) => ({
+      versaoId: e.versaoId, estrategiaId: e.estrategiaId, codigo: e.codigo, nome: e.nome, tipo: e.tipo, nomeTipo: e.nomeTipo, parametros: e.base, ajustada: e.ajustada,
+    })),
+    melhores,
     atual,
-    quantasBatem: resultados.filter((x) => x.rentabilidade > mSem.rentabilidade).length,
-    quantasRobustas: robustas.length,
-    // Entre as que bateram o manter nas duas metades, a de melhor resultado
-    recomendada: robustas[0] ?? null,
+    quantasBatem: todas.filter((x) => x.rentabilidade > mSem.rentabilidade).length,
+    quantasRobustas: todas.filter((x) => x.robusta).length,
+    recomendada,
+    segundos: Math.round((Date.now() - t0) / 1000),
     avisos: [...new Set(prep.avisos)],
   };
+}
+
+export type ResultadoCombinacao = Awaited<ReturnType<typeof combinarEstrategias>>;
+
+/* A busca roda em segundo plano: a tela pede, recebe um número e acompanha o progresso. */
+interface BuscaEmAndamento { progresso: ProgressoBusca; resultado?: ResultadoCombinacao; erro?: { status: number; mensagem: string }; criadaEm: number }
+const buscas = new Map<string, BuscaEmAndamento>();
+
+export function iniciarCombinacao(p: PedidoCombinacao): string {
+  for (const [k, b] of buscas) if (Date.now() - b.criadaEm > 60 * 60_000) buscas.delete(k);
+  const id = randomUUID();
+  const b: BuscaEmAndamento = { progresso: { fase: 'Começando', feitas: 0, total: 0 }, criadaEm: Date.now() };
+  buscas.set(id, b);
+  combinarEstrategias(p, (x) => { b.progresso = x; })
+    .then((r) => { b.resultado = r; })
+    .catch((e: unknown) => {
+      const x = e as { status?: number; message?: string };
+      b.erro = { status: x.status ?? 500, mensagem: x.message ?? 'Falha na busca.' };
+    });
+  return id;
+}
+
+export function estadoCombinacao(id: string) {
+  const b = buscas.get(id);
+  if (!b) throw erro(404, 'Busca não encontrada (o servidor pode ter reiniciado). Rode de novo.');
+  return { pronta: !!(b.resultado || b.erro), progresso: b.progresso, resultado: b.resultado ?? null, erro: b.erro?.mensagem ?? null };
 }

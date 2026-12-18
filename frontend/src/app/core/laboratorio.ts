@@ -351,8 +351,11 @@ export class LaboratorioService {
   otimizar(d: { config: ConfigBacktest; tipos: string[]; ativos: string[] }) {
     return firstValueFrom(this.http.post<ResultadoOtimizacao>(`${LAB}/otimizar`, d));
   }
-  combinar(d: { config: ConfigBacktest; versaoIds: number[]; aplicarAosAtivos: boolean; atuais: number[] }) {
-    return firstValueFrom(this.http.post<ResultadoCombinacao>(`${LAB}/combinar`, d));
+  iniciarCombinacao(d: { config: ConfigBacktest; versaoIds: number[]; aplicarAosAtivos: boolean; ajustarParametros: boolean; atuais: number[] }) {
+    return firstValueFrom(this.http.post<{ id: string }>(`${LAB}/combinar`, d));
+  }
+  estadoCombinacao(id: string) {
+    return firstValueFrom(this.http.get<EstadoBusca>(`${LAB}/combinar/${id}`));
   }
   salvarBacktest(d: { nome: string; descricao?: string | null; config: ConfigBacktest }, id?: number) {
     return firstValueFrom(id ? this.http.put<BacktestSalvo>(`${LAB}/backtests/${id}`, d) : this.http.post<BacktestSalvo>(`${LAB}/backtests`, d));
@@ -469,36 +472,48 @@ export interface ResultadoOtimizacao {
   avisos: string[];
 }
 
-/** Uma combinação (subconjunto) das estratégias salvas, simulada junta. */
+/** Uma combinação das estratégias salvas, simulada junta. */
 export interface CombinacaoTestada {
   versaoIds: number[];
+  /** Parâmetros usados, das estratégias em que diferem dos salvos (por versaoId). */
+  parametros: Record<number, Record<string, unknown>>;
   rentabilidade: number;
-  h1: number;
-  h2: number;
+  /** Rendimento nos 2/3 iniciais (onde a busca escolhe) e no 1/3 final (prova). */
+  escolha: number;
+  prova: number;
   drawdown: number;
   operacoes: number;
-  /** Bateu o "manter" nas duas metades do período. */
+  /** Média do resultado com cada parâmetro um passo acima ou abaixo. */
+  vizinhos: number | null;
+  /** Bateu o "manter" na escolha e na prova. */
   robusta: boolean;
 }
 
 export interface ResultadoCombinacao {
   inicio: string;
   fim: string;
-  meio: string;
+  corte: string;
   simulacoes: number;
+  ajustouParametros: boolean;
   ativos: string[];
   aplicouAosAtivos: boolean;
-  manter: { rentabilidade: number; h1: number; h2: number; drawdown: number };
+  manter: { rentabilidade: number; escolha: number; prova: number; drawdown: number };
   cdi: number;
-  /** As estratégias como entraram na busca (com os ativos da carteira, se pedido). */
   estrategias: { versaoId: number; estrategiaId: number; codigo: string; nome: string; tipo: string; nomeTipo: string; parametros: Record<string, unknown>; ajustada: boolean }[];
   melhores: CombinacaoTestada[];
-  /** A combinação que está no cenário hoje, se entrou na busca. */
   atual: CombinacaoTestada | null;
   quantasBatem: number;
   quantasRobustas: number;
   recomendada: CombinacaoTestada | null;
+  segundos: number;
   avisos: string[];
+}
+
+export interface EstadoBusca {
+  pronta: boolean;
+  progresso: { fase: string; feitas: number; total: number };
+  resultado: ResultadoCombinacao | null;
+  erro: string | null;
 }
 
 export interface ResumoBacktest {

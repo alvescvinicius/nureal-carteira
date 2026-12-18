@@ -982,7 +982,389 @@ const forcaDoMovimento: DefinicaoEstrategia<ParamsForca> = {
   },
 };
 
-export const ESTRATEGIAS: DefinicaoEstrategia<any>[] = [buyAndHold, rebalanceamento, compraEmQuedas, forcaDoMovimento, vendaEscalonada, realizarAcimaCdi, seguirTendencia, aportes]; // eslint-disable-line @typescript-eslint/no-explicit-any
+/* ---------- Estratégias clássicas: regras estudadas e usadas há décadas no mercado ---------- */
+
+const mediaDe = (l: number[]) => l.reduce((s, x) => s + x, 0) / l.length;
+const pctTxt = (x: number) => `${n(x * 100, 1)}%`;
+/** Primeiro pregão do mês para o ativo: as estratégias mensais decidem só nele. */
+function viradaDoMes(ctx: ContextoDecisao, mem: Memoria, t: string): boolean {
+  const meses = ((mem.mes ??= {}) as Record<string, string>);
+  const m = ctx.data.slice(0, 7);
+  if (meses[t] === m) return false;
+  meses[t] = m;
+  return true;
+}
+/** Os ativos da lista ou, com ela vazia, os da carteira e os que a estratégia vendeu e espera para voltar. */
+const acompanhados = (ctx: ContextoDecisao, lista: string[], estados: Record<string, unknown>) =>
+  [...new Set(lista.length ? lista : [...ctx.tickersEmCarteira(), ...Object.keys(estados)])];
+
+interface EstadoSaida { fora?: boolean; valor?: number; seguidos?: number }
+/**
+ * Fica no ativo ou sai dele inteiro: ao sair guarda o valor da venda e, quando o sinal volta, recompra com esse valor
+ * (limitado ao caixa). Enquanto está fora, o dinheiro rende o CDI no caixa.
+ */
+function ficarOuSair(ctx: ContextoDecisao, t: string, e: EstadoSaida, ficar: boolean, motivo: string, caixa: { valor: number }, ordens: Ordem[]) {
+  const preco = ctx.preco(t)!;
+  const q = ctx.quantidade(t);
+  if (e.fora && q > 0) Object.assign(e, { fora: false, valor: 0 }); // voltou a ter o ativo por fora
+  if (!e.fora && !ficar && q > 0) {
+    ordens.push({ tipo: 'VENDA', ticker: t, quantidade: q, motivo });
+    Object.assign(e, { fora: true, valor: q * preco, seguidos: 0 });
+  } else if (e.fora && ficar && (e.valor ?? 0) > 0) {
+    const quantidade = qtdPorValor(Math.min(e.valor!, caixa.valor), preco);
+    if (quantidade < 1) return;
+    ordens.push({ tipo: 'COMPRA', ticker: t, quantidade, motivo });
+    caixa.valor -= quantidade * preco;
+    Object.assign(e, { fora: false, valor: 0, seguidos: 0 });
+  }
+}
+
+/* Média móvel (Faber, 2007; regra de 200 dias) */
+type ParamsMedia = { ativos: string[]; janela: number; curta: number; banda: number; confirmacao: number };
+const mediaMovel: DefinicaoEstrategia<ParamsMedia> = {
+  tipo: 'MEDIA_MOVEL',
+  nome: 'Média móvel (fica acima, sai abaixo)',
+  descricao:
+    'Regra clássica de seguir tendência (Faber, 2007; "média de 200 dias"): fica no ativo enquanto o preço está acima da média ' +
+    'dos últimos N fechamentos; quando fecha abaixo, vende tudo e espera no CDI; volta quando o preço passa de novo acima da média. ' +
+    'Com "média curta", usa o cruzamento de duas médias no lugar do preço.',
+  schema: z.object({
+    ativos: ativosOuTodos, janela: z.number().int().min(10).max(400), curta: z.number().int().min(0).max(200).default(0),
+    banda: z.number().min(0).max(20).default(0), confirmacao: z.number().int().min(1).max(20).default(1),
+  }).refine((p) => p.curta < p.janela, { message: 'A média curta precisa ser menor que a longa.', path: ['curta'] }),
+  padrao: { ativos: [], janela: 200, curta: 0, banda: 1, confirmacao: 2 },
+  campos: [
+    { chave: 'ativos', rotulo: 'Ativos', tipo: 'ativos', ajuda: AJUDA_TODOS },
+    { chave: 'janela', rotulo: 'Média de', tipo: 'numero', sufixo: 'pregões', ajuda: '200 ≈ 10 meses (a regra clássica); 50 ≈ 2 meses e meio.', efeito: 'Maior = troca menos de lado e aguenta correções; menor = reage antes, com mais idas e vindas.', sugestoes: [50, 100, 150, 200] },
+    { chave: 'curta', rotulo: 'Média curta', tipo: 'numero', sufixo: 'pregões (0 = usa o preço)', ajuda: 'Ex.: 50 com a de 200 = "cruzamento dourado".', efeito: 'Maior = menos sinais falsos, mas sai e volta mais tarde.', sugestoes: [0, 10, 20, 50] },
+    { chave: 'banda', rotulo: 'Folga em torno da média', tipo: 'numero', sufixo: '%', efeito: 'Maior = ignora cruzamentos pequenos (menos operações).', sugestoes: [0, 1, 2, 3] },
+    { chave: 'confirmacao', rotulo: 'Confirmar por', tipo: 'numero', sufixo: 'fechamentos', efeito: '1 = age no primeiro fechamento do outro lado; 2 ou 3 ignora sinais de um dia só.', sugestoes: [1, 2, 3] },
+  ],
+  tickers: (p) => p.ativos,
+  aquecimento: (p) => p.janela + 10,
+  explicar(p) {
+    const sinal = p.curta > 0 ? `a média dos últimos ${n(p.curta)} fechamentos` : 'o preço';
+    const folga = p.banda > 0 ? ` (com folga de ${n(p.banda)}%)` : '';
+    const confirma = p.confirmacao > 1 ? ` por ${p.confirmacao} fechamentos seguidos` : '';
+    return {
+      regras: [
+        `Para ${listaAtivos(p.ativos)}: calcula a média dos últimos ${n(p.janela)} fechamentos (${pregoesEmTempo(p.janela)}).`,
+        `Se ${sinal} ficar abaixo da média${folga}${confirma}, vende tudo e o dinheiro fica no CDI.`,
+        `Quando ${sinal} voltar acima da média${folga}${confirma}, recompra com o valor da venda.`,
+      ],
+      exemplo: [`Média de ${n(p.janela)} pregões em R$ 100: sai se fechar abaixo de ${reais(100 * (1 - p.banda / 100))}; volta acima de ${reais(100 * (1 + p.banda / 100))}.`],
+      atencao: [
+        'Estudos mostram que a regra reduz as grandes quedas (2008, 2020), mas em mercado de lado perde com idas e vindas.',
+        'Precisa de histórico anterior ao início do tamanho da média para decidir desde o primeiro dia.',
+      ],
+    };
+  },
+  decidir(ctx, p, mem) {
+    const estados = ((mem.ativos ??= {}) as Record<string, EstadoSaida>);
+    const ordens: Ordem[] = [];
+    const caixa = { valor: ctx.caixa };
+    for (const t of acompanhados(ctx, p.ativos, estados)) {
+      if (!ctx.temPregao(t)) continue;
+      const f = ctx.fechamentos(t, p.janela);
+      if (f.length < p.janela) continue;
+      const longa = mediaDe(f);
+      const sinal = p.curta > 0 ? mediaDe(f.slice(-p.curta)) : f[f.length - 1];
+      const e = (estados[t] ??= {});
+      const contrario = e.fora ? sinal > longa * (1 + p.banda / 100) : sinal < longa * (1 - p.banda / 100);
+      e.seguidos = contrario ? (e.seguidos ?? 0) + 1 : 0;
+      if (e.seguidos < p.confirmacao) continue;
+      const rel = sinal / longa - 1;
+      ficarOuSair(ctx, t, e, !!e.fora, `${t}: ${p.curta ? `média de ${p.curta}` : 'preço'} ${rel >= 0 ? 'acima' : 'abaixo'} da média de ${p.janela} (${pctTxt(rel)})`, caixa, ordens);
+    }
+    return ordens;
+  },
+};
+
+/* Momento absoluto / de série temporal (Moskowitz, Ooi e Pedersen, 2012; Antonacci) */
+type ParamsMomento = { ativos: string[]; janela: number; margem: number };
+const momentoAbsoluto: DefinicaoEstrategia<ParamsMomento> = {
+  tipo: 'MOMENTO_ABSOLUTO',
+  nome: 'Momento: fica se rendeu mais que o CDI',
+  descricao:
+    'Uma vez por mês compara quanto cada ativo rendeu nos últimos N pregões com o CDI do mesmo período ("momento absoluto", ' +
+    'Moskowitz, Ooi e Pedersen, 2012). Se rendeu mais, fica; se rendeu menos, vende e espera no CDI; volta quando o ativo voltar a bater o CDI.',
+  schema: z.object({ ativos: ativosOuTodos, janela: z.number().int().min(21).max(504), margem: z.number().min(-20).max(50).default(0) }),
+  padrao: { ativos: [], janela: 252, margem: 0 },
+  campos: [
+    { chave: 'ativos', rotulo: 'Ativos', tipo: 'ativos', ajuda: AJUDA_TODOS },
+    { chave: 'janela', rotulo: 'Comparar nos últimos', tipo: 'numero', sufixo: 'pregões', ajuda: '252 ≈ 12 meses (o mais estudado), 126 ≈ 6, 63 ≈ 3.', efeito: 'Maior = troca menos; menor = reage antes às viradas.', sugestoes: [63, 126, 189, 252] },
+    { chave: 'margem', rotulo: 'Precisa render acima do CDI', tipo: 'numero', sufixo: 'p.p.', minimo: -20, efeito: 'Maior = exige mais para ficar no ativo.', sugestoes: [0, 2, 5] },
+  ],
+  tickers: (p) => p.ativos,
+  aquecimento: (p) => p.janela + 10,
+  explicar(p) {
+    return {
+      regras: [
+        `No primeiro pregão de cada mês, para ${listaAtivos(p.ativos)}: mede o rendimento dos últimos ${n(p.janela)} pregões (${pregoesEmTempo(p.janela)}).`,
+        `Rendeu menos que o CDI do período${p.margem ? ` + ${n(p.margem)} p.p.` : ''}: vende tudo e fica no CDI.`,
+        'Fora do ativo: no mês em que ele voltar a render mais que isso, recompra com o valor da venda.',
+      ],
+      exemplo: [`Ativo subiu 6% em ${pregoesEmTempo(p.janela)} e o CDI rendeu 11%: sai. Meses depois, subiu 15% contra 11%: volta.`],
+      atencao: ['Decide só uma vez por mês: uma queda no meio do mês só é vista na virada.', 'Funciona melhor em tendências longas; em viradas rápidas entra e sai atrasado.'],
+    };
+  },
+  decidir(ctx, p, mem) {
+    const estados = ((mem.ativos ??= {}) as Record<string, EstadoSaida>);
+    const ordens: Ordem[] = [];
+    const caixa = { valor: ctx.caixa };
+    for (const t of acompanhados(ctx, p.ativos, estados)) {
+      if (!ctx.temPregao(t) || !viradaDoMes(ctx, mem, t)) continue;
+      const f = ctx.fechamentos(t, p.janela + 1);
+      if (f.length < p.janela + 1) continue;
+      const ret = f[f.length - 1] / f[0] - 1;
+      const cdi = ctx.rendimentoCdi(pregoesAntes(ctx.data, p.janela));
+      const e = (estados[t] ??= {});
+      ficarOuSair(ctx, t, e, ret - cdi >= p.margem / 100, `${t} rendeu ${pctTxt(ret)} em ${p.janela} pregões contra ${pctTxt(cdi)} do CDI`, caixa, ordens);
+    }
+    return ordens;
+  },
+};
+
+/* Rotação por momento relativo (Jegadeesh e Titman, 1993; "momento duplo" de Antonacci) */
+type ParamsRotacao = { ativos: string[]; janela: number; pular: number; quantos: number; filtroCdi: 'SIM' | 'NAO'; tolerancia: number };
+const rotacaoMomento: DefinicaoEstrategia<ParamsRotacao> = {
+  tipo: 'ROTACAO_MOMENTO',
+  nome: 'Rotação: fica com os que mais subiram',
+  descricao:
+    'Uma vez por mês ordena os ativos pelo rendimento dos últimos N pregões e concentra o dinheiro, em partes iguais, nos K melhores ' +
+    '(momento relativo, Jegadeesh e Titman, 1993). Com o filtro do CDI ("momento duplo", Antonacci), um ativo só entra se também ' +
+    'rendeu mais que o CDI; a parte que sobrar fica no caixa.',
+  schema: z.object({
+    ativos: ativosOuTodos, janela: z.number().int().min(21).max(504), pular: z.number().int().min(0).max(63).default(0), quantos: z.number().int().min(1).max(20),
+    filtroCdi: z.enum(['SIM', 'NAO']).default('SIM'), tolerancia: z.number().min(0).max(50).default(10),
+  }),
+  padrao: { ativos: [], janela: 126, pular: 0, quantos: 2, filtroCdi: 'SIM', tolerancia: 10 },
+  campos: [
+    { chave: 'ativos', rotulo: 'Ativos que concorrem', tipo: 'ativos', ajuda: 'Vazio = os ativos que estiverem na carteira.' },
+    { chave: 'janela', rotulo: 'Medir o rendimento em', tipo: 'numero', sufixo: 'pregões', ajuda: '252 ≈ 12 meses, 126 ≈ 6, 63 ≈ 3.', efeito: 'Maior = troca menos; menor = segue as modas mais rápido.', sugestoes: [63, 126, 189, 252] },
+    { chave: 'pular', rotulo: 'Ignorar os últimos', tipo: 'numero', sufixo: 'pregões', ajuda: 'A versão acadêmica "12−1" ignora o último mês (21), que tende a se reverter.', sugestoes: [0, 21] },
+    { chave: 'quantos', rotulo: 'Ficar com os', tipo: 'numero', sufixo: 'melhores', efeito: 'Menor = mais concentrado (mais risco e mais potencial).', sugestoes: [1, 2, 3, 4] },
+    {
+      chave: 'filtroCdi', rotulo: 'Só entra se bater o CDI', tipo: 'opcao',
+      opcoes: [{ valor: 'SIM', rotulo: 'Sim (momento duplo)' }, { valor: 'NAO', rotulo: 'Não: sempre fica com os K melhores' }],
+    },
+    { chave: 'tolerancia', rotulo: 'Só ajusta o peso se desviar mais de', tipo: 'numero', sufixo: '% da parte', efeito: 'Maior = menos compras e vendas pequenas.', sugestoes: [5, 10, 20] },
+  ],
+  tickers: (p) => p.ativos,
+  aquecimento: (p) => p.janela + p.pular + 10,
+  explicar(p) {
+    return {
+      regras: [
+        `No primeiro pregão de cada mês: mede o rendimento de ${listaAtivos(p.ativos)} nos últimos ${n(p.janela)} pregões (${pregoesEmTempo(p.janela)})${p.pular ? `, sem contar os últimos ${n(p.pular)}` : ''}.`,
+        `Fica com os ${n(p.quantos)} melhores${p.filtroCdi === 'SIM' ? ' que também renderam mais que o CDI' : ''}, cada um com a mesma parte do dinheiro desses ativos.`,
+        'Vende tudo dos que saíram do grupo e compra os que entraram.',
+        ...(p.filtroCdi === 'SIM' ? ['Se menos ativos passarem no filtro, a parte que sobra fica no caixa rendendo CDI.'] : []),
+      ],
+      exemplo: [`Com R$ 90 mil em 4 ativos e ${p.quantos} melhores: cada escolhido fica com ~${reais(90000 / p.quantos)}.`],
+      atencao: ['Concentra a carteira: um ativo fora do grupo é vendido inteiro (pode gerar IR).', 'Funciona melhor com ativos diferentes entre si (ações, exterior, imobiliário, ouro).'],
+    };
+  },
+  decidir(ctx, p, mem) {
+    const m = ctx.data.slice(0, 7);
+    if (mem.mes === m) return [];
+    const universo = new Set<string>([...((mem.universo as string[] | undefined) ?? []), ...(p.ativos.length ? p.ativos : ctx.tickersEmCarteira())]);
+    if (p.ativos.length) for (const t of [...universo]) if (!p.ativos.includes(t)) universo.delete(t);
+    const notas: { t: string; preco: number; ret: number }[] = [];
+    for (const t of universo) {
+      const f = ctx.fechamentos(t, p.janela + p.pular + 1);
+      const preco = ctx.preco(t);
+      if (f.length < p.janela + p.pular + 1 || !preco) continue;
+      notas.push({ t, preco, ret: f[p.janela] / f[0] - 1 });
+    }
+    if (!notas.length || !notas.some((x) => ctx.temPregao(x.t))) return []; // espera um pregão com preço
+    mem.mes = m;
+    mem.universo = [...universo];
+    const cdi = ctx.rendimentoCdi(pregoesAntes(ctx.data, p.janela));
+    notas.sort((a, b) => b.ret - a.ret);
+    const escolhidos = notas.slice(0, p.quantos).filter((x) => p.filtroCdi === 'NAO' || x.ret > cdi);
+    const investido = notas.reduce((s, x) => s + ctx.quantidade(x.t) * x.preco, 0);
+    const pote = investido + Math.min(Number(mem.caixa ?? 0), ctx.caixa);
+    const parte = pote / p.quantos;
+    const ordens: Ordem[] = [];
+    let livre = Math.min(Number(mem.caixa ?? 0), ctx.caixa);
+    const rotulo = (x: { t: string; ret: number }) => `${x.t} ${pctTxt(x.ret)}`;
+    for (const x of notas) {
+      const q = ctx.quantidade(x.t);
+      if (escolhidos.includes(x) || !(q > 0)) continue;
+      ordens.push({ tipo: 'VENDA', ticker: x.t, quantidade: q, motivo: `Rotação: ${rotulo(x)} em ${p.janela} pregões ficou fora dos ${p.quantos} melhores (CDI ${pctTxt(cdi)})` });
+      livre += q * x.preco;
+    }
+    for (const x of escolhidos) {
+      const dif = Math.floor(parte / x.preco) - Math.floor(ctx.quantidade(x.t));
+      if (Math.abs(dif) * x.preco < (parte * p.tolerancia) / 100) continue;
+      if (dif < 0) {
+        ordens.push({ tipo: 'VENDA', ticker: x.t, quantidade: -dif, motivo: `Rotação: ${rotulo(x)}, volta ao peso de 1/${p.quantos}` });
+        livre += -dif * x.preco;
+      }
+    }
+    for (const x of escolhidos) {
+      const dif = Math.floor(parte / x.preco) - Math.floor(ctx.quantidade(x.t));
+      if (dif <= 0 || dif * x.preco < (parte * p.tolerancia) / 100) continue;
+      const quantidade = Math.min(dif, qtdPorValor(livre, x.preco));
+      if (quantidade < 1) continue;
+      ordens.push({ tipo: 'COMPRA', ticker: x.t, quantidade, motivo: `Rotação: ${rotulo(x)} em ${p.janela} pregões, entre os ${p.quantos} melhores` });
+      livre -= quantidade * x.preco;
+    }
+    mem.caixa = Math.max(0, livre);
+    return ordens;
+  },
+};
+
+/* Volatilidade-alvo (Moreira e Muir, 2017) */
+type ParamsVol = { ativos: string[]; alvo: number; janela: number; minimo: number; tolerancia: number };
+const volatilidadeAlvo: DefinicaoEstrategia<ParamsVol> = {
+  tipo: 'VOLATILIDADE_ALVO',
+  nome: 'Volatilidade-alvo (reduz no nervosismo)',
+  descricao:
+    'Uma vez por mês mede o quanto cada ativo está oscilando e ajusta a exposição para manter o risco perto de um alvo ' +
+    '(Moreira e Muir, 2017): quando o mercado fica nervoso, vende parte e guarda no CDI; quando acalma, recompra.',
+  schema: z.object({
+    ativos: ativosOuTodos, alvo: z.number().gt(0).max(100), janela: z.number().int().min(10).max(252),
+    minimo: z.number().min(0).max(100).default(0), tolerancia: z.number().min(0).max(50).default(10),
+  }),
+  padrao: { ativos: [], alvo: 20, janela: 21, minimo: 25, tolerancia: 10 },
+  campos: [
+    { chave: 'ativos', rotulo: 'Ativos', tipo: 'ativos', ajuda: AJUDA_TODOS },
+    { chave: 'alvo', rotulo: 'Volatilidade-alvo', tipo: 'numero', sufixo: '% ao ano', ajuda: 'Ibovespa costuma oscilar 20–25% ao ano; exterior em reais, 15–20%.', efeito: 'Maior = fica mais tempo 100% no ativo; menor = reduz com mais facilidade.', sugestoes: [10, 15, 20, 25, 30] },
+    { chave: 'janela', rotulo: 'Medir a oscilação em', tipo: 'numero', sufixo: 'pregões', efeito: 'Menor = reage antes ao nervosismo; maior = régua mais estável.', sugestoes: [21, 42, 63] },
+    { chave: 'minimo', rotulo: 'Exposição mínima', tipo: 'numero', sufixo: '% da posição', efeito: 'Maior = nunca sai muito do ativo.', sugestoes: [0, 25, 50] },
+    { chave: 'tolerancia', rotulo: 'Só ajusta se mudar mais de', tipo: 'numero', sufixo: '% da posição', efeito: 'Maior = menos operações pequenas.', sugestoes: [5, 10, 20] },
+  ],
+  tickers: (p) => p.ativos,
+  aquecimento: (p) => p.janela + 10,
+  explicar(p) {
+    return {
+      regras: [
+        `No primeiro pregão de cada mês, para ${listaAtivos(p.ativos)}: mede a oscilação anualizada dos últimos ${n(p.janela)} pregões.`,
+        `Exposição = ${n(p.alvo)}% ÷ oscilação, entre ${n(p.minimo)}% e 100% do valor da posição (ativo + o que ela guardou no caixa).`,
+        `Vende o excesso (fica no CDI) ou recompra o que falta, se a diferença passar de ${n(p.tolerancia)}% da posição.`,
+      ],
+      exemplo: [`Ativo oscilando ${n(p.alvo * 2)}% ao ano: fica com ${n(Math.max(p.minimo, 50))}% da posição. Oscilando ${n(p.alvo)}% ou menos: 100%.`],
+      atencao: ['Reduz o tamanho das quedas, mas também deixa parte da recuperação de fora se ela vier rápida.'],
+    };
+  },
+  decidir(ctx, p, mem) {
+    const guardado = ((mem.ativos ??= {}) as Record<string, number>);
+    const ordens: Ordem[] = [];
+    let caixa = ctx.caixa;
+    for (const t of acompanhados(ctx, p.ativos, guardado)) {
+      if (!ctx.temPregao(t) || !viradaDoMes(ctx, mem, t)) continue;
+      const f = ctx.fechamentos(t, p.janela + 1);
+      if (f.length < p.janela + 1) continue;
+      const r = f.slice(1).map((x, i) => Math.log(x / f[i]));
+      const md = mediaDe(r);
+      const vol = Math.sqrt(r.reduce((s, x) => s + (x - md) ** 2, 0) / (r.length - 1)) * Math.sqrt(252);
+      const exp = Math.min(1, Math.max(p.minimo / 100, vol > 0 ? p.alvo / 100 / vol : 1));
+      const preco = ctx.preco(t)!;
+      const q = Math.floor(ctx.quantidade(t));
+      const fora = Math.min(guardado[t] ?? 0, caixa);
+      const total = q * preco + fora;
+      if (total <= 0) continue;
+      const dif = Math.floor((exp * total) / preco) - q;
+      if (Math.abs(dif) * preco < (total * p.tolerancia) / 100) continue;
+      const motivo = `${t}: oscilação de ${pctTxt(vol)} ao ano → exposição de ${n(exp * 100, 0)}%`;
+      if (dif < 0) {
+        ordens.push({ tipo: 'VENDA', ticker: t, quantidade: -dif, motivo });
+        guardado[t] = fora + -dif * preco;
+      } else {
+        const quantidade = Math.min(dif, qtdPorValor(fora, preco));
+        if (quantidade < 1) continue;
+        ordens.push({ tipo: 'COMPRA', ticker: t, quantidade, motivo });
+        guardado[t] = fora - quantidade * preco;
+        caixa -= quantidade * preco;
+      }
+    }
+    return ordens;
+  },
+};
+
+/* IFR curto / reversão de curto prazo (Connors e Alvarez, IFR de 2 períodos) */
+type ParamsIfr = { ativos: string[]; periodo: number; entrada: number; saida: number; filtroMedia: number; percentualDoCaixa: number; maxDias: number };
+/** IFR (índice de força relativa) com médias simples dos ganhos e perdas dos últimos `periodo` fechamentos. */
+export function ifr(f: number[]): number | null {
+  if (f.length < 2) return null;
+  let ganho = 0, perda = 0;
+  for (let i = 1; i < f.length; i++) {
+    const d = f[i] - f[i - 1];
+    if (d > 0) ganho += d;
+    else perda -= d;
+  }
+  if (ganho + perda === 0) return 50;
+  return (100 * ganho) / (ganho + perda);
+}
+const ifrCurto: DefinicaoEstrategia<ParamsIfr> = {
+  tipo: 'IFR_CURTO',
+  nome: 'IFR curto: compra o exagero de queda',
+  descricao:
+    'Reversão de curto prazo (Connors e Alvarez, "IFR de 2 períodos"): quando o IFR de poucos dias fica muito baixo (queda exagerada) ' +
+    'e o ativo ainda está acima da média longa, compra uma parte com o caixa; vende essa parte quando o IFR volta a subir ou depois de um prazo máximo.',
+  schema: z.object({
+    ativos: ativosOuTodos, periodo: z.number().int().min(2).max(14), entrada: z.number().min(1).max(50), saida: z.number().min(50).max(99),
+    filtroMedia: z.number().int().min(0).max(300).default(200), percentualDoCaixa: z.number().gt(0).max(100), maxDias: z.number().int().min(1).max(60).default(10),
+  }),
+  padrao: { ativos: [], periodo: 2, entrada: 10, saida: 70, filtroMedia: 200, percentualDoCaixa: 25, maxDias: 10 },
+  campos: [
+    { chave: 'ativos', rotulo: 'Ativos', tipo: 'ativos', ajuda: AJUDA_TODOS },
+    { chave: 'periodo', rotulo: 'IFR de', tipo: 'numero', sufixo: 'pregões', efeito: 'Menor = mais sinais e mais rápidos.', sugestoes: [2, 3, 4] },
+    { chave: 'entrada', rotulo: 'Comprar quando o IFR ficar abaixo de', tipo: 'numero', efeito: 'Menor = só em quedas bem exageradas (menos operações).', sugestoes: [5, 10, 15, 25] },
+    { chave: 'saida', rotulo: 'Vender quando o IFR passar de', tipo: 'numero', efeito: 'Maior = espera mais a recuperação.', sugestoes: [50, 65, 80] },
+    { chave: 'filtroMedia', rotulo: 'Só comprar acima da média de', tipo: 'numero', sufixo: 'pregões (0 = sem filtro)', efeito: 'Evita comprar quedas de ativos em tendência de baixa.', sugestoes: [0, 200] },
+    { chave: 'percentualDoCaixa', rotulo: 'Comprar com', tipo: 'numero', sufixo: '% do caixa', sugestoes: [10, 25, 50] },
+    { chave: 'maxDias', rotulo: 'Vender no máximo depois de', tipo: 'numero', sufixo: 'pregões', sugestoes: [5, 10, 20] },
+  ],
+  tickers: (p) => p.ativos,
+  aquecimento: (p) => Math.max(p.filtroMedia, p.periodo + 1) + 10,
+  explicar(p) {
+    return {
+      regras: [
+        `Para ${listaAtivos(p.ativos)}: calcula o IFR dos últimos ${n(p.periodo)} pregões (0 = só caiu, 100 = só subiu).`,
+        `IFR abaixo de ${n(p.entrada)}${p.filtroMedia ? ` e preço acima da média de ${n(p.filtroMedia)} pregões` : ''}: compra com ${n(p.percentualDoCaixa)}% do caixa.`,
+        `Vende o que comprou quando o IFR passar de ${n(p.saida)} ou depois de ${n(p.maxDias)} pregões, o que vier primeiro.`,
+      ],
+      exemplo: ['Ativo em alta que cai 3 dias seguidos: IFR(2) perto de 5 → compra; dois dias de alta depois, IFR acima de 70 → vende.'],
+      atencao: ['Precisa de caixa para comprar (aporte, vendas ou outra estratégia).', 'Muitas operações curtas: o custo por operação pesa no resultado.'],
+    };
+  },
+  decidir(ctx, p, mem) {
+    const lotes = ((mem.lotes ??= {}) as Record<string, { q: number; desde: string }>);
+    const ordens: Ordem[] = [];
+    let caixa = ctx.caixa;
+    for (const t of acompanhados(ctx, p.ativos, lotes)) {
+      if (!ctx.temPregao(t)) continue;
+      const f = ctx.fechamentos(t, Math.max(p.periodo + 1, p.filtroMedia));
+      const x = ifr(f.slice(-(p.periodo + 1)));
+      if (x === null) continue;
+      const preco = ctx.preco(t)!;
+      const lote = lotes[t];
+      if (lote) {
+        if (x > p.saida || pregoesEntre(lote.desde, ctx.data) >= p.maxDias) {
+          const quantidade = Math.min(lote.q, ctx.quantidade(t));
+          if (quantidade > 0) ordens.push({ tipo: 'VENDA', ticker: t, quantidade, motivo: `${t}: IFR(${p.periodo}) ${n(x, 0)}${x > p.saida ? ` acima de ${n(p.saida)}` : `, prazo de ${p.maxDias} pregões`}: vende o que comprou` });
+          delete lotes[t];
+        }
+        continue;
+      }
+      if (x >= p.entrada) continue;
+      if (p.filtroMedia && (f.length < p.filtroMedia || preco < mediaDe(f.slice(-p.filtroMedia)))) continue;
+      const quantidade = qtdPorValor((caixa * p.percentualDoCaixa) / 100, preco);
+      if (quantidade < 1) continue;
+      ordens.push({ tipo: 'COMPRA', ticker: t, quantidade, motivo: `${t}: IFR(${p.periodo}) ${n(x, 0)} abaixo de ${n(p.entrada)}: queda exagerada` });
+      lotes[t] = { q: quantidade, desde: ctx.data };
+      caixa -= quantidade * preco;
+    }
+    return ordens;
+  },
+};
+
+export const ESTRATEGIAS: DefinicaoEstrategia<any>[] = [
+  buyAndHold, rebalanceamento, compraEmQuedas, forcaDoMovimento, vendaEscalonada, realizarAcimaCdi, seguirTendencia, aportes,
+  mediaMovel, momentoAbsoluto, rotacaoMomento, volatilidadeAlvo, ifrCurto,
+]; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export function definicao(tipo: string): DefinicaoEstrategia<unknown> {
   const d = ESTRATEGIAS.find((e) => e.tipo === tipo);

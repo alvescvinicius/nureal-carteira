@@ -86,9 +86,9 @@ const ESPERA_MS = 800;
       <summary><h2>Encontrar a melhor estratégia</h2></summary>
       <app-segmentos rotulo="Como procurar" [opcoes]="modosBusca" [valor]="modoBusca()" (valorChange)="modoBusca.set($event)" />
       @if (modoBusca() === 'combinar') {
-        <p class="pequeno suave">Roda todas as combinações possíveis das suas estratégias salvas sobre os ativos da carteira, no mesmo período e ponto de partida.
+        <p class="pequeno suave">Roda todas as combinações possíveis das suas estratégias salvas sobre os ativos da carteira, no mesmo período e ponto de partida, e pode testar também os parâmetros de cada uma.
           "Usar" coloca a combinação nesta simulação e abre "Aplicar ao cenário".</p>
-        <app-combinador [config]="configSemEstrategias()" [situacao]="situacao()" [estrategias]="combinaveis()" [atuais]="idsCenario()" (escolher)="usarCombinacao($event)" />
+        <app-combinador [config]="configSemEstrategias()" [situacao]="situacao()" [estrategias]="combinaveis()" [atuais]="idsCenario()" [tipos]="tipos.value() ?? []" (escolher)="usarCombinacao($event)" />
       } @else {
         <p class="pequeno suave">Testa centenas de combinações de parâmetros de cada tipo no mesmo período e ponto de partida. "Usar" cria a estratégia e a coloca nesta simulação.</p>
         <app-otimizador [config]="configSemEstrategias()" [situacao]="situacao()" [ativosSugeridos]="ativos()" [tiposEstrategia]="tipos.value() ?? []" (escolher)="usarOtimizada($event)" />

@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { msgErro } from '../core/api.service';
-import { CombinacaoTestada, ConfigBacktest, LaboratorioService, ResultadoCombinacao } from '../core/laboratorio';
+import { CombinacaoTestada, ConfigBacktest, EstadoBusca, LaboratorioService, ResultadoCombinacao, resumoParametros, TipoEstrategia } from '../core/laboratorio';
 import { FORMATOS, sinalClasse } from '../core/formatos';
 
 /** Até quantas estratégias entram de uma vez (2^10 − 1 = 1.023 simulações); o servidor tem o mesmo limite. */
@@ -45,58 +45,71 @@ export interface CombinacaoEscolhida {
       <input type="checkbox" [checked]="aplicarAosAtivos()" (change)="aplicarAosAtivos.set(!aplicarAosAtivos())" />
       Aplicar cada estratégia aos ativos da carteira (troca os ativos salvos nela pelos da partida)
     </label>
+    <label class="pequeno" style="display: flex; gap: 6px; align-items: center; margin-top: 6px">
+      <input type="checkbox" [checked]="ajustarParametros()" (change)="ajustarParametros.set(!ajustarParametros())" />
+      Testar também os parâmetros de cada estratégia (mais demorado: até alguns minutos)
+    </label>
     <div style="margin-top: 10px">
       <button class="btn btn-primario" type="button" (click)="procurar()" [disabled]="rodando() || !config() || !escolhidas().length">
-        {{ rodando() ? 'Testando ' + combinacoes() + ' combinações…' : 'Testar todas as combinações' }}</button>
+        {{ rodando() ? 'Testando…' : 'Testar todas as combinações' }}</button>
     </div>
+    @if (rodando() && andamento(); as a) {
+      <div class="pequeno" style="margin-top: 8px">{{ a.fase }}@if (a.total) { · {{ a.feitas }} de {{ a.total }} }</div>
+      @if (a.total) { <progress [value]="a.feitas" [max]="a.total" style="width: 100%"></progress> }
+    }
     @if (!config()) { <p class="pequeno suave" style="margin: 6px 0 0">Confira a data de início e o ponto de partida antes de testar.</p> }
     @if (erro(); as e) { <div class="aviso aviso-erro" style="margin-top: 8px">{{ e }}</div> }
 
     @if (res(); as r) {
       <div class="aviso aviso-info" style="margin-top: 12px">
         <strong>Referência — manter a partida parada:</strong> {{ r.manter.rentabilidade | pct: true }}
-        de {{ r.inicio | dataBr }} a {{ r.fim | dataBr }} (1ª metade {{ r.manter.h1 | pct: true }}, 2ª metade {{ r.manter.h2 | pct: true }}; maior queda {{ r.manter.drawdown | pct }}).
+        de {{ r.inicio | dataBr }} a {{ r.fim | dataBr }} (escolha {{ r.manter.escolha | pct: true }}, prova {{ r.manter.prova | pct: true }}; maior queda {{ r.manter.drawdown | pct }}).
         CDI no período {{ r.cdi | pct: true }}.
         @if (r.atual; as a) { <div>Combinação que está no cenário hoje: <strong [class]="cls(a.rentabilidade)">{{ a.rentabilidade | pct: true }}</strong>.</div> }
-        <div class="pequeno" style="margin-top: 4px">{{ r.simulacoes }} combinações testadas
+        <div class="pequeno" style="margin-top: 4px">{{ r.simulacoes }} simulações em {{ r.segundos }} s
           @if (r.aplicouAosAtivos) { sobre {{ r.ativos.join(', ') }} } · {{ r.quantasBatem }} renderam mais que manter ·
-          <strong>{{ r.quantasRobustas }} bateram o manter nas duas metades</strong> do período (divididas em {{ r.meio | dataBr }}).</div>
+          <strong>{{ r.quantasRobustas }} bateram o manter na escolha e na prova</strong>.
+          A busca escolhe olhando só até {{ r.corte | dataBr }} (2/3 do período); o que vem depois é a prova, que ela não viu.</div>
         @for (a of r.avisos; track $index) { <div class="pequeno">• {{ a }}</div> }
       </div>
 
       @if (r.recomendada; as m) {
         <div class="estr-card recomendada">
           <div class="estr-topo">
-            <div><span class="badge badge-ok">Recomendada</span> <strong>{{ nomes(m) }}</strong></div>
+            <div><span class="badge badge-ok">Recomendada</span> <strong>{{ nomes(m) }}</strong>
+              @for (a of ajustes(m); track $index) { <div class="pequeno">{{ a }}</div> }</div>
             <button class="btn btn-primario btn-mini" type="button" (click)="usar(m)">Usar neste cenário</button>
           </div>
           <p class="pequeno" style="margin: 6px 0 0">
             Resultado <strong [class]="cls(m.rentabilidade)">{{ m.rentabilidade | pct: true }}</strong>
-            ({{ pp(m.rentabilidade - r.manter.rentabilidade) }} sobre manter) · 1ª metade {{ m.h1 | pct: true }} · 2ª metade {{ m.h2 | pct: true }}
+            ({{ pp(m.rentabilidade - r.manter.rentabilidade) }} sobre manter) · escolha {{ m.escolha | pct: true }} · prova {{ m.prova | pct: true }}
+            @if (m.vizinhos !== null) { · vizinhos {{ m.vizinhos | pct: true }} }
             · maior queda {{ m.drawdown | pct }} · {{ m.operacoes }} operações.
-            <span class="suave">A melhor entre as que bateram o manter nas duas metades (menos chance de ser sorte).</span>
+            <span class="suave">Entre as que bateram o manter na escolha e na prova, a de melhor resultado. @if (m.vizinhos !== null && m.vizinhos < m.rentabilidade - 0.03) { <strong>Atenção: com os parâmetros vizinhos o resultado cai bastante; é sensível.</strong> }</span>
           </p>
         </div>
       } @else {
-        <div class="aviso aviso-alerta" style="margin-top: 10px">Nenhuma combinação bateu o manter nas duas metades do período.
-          @if (r.quantasBatem) { Algumas renderam mais no total, mas só por causa de uma das metades. }
+        <div class="aviso aviso-alerta" style="margin-top: 10px">Nenhuma combinação bateu o manter na escolha e na prova.
+          @if (r.quantasBatem) { Algumas renderam mais no total, mas só numa das partes do período. }
           Para esta partida e período, <strong>manter parado foi o melhor</strong>.</div>
       }
 
       <div class="tabela-wrap rolagem" style="margin-top: 10px"><table>
-        <thead><tr><th>#</th><th>Estratégias juntas</th><th class="num">Resultado</th><th class="num">vs. manter</th><th class="num">1ª metade</th><th class="num">2ª metade</th>
-          <th class="num">Maior queda</th><th class="num">Ops.</th><th></th></tr></thead>
+        <thead><tr><th>#</th><th>Estratégias juntas</th><th class="num">Resultado</th><th class="num">vs. manter</th><th class="num">Escolha</th><th class="num">Prova</th>
+          @if (r.ajustouParametros) { <th class="num">Vizinhos</th> }<th class="num">Maior queda</th><th class="num">Ops.</th><th></th></tr></thead>
         <tbody>
           @for (c of r.melhores; track $index; let i = $index) {
             <tr [class.robusta]="c.robusta" [class.atual]="ehAtual(c)">
               <td>{{ i + 1 }}</td>
               <td class="pequeno">{{ nomes(c) }}
-                @if (c.robusta) { <span class="badge badge-ok">2 metades ✓</span> }
+                @if (c.robusta) { <span class="badge badge-ok">escolha e prova ✓</span> }
+                @for (a of ajustes(c); track $index) { <div class="suave">{{ a }}</div> }
                 @if (ehAtual(c)) { <span class="badge">no cenário</span> }</td>
               <td class="num" [class]="cls(c.rentabilidade)"><strong>{{ c.rentabilidade | pct: true }}</strong></td>
               <td class="num" [class]="cls(c.rentabilidade - r.manter.rentabilidade)">{{ pp(c.rentabilidade - r.manter.rentabilidade) }}</td>
-              <td class="num" [class]="cls(c.h1 - r.manter.h1)">{{ c.h1 | pct: true }}</td>
-              <td class="num" [class]="cls(c.h2 - r.manter.h2)">{{ c.h2 | pct: true }}</td>
+              <td class="num" [class]="cls(c.escolha - r.manter.escolha)">{{ c.escolha | pct: true }}</td>
+              <td class="num" [class]="cls(c.prova - r.manter.prova)">{{ c.prova | pct: true }}</td>
+              @if (r.ajustouParametros) { <td class="num">{{ c.vizinhos === null ? '—' : (c.vizinhos | pct: true) }}</td> }
               <td class="num neg">{{ c.drawdown | pct }}</td>
               <td class="num">{{ c.operacoes }}</td>
               <td class="num"><button class="btn btn-mini" type="button" (click)="usar(c)">Usar</button></td>
@@ -105,8 +118,10 @@ export interface CombinacaoEscolhida {
         </tbody>
       </table></div>
       <details class="nota pequeno suave" style="margin-top: 6px"><summary>Como ler</summary>
-        Cada linha é um grupo de estratégias rodando juntas desde o início, sobre o mesmo ponto de partida. "1ª/2ª metade" em verde = rendeu mais
-        que manter naquela metade. As fatias do cenário não entram na busca (todas dividem a carteira). "Usar" coloca a combinação na simulação
+        Cada linha é um grupo de estratégias rodando juntas desde o início, sobre o mesmo ponto de partida. "Escolha" = 2/3 iniciais do período,
+        onde a busca compara; "Prova" = 1/3 final, que ela não usou para escolher. Em verde = rendeu mais que manter naquela parte.
+        "Vizinhos" = média com cada parâmetro um passo acima ou abaixo: muito abaixo do resultado = combinação sensível, que acertou por pouco.
+        A ordem, com parâmetros ajustados, é pela escolha. As fatias do cenário não entram na busca (todas dividem a carteira). "Usar" coloca a combinação na simulação
         acima e abre "Aplicar ao cenário"; nada muda no cenário até você confirmar. Resultados só de preço, sem proventos e IR.
       </details>
     }
@@ -128,6 +143,7 @@ export class CombinadorComponent {
   readonly estrategias = input<EstrategiaCombinavel[]>([]);
   /** Estratégias ativas no cenário hoje (entram primeiro e servem de comparação). */
   readonly atuais = input<number[]>([]);
+  readonly tipos = input<TipoEstrategia[]>([]);
   readonly escolher = output<CombinacaoEscolhida>();
 
   protected readonly maximo = MAXIMO;
@@ -144,6 +160,8 @@ export class CombinadorComponent {
   });
   protected readonly combinacoes = computed(() => 2 ** this.escolhidas().length - 1);
   protected readonly aplicarAosAtivos = signal(true);
+  protected readonly ajustarParametros = signal(false);
+  protected readonly andamento = signal<EstadoBusca['progresso'] | null>(null);
   protected readonly rodando = signal(false);
   protected readonly erro = signal<string | null>(null);
   protected readonly res = signal<ResultadoCombinacao | null>(null);
@@ -175,6 +193,15 @@ export class CombinadorComponent {
     const es = this.res()?.estrategias ?? [];
     return c.versaoIds.map((v) => es.find((e) => e.versaoId === v)).filter((e) => !!e).map((e) => `${e.codigo} ${e.nome}`).join(' + ');
   }
+  /** Parâmetros que a busca trocou (fora os ativos), por estratégia. */
+  protected ajustes(c: CombinacaoTestada) {
+    const es = this.res()?.estrategias ?? [];
+    return Object.entries(c.parametros).flatMap(([v, par]) => {
+      const e = es.find((x) => x.versaoId === Number(v));
+      if (!e || JSON.stringify(par) === JSON.stringify(e.parametros)) return [];
+      return [`${e.codigo}: ${resumoParametros(this.tipos().find((t) => t.tipo === e.tipo), par)}`];
+    });
+  }
   protected ehAtual(c: CombinacaoTestada) {
     const a = this.res()?.atual;
     return !!a && a.versaoIds.length === c.versaoIds.length && a.versaoIds.every((v) => c.versaoIds.includes(v));
@@ -187,10 +214,22 @@ export class CombinadorComponent {
     this.rodando.set(true);
     this.erro.set(null);
     try {
-      const r = await this.lab.combinar({
-        config: { ...cfg, versaoIds: [], parametros: {}, fatias: {} }, versaoIds: this.escolhidas(), aplicarAosAtivos: this.aplicarAosAtivos(), atuais: this.atuais(),
+      this.andamento.set(null);
+      const { id } = await this.lab.iniciarCombinacao({
+        config: { ...cfg, versaoIds: [], parametros: {}, fatias: {} }, versaoIds: this.escolhidas(), aplicarAosAtivos: this.aplicarAosAtivos(),
+        ajustarParametros: this.ajustarParametros(), atuais: this.atuais(),
       });
-      if (n === this.pedido) this.res.set(r);
+      // Acompanha a busca até terminar (ou até outra ser pedida)
+      while (n === this.pedido) {
+        await new Promise((ok) => setTimeout(ok, 1500));
+        if (n !== this.pedido) return;
+        const e = await this.lab.estadoCombinacao(id);
+        this.andamento.set(e.progresso);
+        if (!e.pronta) continue;
+        if (e.erro) throw new Error(e.erro);
+        this.res.set(e.resultado);
+        break;
+      }
     } catch (e) {
       if (n === this.pedido) this.erro.set(msgErro(e));
     } finally {
@@ -203,7 +242,8 @@ export class CombinadorComponent {
     const parametros: CombinacaoEscolhida['parametros'] = {};
     for (const v of c.versaoIds) {
       const e = es.find((x) => x.versaoId === v);
-      if (e?.ajustada) parametros[v] = e.parametros;
+      if (c.parametros[v]) parametros[v] = c.parametros[v];
+      else if (e?.ajustada) parametros[v] = e.parametros;
     }
     this.escolher.emit({ versaoIds: c.versaoIds, parametros });
   }
