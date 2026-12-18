@@ -1843,7 +1843,8 @@ async function prepararBacktest(p: PedidoBacktest, esperaMaxMs = ESPERA_BACKTEST
     ? [
       ...calcularCarteira(ctx.movimentacoes.filter((m) => m.data <= p.inicio), ctx.ativos, new Map()).posicoes
         .filter((x) => !['RENDA_FIXA', 'TESOURO'].includes(x.tipo)).map((x) => x.ticker),
-      ...tickersNegociadosDepois(ctx, p.inicio),
+      // só os ativos da foto (e os que vieram deles por evento): ativos comprados depois ficam fora do backtest
+      ...tickersNegociadosDepois(ctx, p.inicio).filter((t) => !ctx.movimentacoes.some((m) => m.ticker === t && m.categoria === 'COMPRA' && m.data > p.inicio)),
     ]
     : p.partida === 'ALOCACAO' ? alocacao.map((a) => a.ticker) : posicoesCenario.map((x) => x.ticker);
   const tickersEstr = versoes.flatMap((v) => definicao(v.tipo).tickers(definicao(v.tipo).schema.parse(json(v.parametros))));
@@ -1860,15 +1861,15 @@ async function prepararBacktest(p: PedidoBacktest, esperaMaxMs = ESPERA_BACKTEST
   // Ponto de partida
   let ops0: OperacaoVirtual[];
   if (partidaReal) {
-    // Carteira real na data e, depois, tudo o que ela fez (dinheiro novo, vendas, eventos da B3, renda fixa):
-    // "sem estratégias" chega ao valor de hoje da carteira real.
+    // Carteira real na data e, depois, o que ela fez com os ativos que já tinha (compras, vendas, eventos da B3) e na
+    // renda fixa. Ativos comprados depois da data ficam de fora, com o dinheiro das compras deles.
     const rf = await carregarRendaFixa();
     ops0 = [
       ...planoClone({
         movimentacoes: ctx.movimentacoes, ativos: ctx.ativos, precos: base.precos, cotacoesAtuais: ctx.cotacoes, cdi: base.cdiObs,
         rendaFixa: rf, data: p.inicio, hoje, caixaExtra: 0,
       }).operacoes,
-      ...movimentosReaisDepois({ movimentacoes: ctx.movimentacoes, ativos: ctx.ativos, rendaFixa: rf, de: p.inicio, ate: hoje, precos: base.precos }),
+      ...movimentosReaisDepois({ movimentacoes: ctx.movimentacoes, ativos: ctx.ativos, rendaFixa: rf, de: p.inicio, ate: hoje, precos: base.precos, somenteAtivosDaFoto: true }),
     ];
   } else if (p.partida === 'CENARIO') {
     const compras: OperacaoVirtual[] = [];

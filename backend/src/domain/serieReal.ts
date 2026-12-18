@@ -225,6 +225,11 @@ export function movimentosReaisDepois(a: {
   de: string;
   ate: string;
   precos?: TabelaPrecos;
+  /**
+   * Só os ativos de renda variável que estavam na carteira em `de` (backtest): compras de ativos novos depois disso
+   * ficam de fora, com o dinheiro delas. A renda fixa continua entrando e saindo do caixa.
+   */
+  somenteAtivosDaFoto?: boolean;
 }): OperacaoVirtual[] {
   const EPS = 1e-6;
   const movs = a.movimentacoes.filter((m) => m.data <= a.ate);
@@ -243,6 +248,15 @@ export function movimentosReaisDepois(a: {
     for (const p of historico.get(t) ?? []) if (p.data <= d) e = p;
     return e;
   };
+  if (a.somenteAtivosDaFoto) {
+    // fica de fora o ativo que não estava na foto e entrou por compra; o que entrou por evento (conversão de um ativo
+    // da foto, por exemplo) continua
+    for (const [t, h] of [...historico]) {
+      if (estadoReal(t, a.de).quantidade > EPS) continue;
+      const entrada = h.find((p) => p.data > a.de && p.quantidade > EPS)?.data;
+      if (!entrada || movs.some((m) => m.ticker === t && m.categoria === 'COMPRA' && m.data > a.de && m.data <= entrada)) historico.delete(t);
+    }
+  }
 
   // Posição do cenário: começa igual à fotografia do clone (quantidade e custo reais em `de`)
   const sim = new Map<string, { q: number; custo: number }>();
@@ -264,6 +278,7 @@ export function movimentosReaisDepois(a: {
     const negocio = m.categoria === 'COMPRA' || m.categoria === 'VENDA' || m.categoria === 'RESGATE';
     if (!negocio || valorDe(m) === null) continue;
     if (rv(m.ticker)) {
+      if (a.somenteAtivosDaFoto && !historico.has(m.ticker)) continue;
       dia(m.data).negocios.push(m);
       dia(m.data).tickers.add(m.ticker);
     } else if (m.categoria === 'COMPRA') dia(m.data).aporteRF += valorDe(m)! + (m.taxas || 0);
