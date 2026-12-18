@@ -4,7 +4,7 @@
  */
 import { calcularCarteira, valorDe } from './carteira';
 import { ObsCdi } from './cdi';
-import { criarIndiceCdi, diasUteis, OperacaoVirtual, PontoSerie, TabelaPrecos } from './laboratorio';
+import { criarIndiceCdi, diasUteis, MOTIVO_AJUSTE_REAL, OperacaoVirtual, PontoSerie, TabelaPrecos } from './laboratorio';
 import { RegistroRF, saldoEm, TituloRF } from './rendaFixa';
 import { Ativo, Movimentacao, TipoAtivo } from './types';
 import { round2 } from './util';
@@ -288,7 +288,7 @@ export function movimentosReaisDepois(a: {
   }
 
   const out: OperacaoVirtual[] = [];
-  const motivo = 'Da carteira real';
+  const motivo = 'Da carteira real'; // MOTIVO_AJUSTE_REAL começa igual
   for (const d of [...porDia.keys()].sort()) {
     const x = porDia.get(d)!;
     const compras: OperacaoVirtual[] = [];
@@ -327,13 +327,13 @@ export function movimentosReaisDepois(a: {
       if (Math.abs(s.q - alvo.quantidade) > EPS) {
         if (s.q > EPS) {
           const valor = s.custo > 0 ? round2(s.custo) : round2(s.q * (a.precos?.em(t, d) ?? 0.01));
-          acertosVenda.push({ data: d, tipo: 'VENDA', ticker: t, quantidade: s.q, preco: valor / s.q, valor: Math.max(0.01, valor), taxas: 0, origem: 'CLONE', motivo: `${motivo}: ajuste de posição (evento na B3)` });
+          acertosVenda.push({ data: d, tipo: 'VENDA', ticker: t, quantidade: s.q, preco: valor / s.q, valor: Math.max(0.01, valor), taxas: 0, origem: 'CLONE', motivo: MOTIVO_AJUSTE_REAL });
         }
         if (alvo.quantidade > EPS) {
           const valor = alvo.custo > 0 ? round2(alvo.custo) : round2(alvo.quantidade * (a.precos?.em(t, d) ?? 0.01));
           acertosCompra.push({
             data: d, tipo: 'COMPRA', ticker: t, quantidade: alvo.quantidade, preco: valor / alvo.quantidade, valor: Math.max(0.01, valor), taxas: 0,
-            custo: round2(alvo.custo), origem: 'CLONE', motivo: `${motivo}: ajuste de posição (evento na B3)`,
+            custo: round2(alvo.custo), origem: 'CLONE', motivo: MOTIVO_AJUSTE_REAL,
           });
         }
         s.q = alvo.quantidade;
