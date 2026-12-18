@@ -241,6 +241,18 @@ describe('cenário que acompanha a carteira real', () => {
     expect(depois.filter((o) => o.tipo === 'PROVENTO')).toHaveLength(0);
   });
 
+  it('backtest: só os ativos que estavam na foto; Y, comprado depois, fica de fora com o dinheiro dele', () => {
+    const clone = planoClone({ movimentacoes: movs, ativos, precos: p, cotacoesAtuais: new Map(), cdi: [], rendaFixa: null, data: '2026-01-02', hoje: '2026-01-09', caixaExtra: 0 });
+    const depois = movimentosReaisDepois({ movimentacoes: movs, ativos, rendaFixa: null, de: '2026-01-02', ate: '2026-01-09', precos: p, somenteAtivosDaFoto: true });
+    expect(depois.some((o) => o.ticker === 'Y')).toBe(false);
+    expect(depois.some((o) => o.data === '2026-01-05')).toBe(false); // nem a compra de Y nem o dinheiro dela
+    const { livro, erro } = reproduzir([...clone.operacoes, ...depois], semCdi);
+    expect(erro).toBeNull();
+    expect(livro.quantidade('X')).toBe(130); // venda, desdobramento e compra de X continuam
+    expect(livro.quantidade('Y')).toBe(0);
+    expect(livro.caixa).toBeCloseTo(1000);
+  });
+
   it('o que já está na fotografia não entra de novo', () => {
     expect(movimentosReaisDepois({ movimentacoes: movs, ativos, rendaFixa: null, de: '2026-01-09', ate: '2026-01-09' })).toEqual([]);
   });
