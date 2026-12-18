@@ -180,13 +180,16 @@ export async function salvarCotacao(ticker: string, preco: number, fonte = 'manu
   await salvarHistoricoCotacoes(ticker, [{ data: hojeISO(), preco }], ['brapi', 'yahoo'].includes(fonte) ? 'cotacao' : fonte);
 }
 
+/** O fechamento oficial da B3 e o preço informado à mão não são trocados por preço de outra fonte. */
 export async function salvarHistoricoCotacoes(ticker: string, pontos: { data: string; preco: number }[], fonte = 'brapi') {
   const LOTE = 500;
   for (let i = 0; i < pontos.length; i += LOTE) {
     const parte = pontos.slice(i, i + LOTE);
     await pool.query(
       `INSERT INTO cotacoes_historico (ticker, data, preco, fonte) VALUES ${parte.map(() => '(?,?,?,?)').join(',')}
-       ON DUPLICATE KEY UPDATE preco = VALUES(preco), fonte = VALUES(fonte)`,
+       ON DUPLICATE KEY UPDATE
+         preco = IF(VALUES(fonte) <> 'manual' AND fonte IN ('b3', 'manual'), preco, VALUES(preco)),
+         fonte = IF(VALUES(fonte) <> 'manual' AND fonte IN ('b3', 'manual'), fonte, VALUES(fonte))`,
       parte.flatMap((p) => [ticker, p.data, p.preco, fonte]),
     );
   }

@@ -12,6 +12,8 @@ export interface ResultadoCotahist {
   dias: number;
   ativos: number;
   pontosNovos: number;
+  /** Dias que já estavam gravados (por outra fonte ou buscados antes do fechamento) e foram trocados pelo oficial. */
+  corrigidos: number;
   jaExistiam: number;
   desde: string | null;
   ate: string | null;
@@ -46,8 +48,8 @@ async function textoDoArquivo(buf: Buffer, nome: string): Promise<string> {
 }
 
 /**
- * Grava os fechamentos no histórico local. Um dia já gravado (de qualquer fonte) não é sobrescrito: a base só ganha
- * o que faltava.
+ * Grava os fechamentos no histórico local. O fechamento oficial da B3 substitui o que veio de outras fontes (inclusive
+ * um preço buscado antes do fim do pregão); só um preço informado à mão é mantido.
  */
 export async function importarCotahist(buf: Buffer, nome: string): Promise<ResultadoCotahist> {
   const linhas = lerCotahist(await textoDoArquivo(buf, nome));
@@ -55,14 +57,19 @@ export async function importarCotahist(buf: Buffer, nome: string): Promise<Resul
     throw new Error('Não encontrei cotações nesse arquivo. Use o COTAHIST da B3 (Cotações históricas → arquivo anual, mensal ou diário).');
   }
   let pontosNovos = 0;
+  let corrigidos = 0;
   const LOTE = 1000;
   for (let i = 0; i < linhas.length; i += LOTE) {
     const parte = linhas.slice(i, i + LOTE);
     const [r] = await pool.query(
-      `INSERT IGNORE INTO cotacoes_historico (ticker, data, preco, fonte) VALUES ${parte.map(() => "(?,?,?,'b3')").join(',')}`,
+      `INSERT INTO cotacoes_historico (ticker, data, preco, fonte) VALUES ${parte.map(() => "(?,?,?,'b3')").join(',')}
+       ON DUPLICATE KEY UPDATE preco = IF(fonte = 'manual', preco, VALUES(preco)), fonte = IF(fonte = 'manual', fonte, 'b3')`,
       parte.flatMap((p) => [p.ticker, p.data, p.preco]),
     );
-    pontosNovos += (r as { affectedRows?: number }).affectedRows ?? 0;
+    // MySQL: affectedRows = inseridas + 2 × alteradas (linhas iguais contam 0)
+    const { novas, alteradas } = contar(r as { affectedRows?: number; info?: string }, parte.length);
+    pontosNovos += novas;
+    corrigidos += alteradas;
   }
   const datas = [...new Set(linhas.map((l) => l.data))].sort();
   return {
@@ -70,8 +77,17 @@ export async function importarCotahist(buf: Buffer, nome: string): Promise<Resul
     dias: datas.length,
     ativos: new Set(linhas.map((l) => l.ticker)).size,
     pontosNovos,
+    corrigidos,
     jaExistiam: linhas.length - pontosNovos,
     desde: datas[0] ?? null,
     ate: datas[datas.length - 1] ?? null,
   };
+}
+
+/** Separa inseridas de alteradas no resultado do INSERT ... ON DUPLICATE KEY UPDATE ("Records: N  Duplicates: D"). */
+function contar(r: { affectedRows?: number; info?: string }, total: number) {
+  const dup = Number(/Duplicates:\s*(\d+)/.exec(r.info ?? '')?.[1] ?? NaN);
+  const novas = Number.isFinite(dup) ? total - dup : Math.min(total, r.affectedRows ?? 0);
+  const alteradas = Math.max(0, Math.round(((r.affectedRows ?? 0) - novas) / 2));
+  return { novas, alteradas };
 }

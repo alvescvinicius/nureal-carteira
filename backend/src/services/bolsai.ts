@@ -35,21 +35,35 @@ const num = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' &
 
 /** Preço atual: aceita os nomes de campo mais comuns da resposta (a documentação pública não fixa o formato). */
 export async function cotacaoBolsai(ticker: string, chave: string, fetchFn: Fetch = fetch): Promise<number | null> {
-  const j = (await chamar(`/stocks/${encodeURIComponent(ticker.toUpperCase())}`, chave, fetchFn)) as Record<string, unknown>;
+  const j = (await chamar(`/stocks/${encodeURIComponent(ticker.toUpperCase())}/quote`, chave, fetchFn)) as Record<string, unknown>;
   const alvo = (j.quote ?? j.data ?? j) as Record<string, unknown>;
-  for (const campo of ['price', 'close', 'last_price', 'regular_market_price', 'regularMarketPrice', 'last']) {
+  for (const campo of ['close', 'price', 'last_price', 'regular_market_price', 'regularMarketPrice', 'last']) {
     const p = num(alvo[campo]);
     if (Number.isFinite(p) && p > 0) return p;
   }
   return null;
 }
 
+/** Histórico só no plano Pro: depois de um 403, não pede de novo por um dia (cada pedido gasta a cota diária). */
+let semHistoricoAte = 0;
+const SEM_HISTORICO_MS = 24 * 3600_000;
+
 /** Fechamentos diários (sem ajuste, como os da B3) de `inicio` a `fim`. */
 export async function historicoBolsai(ticker: string, inicio: string | null, fim: string, chave: string, fetchFn: Fetch = fetch) {
+  if (Date.now() < semHistoricoAte) throw new ErroBolsaiGeral('O plano da bolsai não inclui histórico (só no Pro).');
   const de = inicio ?? new Date(Date.parse(fim) - 92 * 86_400_000).toISOString().slice(0, 10);
-  const j = (await chamar(`/stocks/${encodeURIComponent(ticker.toUpperCase())}/history?start=${de}&end=${fim}&limit=5000`, chave, fetchFn)) as {
+  let j;
+  try {
+    j = (await chamar(`/stocks/${encodeURIComponent(ticker.toUpperCase())}/history?start=${de}&end=${fim}&limit=5000`, chave, fetchFn)) as {
     prices?: { trade_date?: string; close?: number | string; adjusted_close?: number | string }[];
-  };
+    };
+  } catch (e) {
+    if ((e as Error).message === 'o plano da bolsai não inclui este dado') {
+      semHistoricoAte = Date.now() + SEM_HISTORICO_MS;
+      throw new ErroBolsaiGeral('O plano da bolsai não inclui histórico (só no Pro).');
+    }
+    throw e;
+  }
   return (j.prices ?? [])
     .map((p) => ({ data: String(p.trade_date ?? '').slice(0, 10), preco: num(p.close ?? p.adjusted_close) }))
     .filter((p) => /^\d{4}-\d{2}-\d{2}$/.test(p.data) && Number.isFinite(p.preco) && p.preco > 0 && p.data >= de && p.data <= fim);

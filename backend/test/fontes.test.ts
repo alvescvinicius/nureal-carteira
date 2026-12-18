@@ -83,7 +83,7 @@ describe('base local primeiro', () => {
     const l = await lacunasHistorico('VALE3', '2026-01-01', '2026-12-17', agora);
     expect(l).toEqual([
       { de: '2026-01-01', ate: '2026-05-31', comeco: true },
-      { de: '2026-12-11', ate: '2026-12-17', comeco: false },
+      { de: '2026-12-05', ate: '2026-12-17', comeco: false }, // revisa os últimos dias gravados
     ]);
   });
 

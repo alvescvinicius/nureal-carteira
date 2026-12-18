@@ -546,6 +546,8 @@ function ultimoFechamento(hoje: string, agora = new Date()): string {
 /** Fim da série que não veio porque o dia ainda não tem fechamento (feriado etc.): não insiste a cada tela. */
 const tentativaFim = new Map<string, number>();
 const REPETIR_FIM_MS = 2 * 3600_000;
+/** Dias corridos revistos no fim da série a cada busca de dias novos. */
+const REVISAR_DIAS = 5;
 
 /** Lacunas de um ativo entre `inicio` e o último fechamento: o que o banco não tem. Dias já gravados nunca são pedidos de novo. */
 export async function lacunasHistorico(t: string, inicio: string | null, hoje: string, agora = new Date()): Promise<{ de: string | null; ate: string; comeco: boolean }[]> {
@@ -558,7 +560,8 @@ export async function lacunasHistorico(t: string, inicio: string | null, hoje: s
     if (!cobertura || cobertura > inicio) lacunas.push({ de: inicio, ate: dia(primeira, -1), comeco: true });
   }
   if (ultima < ultimoFechamento(hoje, agora) && Date.now() - (tentativaFim.get(t) ?? 0) > REPETIR_FIM_MS) {
-    lacunas.push({ de: dia(ultima, 1), ate: hoje, comeco: false });
+    // Repete os últimos pregões gravados: um fechamento buscado antes do fim do pregão é trocado pelo oficial
+    lacunas.push({ de: dia(ultima, -REVISAR_DIAS), ate: hoje, comeco: false });
   }
   return lacunas;
 }
@@ -657,10 +660,11 @@ export async function atualizarCdiBrapi(
     throw Object.assign(new Error('Defina BRAPI_TOKEN no .env para buscar o CDI automaticamente.'), { status: 400 });
   }
   const url = `${URL_MACRO}?symbols=cdi&startDate=${inicio}&endDate=${hoje}&sortOrder=asc&limit=10000`;
-  let resp = await chamarUrl(url, fetchFn, 'alta');
-  for (let i = 0; resp.status === 429 && i < MAX_TENTATIVAS_429; i++) {
-    if (!usaRitmo(fetchFn)) await esperar(segundos(resp.headers.get('retry-after') ?? resp.headers.get('ratelimit-reset'), 61) * 1000);
-    resp = await chamarUrl(url, fetchFn, 'alta');
+  // Fila do histórico (baixa): uma recusa da brapi aqui não segura a busca dos preços do dia
+  let resp = await chamarUrl(url, fetchFn, 'baixa');
+  for (let i = 0; resp.status === 429 && !usaRitmo(fetchFn) && i < MAX_TENTATIVAS_429; i++) {
+    await esperar(segundos(resp.headers.get('retry-after') ?? resp.headers.get('ratelimit-reset'), 61) * 1000);
+    resp = await chamarUrl(url, fetchFn, 'baixa');
   }
   if (!resp.ok) throw Object.assign(new Error(mensagemHttp(resp.status)), { status: resp.status >= 500 ? 502 : 400 });
   const json = (await resp.json()) as { results?: { observations?: { date?: string; value?: number | string | null }[] }[] };
@@ -687,6 +691,11 @@ export async function atualizarCdiBcb(inicio: string, hoje: string, fetchFn: Fet
     const ate = ateAno === Number(hoje.slice(0, 4)) ? hoje : `${ateAno}-12-31`;
     const url = `${URL_BCB_CDI}?formato=json&dataInicial=${brData(de)}&dataFinal=${brData(ate)}`;
     const resp = await fetchFn(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    // 404 "Value(s) not found": ainda não há CDI publicado no trecho pedido (ex.: só o dia de hoje). Não é falha.
+    if (resp.status === 404) {
+      de = `${ateAno + 1}-01-01`;
+      continue;
+    }
     if (!resp.ok) throw Object.assign(new Error(`Banco Central respondeu HTTP ${resp.status}`), { status: 502 });
     const lista = (await resp.json()) as { data?: string; valor?: string | number }[];
     if (!Array.isArray(lista)) throw Object.assign(new Error('Resposta inesperada do Banco Central.'), { status: 502 });
@@ -697,7 +706,7 @@ export async function atualizarCdiBcb(inicio: string, hoje: string, fetchFn: Fet
     }
     de = `${ateAno + 1}-01-01`;
   }
-  if (!obs.length) throw Object.assign(new Error('O Banco Central não devolveu CDI para o período.'), { status: 502 });
+  if (!obs.length) return { pontos: 0, desde: null, ate: null }; // nada novo publicado ainda
   await salvarCdi(obs);
   const datas = obs.map((o) => o.data).sort();
   return { pontos: obs.length, desde: datas[0], ate: datas[datas.length - 1] };

@@ -3,7 +3,7 @@ import { Component, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { API, msgErro } from '../core/api.service';
 
-interface ResultadoCotahist { arquivo: string; dias: number; ativos: number; pontosNovos: number; jaExistiam: number; desde: string | null; ate: string | null }
+interface ResultadoCotahist { arquivo: string; dias: number; ativos: number; pontosNovos: number; corrigidos: number; jaExistiam: number; desde: string | null; ate: string | null }
 
 const br = (iso: string | null) => (iso ? iso.split('-').reverse().join('/') : '—');
 
@@ -13,7 +13,7 @@ const br = (iso: string | null) => (iso ? iso.split('-').reverse().join('/') : '
   template: `
     <section class="card">
       <h2>Histórico de cotações da B3</h2>
-      <p class="pequeno suave">Arquivo oficial e gratuito com o fechamento de todos os ativos. Completa o histórico usado nos backtests sem gastar consultas das fontes; dias que já estão no banco não mudam.</p>
+      <p class="pequeno suave">Arquivo oficial e gratuito com o fechamento de todos os ativos. Completa o histórico usado nos backtests sem gastar consultas das fontes. O fechamento oficial substitui o de outras fontes; preço informado à mão é mantido.</p>
       <label class="dropzone">
         <input type="file" accept=".zip,.txt" (change)="enviar(entrada.files?.[0]); entrada.value = ''" #entrada [disabled]="enviando()" />
         <strong>{{ enviando() ? 'Importando… (o arquivo anual leva até 1 minuto)' : 'Escolher arquivo COTAHIST (.zip)' }}</strong>
@@ -32,7 +32,7 @@ const br = (iso: string | null) => (iso ? iso.split('-').reverse().join('/') : '
       @if (resultado(); as r) {
         <div class="aviso aviso-ok" style="margin-top: 10px">
           {{ r.arquivo }}: {{ r.pontosNovos }} fechamento(s) novo(s) de {{ r.ativos }} ativo(s), {{ r.dias }} pregão(ões) de {{ br(r.desde) }} a {{ br(r.ate) }}.
-          @if (r.jaExistiam) { {{ r.jaExistiam }} já estavam no banco. }
+          @if (r.corrigidos) { {{ r.corrigidos }} fechamento(s) que vieram de outra fonte foram trocados pelo oficial. }
         </div>
       }
     </section>
