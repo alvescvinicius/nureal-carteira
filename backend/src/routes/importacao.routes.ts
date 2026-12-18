@@ -2,6 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { registrarSnapshotHoje } from '../services/carteira.service';
 import { importarArquivo } from '../services/importacao.service';
+import { importarCotahist } from '../services/cotahist.service';
 import * as repo from '../services/repositorio';
 import { HttpError } from './http';
 
@@ -34,6 +35,22 @@ importacaoRoutes.post('/', upload.single('arquivo'), async (req, res) => {
   }
   if (relatorio.status === 'IMPORTADO') await registrarSnapshotHoje().catch(() => undefined);
   res.status(relatorio.status === 'IMPORTADO' ? 201 : 200).json(relatorio);
+});
+
+const uploadB3 = multer({ storage: multer.memoryStorage(), limits: { fileSize: 150 * 1024 * 1024, files: 1 } });
+
+/** POST /api/importacoes/b3-historico (multipart, campo "arquivo": COTAHIST .zip ou .txt da B3): completa o histórico local. */
+importacaoRoutes.post('/b3-historico', uploadB3.single('arquivo'), async (req, res) => {
+  if (!req.file) throw new HttpError(400, 'Envie o arquivo no campo "arquivo" (multipart/form-data).');
+  const nome = Buffer.from(req.file.originalname, 'latin1').toString('utf8');
+  if (!/\.(zip|txt)$/i.test(nome)) throw new HttpError(400, 'Use o arquivo COTAHIST da B3 (.zip ou .txt).');
+  try {
+    res.json(await importarCotahist(req.file.buffer, nome));
+  } catch (e) {
+    const msg = (e as Error).message;
+    if ((e as { code?: string }).code || /ECONNREFUSED|ER_/.test(msg)) throw e;
+    throw new HttpError(400, msg);
+  }
 });
 
 importacaoRoutes.get('/', async (_req, res) => {

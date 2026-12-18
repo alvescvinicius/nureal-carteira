@@ -2,7 +2,7 @@
   "name": "carteira-backend",
   "version": "1.0.0",
   "private": true,
-  "description": "API para acompanhamento de carteira B3: importa\u00e7\u00e3o, posi\u00e7\u00e3o, IR, metas e simula\u00e7\u00f5es",
+  "description": "API para acompanhamento de carteira B3: importação, posição, IR, metas e simulações",
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
@@ -19,6 +19,7 @@
     "dotenv": "^18.0.10",
     "exceljs": "^4.4.0",
     "express": "^5.3.0",
+    "jszip": "^3.10.2",
     "multer": "^2.5.0",
     "mysql2": "^3.24.6",
     "zod": "^4.6.7"

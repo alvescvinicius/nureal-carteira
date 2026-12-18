@@ -1,3 +1,4 @@
+import { HistoricoB3Component } from '../shared/historico-b3.component';
 import { recurso } from '../core/atualizacao';
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -10,7 +11,7 @@ import { FORMATOS, NOME_FORMATO } from '../core/formatos';
 
 @Component({
   selector: 'app-importar',
-  imports: [RouterLink, EstadoComponent, FolhaComponent, ...FORMATOS],
+  imports: [RouterLink, EstadoComponent, FolhaComponent, ...FORMATOS, HistoricoB3Component],
   template: `
     <header class="page-header so-desktop">
       <div><h1>Importar da B3</h1><p class="suave">Reenviar arquivos ou períodos repetidos é seguro: nada é duplicado.</p></div>
@@ -34,6 +35,8 @@ import { FORMATOS, NOME_FORMATO } from '../core/formatos';
         </ol>
       </details>
     </section>
+
+    <app-historico-b3 />
 
     @if (carregando()) { <p class="carregando">Analisando o arquivo…</p> }
     @if (erro()) { <div class="aviso aviso-erro">{{ erro() }}</div> }

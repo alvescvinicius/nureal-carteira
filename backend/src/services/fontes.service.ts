@@ -6,7 +6,9 @@ import { pool } from '../db/pool';
  * Fontes de cotações configuradas na tela. Cada busca (preço do dia ou histórico) tenta as fontes ativas na ordem;
  * se uma falha ou não tem o ativo, chama a próxima.
  */
-export const TIPOS_FONTE = ['brapi', 'yahoo'] as const;
+export const TIPOS_FONTE = ['brapi', 'yahoo', 'bolsai'] as const;
+/** Tipos que só funcionam com token/chave. */
+const PRECISA_TOKEN: TipoFonte[] = ['brapi', 'bolsai'];
 export type TipoFonte = (typeof TIPOS_FONTE)[number];
 export type Recurso = 'cotacao' | 'historico';
 
@@ -57,7 +59,7 @@ export function tokenDe(f: Fonte): string {
 /** Fontes ativas e utilizáveis para o recurso, na ordem configurada. */
 export function fontesPara(recurso: Recurso): Fonte[] {
   const lista = cache.length ? cache : padrao();
-  return lista.filter((f) => f.ativa && (recurso === 'cotacao' ? f.usarCotacao : f.usarHistorico) && (f.tipo !== 'brapi' || tokenDe(f)));
+  return lista.filter((f) => f.ativa && (recurso === 'cotacao' ? f.usarCotacao : f.usarHistorico) && (!PRECISA_TOKEN.includes(f.tipo) || tokenDe(f)));
 }
 
 export const temFonte = (recurso: Recurso) => fontesPara(recurso).length > 0;
@@ -71,7 +73,7 @@ export function listarFontesTela() {
     token: undefined,
     tokenMascarado: f.token ? mascarar(f.token) : null,
     usaTokenDoServidor: f.tipo === 'brapi' && !f.token && Boolean(env.brapiToken),
-    utilizavel: f.tipo !== 'brapi' || Boolean(tokenDe(f)),
+    utilizavel: !PRECISA_TOKEN.includes(f.tipo) || Boolean(tokenDe(f)),
   }));
 }
 

@@ -5,7 +5,7 @@ import { API, msgErro } from '../core/api.service';
 
 interface FonteTela {
   id: number;
-  tipo: 'brapi' | 'yahoo';
+  tipo: 'brapi' | 'yahoo' | 'bolsai';
   nome: string;
   ativa: boolean;
   ordem: number;
@@ -17,7 +17,7 @@ interface FonteTela {
 }
 interface Teste { cotacao: { ok: boolean; preco?: number; erro?: string }; historico: { ok: boolean; pontos?: number; erro?: string }; ms: number }
 
-const ROTULO_TIPO: Record<string, string> = { brapi: 'brapi.dev', yahoo: 'Yahoo Finance (não oficial, sem chave)' };
+const ROTULO_TIPO: Record<string, string> = { brapi: 'brapi.dev', yahoo: 'Yahoo Finance (não oficial, sem chave)', bolsai: 'bolsai (chave grátis: 200 consultas/dia; histórico só no Pro)' };
 
 /**
  * Configurações → Fontes de cotações. A ordem define quem é tentado primeiro; se uma fonte falha ou não tem o ativo,
@@ -38,8 +38,8 @@ const ROTULO_TIPO: Record<string, string> = { brapi: 'brapi.dev', yahoo: 'Yahoo 
               <div class="nome">
                 <strong>{{ f.nome }}</strong>
                 <span class="pequeno suave">{{ rotulo(f.tipo) }}</span>
-                @if (f.tipo === 'brapi') {
-                  <span class="pequeno suave">Token: {{ f.tokenMascarado ?? (f.usaTokenDoServidor ? 'o do servidor (BRAPI_TOKEN)' : 'nenhum') }}</span>
+                @if (f.tipo !== 'yahoo') {
+                  <span class="pequeno suave">{{ f.tipo === 'bolsai' ? 'Chave' : 'Token' }}: {{ f.tokenMascarado ?? (f.usaTokenDoServidor ? 'o do servidor (BRAPI_TOKEN)' : 'nenhum') }}</span>
                 }
                 @if (!f.utilizavel) { <span class="pequeno erro">Sem token: não será usada.</span> }
               </div>
@@ -53,9 +53,9 @@ const ROTULO_TIPO: Record<string, string> = { brapi: 'brapi.dev', yahoo: 'Yahoo 
               <label><input type="checkbox" [checked]="f.usarCotacao" (change)="alterar(f, { usarCotacao: !f.usarCotacao })" /> Preço do dia</label>
               <label><input type="checkbox" [checked]="f.usarHistorico" (change)="alterar(f, { usarHistorico: !f.usarHistorico })" /> Histórico</label>
             </div>
-            @if (f.tipo === 'brapi') {
+            @if (f.tipo !== 'yahoo') {
               <form class="token" (submit)="$event.preventDefault(); salvarToken(f, tk.value); tk.value = ''">
-                <input #tk type="password" autocomplete="off" placeholder="Novo token (deixe vazio e salve para usar o do servidor)" />
+                <input #tk type="password" autocomplete="off" [placeholder]="f.tipo === 'brapi' ? 'Novo token (vazio = usar o do servidor)' : 'Nova chave da bolsai'" />
                 <button class="btn btn-mini" type="submit" [disabled]="ocupado()">Salvar token</button>
               </form>
             }
@@ -79,10 +79,11 @@ const ROTULO_TIPO: Record<string, string> = { brapi: 'brapi.dev', yahoo: 'Yahoo 
         <div class="campos">
           <select #tipo>
             <option value="brapi">brapi.dev (token)</option>
+            <option value="bolsai">bolsai (chave)</option>
             <option value="yahoo">Yahoo Finance</option>
           </select>
           <input #nm placeholder="Nome (ex.: brapi conta 2)" maxlength="80" />
-          <input #tok type="password" autocomplete="off" placeholder="Token (brapi)" />
+          <input #tok type="password" autocomplete="off" placeholder="Token ou chave" />
           <button class="btn btn-primario" type="submit" [disabled]="ocupado()">Adicionar</button>
         </div>
       </form>
@@ -157,9 +158,9 @@ export class FontesCotacoesComponent {
   }
 
   protected adicionar(tipo: string, nome: string, token: string) {
-    const n = nome.trim() || (tipo === 'yahoo' ? 'Yahoo Finance' : 'brapi');
+    const n = nome.trim() || ({ yahoo: 'Yahoo Finance', bolsai: 'bolsai' } as Record<string, string>)[tipo] || 'brapi';
     return this.executar(
-      () => firstValueFrom(this.http.post<{ fontes: FonteTela[] }>(this.url, { tipo, nome: n, token: token.trim() || null })),
+      () => firstValueFrom(this.http.post<{ fontes: FonteTela[] }>(this.url, { tipo, nome: n, token: token.trim() || null, usarHistorico: tipo !== 'bolsai' })),
       `Fonte "${n}" adicionada no fim da lista.`,
     );
   }
