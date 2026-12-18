@@ -289,7 +289,7 @@ export async function atualizarCotacoesBrapi(tickers: string[], fetchFn: Fetch =
         for (const t of unicos) {
           const preco = lista.get(t);
           if (preco === undefined) continue;
-          await repo.salvarCotacao(t, preco, 'brapi');
+          await repo.salvarCotacao(t, preco, 'brapi', { definitivo: fechamentoPublicado() });
           resultado.atualizadas.push({ ticker: t, preco });
         }
         unicos = unicos.filter((t) => !lista.has(t));
@@ -315,7 +315,7 @@ export async function atualizarCotacoesBrapi(tickers: string[], fetchFn: Fetch =
           resultado.falhas.push({ ticker: t, erro: 'sem preço na resposta da brapi' });
           continue;
         }
-        await repo.salvarCotacao(t, preco, 'brapi');
+        await repo.salvarCotacao(t, preco, 'brapi', { definitivo: fechamentoPublicado() });
         resultado.atualizadas.push({ ticker: t, preco });
       }
     } catch (e) {
@@ -502,13 +502,13 @@ async function cotacoesUmaAUma(f: Fonte, tickers: string[], fetchFn: Fetch): Pro
   const r: ResultadoCotacoes = { atualizadas: [], falhas: [] };
   for (const t of tickers) {
     try {
-      const preco = await cotacaoDe(f, t, fetchFn);
-      if (preco === null) {
+      const c = await cotacaoDe(f, t, fetchFn);
+      if (c === null) {
         r.falhas.push({ ticker: t, erro: `sem preço em ${f.nome}` });
         continue;
       }
-      await repo.salvarCotacao(t, preco, f.tipo);
-      r.atualizadas.push({ ticker: t, preco });
+      await repo.salvarCotacao(t, c.preco, f.tipo, { data: c.data, definitivo: fechamentoPublicado() });
+      r.atualizadas.push({ ticker: t, preco: c.preco });
     } catch (e) {
       if (erroGeral(e)) {
         r.interrompidoPor = (e as Error).message;
@@ -522,10 +522,16 @@ async function cotacoesUmaAUma(f: Fonte, tickers: string[], fetchFn: Fetch): Pro
 
 const erroGeral = (e: unknown) => e instanceof ErroGeral || e instanceof ErroYahooGeral || e instanceof ErroBolsaiGeral;
 
-function cotacaoDe(f: Fonte, t: string, fetchFn: Fetch): Promise<number | null> {
+async function cotacaoDe(f: Fonte, t: string, fetchFn: Fetch): Promise<{ preco: number; data?: string } | null> {
   if (f.tipo === 'bolsai') return cotacaoBolsai(t, tokenDe(f), fetchFn);
-  if (f.tipo === 'yahoo') return cotacaoYahoo(t, fetchFn);
-  return comToken(f, async () => (await buscarLote([t], fetchFn, dormir)).get(t) ?? null);
+  const preco = f.tipo === 'yahoo' ? await cotacaoYahoo(t, fetchFn) : await comToken(f, async () => (await buscarLote([t], fetchFn, dormir)).get(t) ?? null);
+  return preco === null ? null : { preco };
+}
+
+/** Depois das 19h de um dia útil o preço buscado já é o fechamento do dia: entra no histórico como definitivo. */
+function fechamentoPublicado(agora = new Date()): boolean {
+  const { dow, minutos } = relogioSP(agora);
+  return dow >= 1 && dow <= 5 && minutos >= FECHAMENTO_DISPONIVEL_MIN;
 }
 
 async function historicoDe(f: Fonte, t: string, de: string | null, ate: string, fetchFn: Fetch): Promise<{ pontos: { data: string; preco: number }[]; limitado: boolean }> {
@@ -626,8 +632,8 @@ export async function testarFonte(f: Fonte, ticker = 'PETR4', fetchFn: Fetch = f
     cotacao: { ok: false }, historico: { ok: false }, ms: 0,
   };
   try {
-    const preco = await cotacaoDe(f, ticker, fetchFn);
-    resultado.cotacao = preco ? { ok: true, preco } : { ok: false, erro: 'sem preço na resposta' };
+    const c = await cotacaoDe(f, ticker, fetchFn);
+    resultado.cotacao = c ? { ok: true, preco: c.preco } : { ok: false, erro: 'sem preço na resposta' };
   } catch (e) {
     resultado.cotacao = { ok: false, erro: msgErro(e) };
   }

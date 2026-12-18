@@ -170,14 +170,20 @@ export async function idadeCotacoes(): Promise<Map<string, { fonte: string; idad
   return new Map(rows.map((r) => [r.ticker, { fonte: r.fonte, idadeSegundos: Number(r.idade), atualizadoEm: String(r.atualizado_em) }]));
 }
 
-export async function salvarCotacao(ticker: string, preco: number, fonte = 'manual') {
+/**
+ * Grava o preço atual e o põe também na série histórica. No histórico, preço de fonte automática fica marcado
+ * 'cotacao' (pode ser do meio do pregão; não conta como fechamento) a menos que seja `definitivo` (buscado depois do
+ * fechamento publicado) ou de um pregão anterior (`data`, ex.: a bolsai devolve o fechamento de ontem).
+ */
+export async function salvarCotacao(ticker: string, preco: number, fonte = 'manual', opcoes: { data?: string; definitivo?: boolean } = {}) {
   await pool.query(
     'INSERT INTO cotacoes (ticker, preco, fonte) VALUES (?,?,?) ON DUPLICATE KEY UPDATE preco = VALUES(preco), fonte = VALUES(fonte), atualizado_em = NOW()',
     [ticker, preco, fonte],
   );
-  // O preço de hoje também entra na série histórica (alimenta a evolução por período). Marcado como 'cotacao':
-  // pode ser do meio do pregão; a busca de histórico troca pelo fechamento oficial depois.
-  await salvarHistoricoCotacoes(ticker, [{ data: hojeISO(), preco }], ['brapi', 'yahoo'].includes(fonte) ? 'cotacao' : fonte);
+  const hoje = hojeISO();
+  const data = opcoes.data && opcoes.data <= hoje ? opcoes.data : hoje;
+  const final = fonte === 'manual' || opcoes.definitivo || data < hoje;
+  await salvarHistoricoCotacoes(ticker, [{ data, preco }], final ? fonte : 'cotacao');
 }
 
 /** O fechamento oficial da B3 e o preço informado à mão não são trocados por preço de outra fonte. */

@@ -34,12 +34,16 @@ async function chamar(caminho: string, chave: string, fetchFn: Fetch): Promise<u
 const num = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
 
 /** Preço atual: aceita os nomes de campo mais comuns da resposta (a documentação pública não fixa o formato). */
-export async function cotacaoBolsai(ticker: string, chave: string, fetchFn: Fetch = fetch): Promise<number | null> {
+export async function cotacaoBolsai(ticker: string, chave: string, fetchFn: Fetch = fetch): Promise<{ preco: number; data?: string } | null> {
   const j = (await chamar(`/stocks/${encodeURIComponent(ticker.toUpperCase())}/quote`, chave, fetchFn)) as Record<string, unknown>;
   const alvo = (j.quote ?? j.data ?? j) as Record<string, unknown>;
   for (const campo of ['close', 'price', 'last_price', 'regular_market_price', 'regularMarketPrice', 'last']) {
     const p = num(alvo[campo]);
-    if (Number.isFinite(p) && p > 0) return p;
+    if (Number.isFinite(p) && p > 0) {
+      // `trade_date`: o pregão a que o preço se refere (no plano gratuito, o fechamento do último pregão)
+      const d = String(alvo.trade_date ?? alvo.date ?? '').slice(0, 10);
+      return { preco: p, data: /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : undefined };
+    }
   }
   return null;
 }
