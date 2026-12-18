@@ -276,6 +276,8 @@ export interface NovoCenario {
   carenciaVendaDias?: number;
   estrategiaVersaoIds?: number[];
   incluirRendaFixa?: boolean;
+  /** Cópia da carteira: traz também o que a carteira real fez depois da data de início. */
+  acompanharReal?: boolean;
 }
 
 export const LAB = `${API}/laboratorio`;
@@ -319,6 +321,9 @@ export class LaboratorioService {
   }
   editarOperacao(id: number, opId: number, d: { data?: string; quantidade?: number; preco?: number; valor?: number; motivo?: string | null }) {
     return firstValueFrom(this.http.put<{ refeito: boolean; execucao: Execucao | null }>(`${LAB}/carteiras/${id}/operacoes/${opId}`, d));
+  }
+  acompanharReal(id: number) {
+    return firstValueFrom(this.http.post<{ operacoes: number; refeito: boolean; avisos: string[]; conferencia: { cenario: number; real: number; diferenca: number } }>(`${LAB}/carteiras/${id}/acompanhar-real`, {}));
   }
   tornarFicticio(id: number) {
     return firstValueFrom(this.http.post<{ operacoes: number }>(`${LAB}/carteiras/${id}/tornar-ficticio`, {}));

@@ -4,7 +4,7 @@ import {
   serieIndiceCdi, seriePreco, serieVirtual, TabelaPrecos,
 } from '../src/domain/laboratorio';
 import { executarEstrategia, executarEstrategias, definicao, gerarCombinacoes, liberacaoDaVenda, medirForca, pregoesAntes } from '../src/domain/estrategias';
-import { planoClone, serieReal } from '../src/domain/serieReal';
+import { movimentosReaisDepois, planoClone, serieReal } from '../src/domain/serieReal';
 import { Ativo, Movimentacao } from '../src/domain/types';
 
 const semCdi = criarIndiceCdi([], 100);
@@ -197,6 +197,52 @@ describe('carteira real', () => {
     expect(reproduzir(r.operacoes, semCdi).livro.precoMedio('X')).toBeCloseTo(10); // preço médio real, não o de mercado
     expect(r.rendaFixaComoCaixa).toBe(3000);
     expect(reproduzir(r.operacoes, semCdi).livro.caixa).toBeCloseTo(3500);
+  });
+});
+
+describe('cenário que acompanha a carteira real', () => {
+  const ativos = new Map<string, Ativo>([
+    ['X', { ticker: 'X', nome: '', tipo: 'ETF' }],
+    ['Y', { ticker: 'Y', nome: '', tipo: 'ACAO' }],
+    ['CDB', { ticker: 'CDB', nome: '', tipo: 'RENDA_FIXA' }],
+  ]);
+  const m = (data: string, categoria: Movimentacao['categoria'], ticker: string, quantidade: number, preco: number, taxas = 0): Movimentacao => ({
+    data, categoria, ticker, quantidade, preco, valor: quantidade * preco, taxas,
+    entradaSaida: ['VENDA', 'RESGATE', 'GRUPAMENTO'].includes(categoria) ? 'DEBITO' : 'CREDITO',
+  });
+  const p = precos({
+    X: [['2026-01-02', 10], ['2026-01-05', 11], ['2026-01-06', 12], ['2026-01-07', 12.5], ['2026-01-08', 6.4], ['2026-01-09', 6.6]],
+    Y: [['2026-01-02', 20], ['2026-01-05', 21], ['2026-01-06', 22], ['2026-01-07', 20], ['2026-01-08', 19], ['2026-01-09', 23]],
+  });
+  const movs = [
+    m('2026-01-02', 'COMPRA', 'X', 100, 10),
+    m('2026-01-05', 'COMPRA', 'Y', 50, 21, 1.5), // depois da fotografia: dinheiro novo
+    m('2026-01-06', 'VENDA', 'X', 40, 12, 0.5), // dinheiro saindo
+    { ...m('2026-01-07', 'DIVIDENDO', 'Y', 0, 0), valor: 30 }, // provento fica de fora, como no valor real
+    m('2026-01-07', 'COMPRA', 'CDB', 1, 1000), // renda fixa: entra no caixa
+    { ...m('2026-01-08', 'DESDOBRO', 'X', 60, 0), valor: null, preco: null }, // 60 -> 120 sem dinheiro
+    m('2026-01-09', 'COMPRA', 'X', 10, 6.6),
+  ];
+
+  it('começando antes, chega ao mesmo valor da carteira real todos os dias', () => {
+    const clone = planoClone({ movimentacoes: movs, ativos, precos: p, cotacoesAtuais: new Map(), cdi: [], rendaFixa: null, data: '2026-01-02', hoje: '2026-01-09', caixaExtra: 0 });
+    const depois = movimentosReaisDepois({ movimentacoes: movs, ativos, rendaFixa: null, de: '2026-01-02', ate: '2026-01-09', precos: p });
+    const ops = [...clone.operacoes, ...depois];
+    expect(reproduzir(ops, semCdi).erro).toBeNull();
+    const virtual = serieVirtual(ops, semCdi, p, '2026-01-09');
+    const real = serieReal({ movimentacoes: movs, ativos, precos: p, cdi: [], rendaFixa: null, fim: '2026-01-09' });
+    expect(virtual.map((x) => x.data)).toEqual(real.map((x) => x.data));
+    virtual.forEach((x, i) => expect(x.valor).toBeCloseTo(real[i].valor, 2));
+    const { livro } = reproduzir(ops, semCdi);
+    expect(livro.quantidade('X')).toBe(130);
+    expect(livro.quantidade('Y')).toBe(50);
+    expect(livro.precoMedio('Y')).toBeCloseTo((1050 + 1.5) / 50);
+    expect(livro.caixa).toBeCloseTo(1000); // só a renda fixa, que no cenário é caixa
+    expect(depois.filter((o) => o.tipo === 'PROVENTO')).toHaveLength(0);
+  });
+
+  it('o que já está na fotografia não entra de novo', () => {
+    expect(movimentosReaisDepois({ movimentacoes: movs, ativos, rendaFixa: null, de: '2026-01-09', ate: '2026-01-09' })).toEqual([]);
   });
 });
 

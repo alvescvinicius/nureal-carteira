@@ -206,3 +206,157 @@ export function planoClone(a: {
   };
   return { operacoes: [aporte, ...compras], avisos, rendaFixaComoCaixa: rfCaixa };
 }
+
+/**
+ * Tudo o que aconteceu na carteira real DEPOIS da fotografia do clone (`de` exclusive até `ate`), como operações do
+ * cenário. Com elas, um cenário clonado sem estratégias anda junto com a carteira real e chega ao mesmo valor:
+ *  - compra na B3: entra o dinheiro (APORTE) e a compra, com a mesma quantidade, preço e taxas;
+ *  - venda na B3: a venda e o dinheiro saindo (RETIRADA), como na série da carteira real (o caixa real fica fora);
+ *  - desdobramento, grupamento, bonificação, frações e conversões: a posição do cenário é acertada para a quantidade e
+ *    o custo da carteira real, sem mexer no caixa (troca contábil pelo custo);
+ *  - renda fixa (B3 e, com `rendaFixa`, a lançada à mão): aplicações entram no caixa e resgates saem dele, já que no
+ *    cenário a renda fixa é caixa rendendo o % do CDI;
+ *  - proventos e amortizações ficam de fora, como no valor da carteira real.
+ */
+export function movimentosReaisDepois(a: {
+  movimentacoes: Movimentacao[];
+  ativos: Map<string, Ativo>;
+  rendaFixa: RendaFixaManual | null;
+  de: string;
+  ate: string;
+  precos?: TabelaPrecos;
+}): OperacaoVirtual[] {
+  const EPS = 1e-6;
+  const movs = a.movimentacoes.filter((m) => m.data <= a.ate);
+  const carteira = calcularCarteira(movs, a.ativos, new Map());
+  const tipoDe = (t: string): TipoAtivo => a.ativos.get(t)?.tipo ?? 'OUTRO';
+  const rv = (t: string) => !SEM_COTACAO.includes(tipoDe(t));
+  const validas = movs.filter((m) => m.categoria !== 'OUTRO' && !a.ativos.get(m.ticker)?.ignorado);
+
+  // Estado real ao fim de cada dia (último ponto do dia) por ativo de renda variável
+  const historico = new Map<string, { data: string; quantidade: number; custo: number }[]>();
+  for (const [t, h] of Object.entries(carteira.historicoPorAtivo)) {
+    if (rv(t)) historico.set(t, [...h].sort((x, y) => x.data.localeCompare(y.data)));
+  }
+  const estadoReal = (t: string, d: string) => {
+    let e = { quantidade: 0, custo: 0 };
+    for (const p of historico.get(t) ?? []) if (p.data <= d) e = p;
+    return e;
+  };
+
+  // Posição do cenário: começa igual à fotografia do clone (quantidade e custo reais em `de`)
+  const sim = new Map<string, { q: number; custo: number }>();
+  for (const t of historico.keys()) {
+    const e = estadoReal(t, a.de);
+    if (e.quantidade > EPS) sim.set(t, { q: e.quantidade, custo: e.custo });
+  }
+
+  // Dias com algo acontecendo depois da fotografia
+  const porDia = new Map<string, { negocios: Movimentacao[]; tickers: Set<string>; aporteRF: number; retiradaRF: number }>();
+  const dia = (d: string) => {
+    let x = porDia.get(d);
+    if (!x) porDia.set(d, (x = { negocios: [], tickers: new Set(), aporteRF: 0, retiradaRF: 0 }));
+    return x;
+  };
+  for (const [t, h] of historico) for (const p of h) if (p.data > a.de) dia(p.data).tickers.add(t);
+  for (const m of validas) {
+    if (m.data <= a.de) continue;
+    const negocio = m.categoria === 'COMPRA' || m.categoria === 'VENDA' || m.categoria === 'RESGATE';
+    if (!negocio || valorDe(m) === null) continue;
+    if (rv(m.ticker)) {
+      dia(m.data).negocios.push(m);
+      dia(m.data).tickers.add(m.ticker);
+    } else if (m.categoria === 'COMPRA') dia(m.data).aporteRF += valorDe(m)! + (m.taxas || 0);
+  }
+  // Resgates de renda fixa da B3: só a parte que estava em carteira (como na série real)
+  for (const v of carteira.vendas) {
+    if (v.data <= a.de || rv(v.ticker)) continue;
+    const coberto = v.quantidade > 0 ? Math.max(0, v.quantidade - (v.semPosicao ?? 0)) / v.quantidade : 1;
+    dia(v.data).retiradaRF += v.valorVenda * coberto;
+  }
+  if (a.rendaFixa) {
+    for (const t of a.rendaFixa.titulos) {
+      const regs = a.rendaFixa.registros.filter((r) => r.tituloId === t.id).sort((x, y) => x.data.localeCompare(y.data));
+      regs.forEach((r, i) => {
+        if (r.data <= a.de) return;
+        // CDI: cada registro é uma aplicação; MANUAL: o primeiro saldo e depois os aportes
+        const v = t.indexador === 'CDI' || i === 0 ? r.saldo : r.aporte;
+        if (v > 0) dia(r.data).aporteRF += v;
+        else if (v < 0) dia(r.data).retiradaRF += -v;
+      });
+    }
+  }
+
+  const out: OperacaoVirtual[] = [];
+  const motivo = 'Da carteira real';
+  for (const d of [...porDia.keys()].sort()) {
+    const x = porDia.get(d)!;
+    const compras: OperacaoVirtual[] = [];
+    const vendas: OperacaoVirtual[] = [];
+    const acertosVenda: OperacaoVirtual[] = [];
+    const acertosCompra: OperacaoVirtual[] = [];
+    const nomesCompra = new Set<string>();
+    const nomesVenda = new Set<string>();
+    for (const t of [...x.tickers].sort()) {
+      const s = sim.get(t) ?? { q: 0, custo: 0 };
+      const neg = x.negocios.filter((m) => m.ticker === t);
+      const cs = neg.filter((m) => m.categoria === 'COMPRA');
+      const vs = neg.filter((m) => m.categoria !== 'COMPRA');
+      const qC = cs.reduce((acc, m) => acc + Math.abs(m.quantidade), 0);
+      const vC = round2(cs.reduce((acc, m) => acc + valorDe(m)!, 0));
+      const tC = round2(cs.reduce((acc, m) => acc + (m.taxas || 0), 0));
+      if (qC > EPS && vC > 0) {
+        compras.push({ data: d, tipo: 'COMPRA', ticker: t, quantidade: qC, preco: vC / qC, valor: vC, taxas: tC, origem: 'CLONE', motivo });
+        nomesCompra.add(t);
+        s.q += qC;
+        s.custo += vC + tC;
+      }
+      const qV = vs.reduce((acc, m) => acc + Math.abs(m.quantidade), 0);
+      const q = Math.min(qV, s.q); // venda de algo que não estava nos extratos: só a parte conhecida
+      if (q > EPS) {
+        const vV = vs.reduce((acc, m) => acc + valorDe(m)!, 0);
+        const tV = vs.reduce((acc, m) => acc + (m.taxas || 0), 0);
+        const valor = Math.max(0.01, round2((vV * q) / qV));
+        vendas.push({ data: d, tipo: 'VENDA', ticker: t, quantidade: q, preco: vV / qV, valor, taxas: round2((tV * q) / qV), origem: 'CLONE', motivo });
+        nomesVenda.add(t);
+        s.custo = s.q - q > EPS ? s.custo * (1 - q / s.q) : 0;
+        s.q = s.q - q > EPS ? s.q - q : 0;
+      }
+      // Eventos sem dinheiro (desdobramento, bonificação, conversão...): acerta quantidade e custo pelos da carteira real
+      const alvo = estadoReal(t, d);
+      if (Math.abs(s.q - alvo.quantidade) > EPS) {
+        if (s.q > EPS) {
+          const valor = s.custo > 0 ? round2(s.custo) : round2(s.q * (a.precos?.em(t, d) ?? 0.01));
+          acertosVenda.push({ data: d, tipo: 'VENDA', ticker: t, quantidade: s.q, preco: valor / s.q, valor: Math.max(0.01, valor), taxas: 0, origem: 'CLONE', motivo: `${motivo}: ajuste de posição (evento na B3)` });
+        }
+        if (alvo.quantidade > EPS) {
+          const valor = alvo.custo > 0 ? round2(alvo.custo) : round2(alvo.quantidade * (a.precos?.em(t, d) ?? 0.01));
+          acertosCompra.push({
+            data: d, tipo: 'COMPRA', ticker: t, quantidade: alvo.quantidade, preco: valor / alvo.quantidade, valor: Math.max(0.01, valor), taxas: 0,
+            custo: round2(alvo.custo), origem: 'CLONE', motivo: `${motivo}: ajuste de posição (evento na B3)`,
+          });
+        }
+        s.q = alvo.quantidade;
+        s.custo = alvo.custo;
+      }
+      if (s.q > EPS) sim.set(t, s);
+      else sim.delete(t);
+    }
+
+    const soma = (l: OperacaoVirtual[], f: (o: OperacaoVirtual) => number) => l.reduce((acc, o) => acc + f(o), 0);
+    const saldoAcerto = soma(acertosVenda, (o) => o.valor) - soma(acertosCompra, (o) => o.valor);
+    const aporte = round2(soma(compras, (o) => o.valor + o.taxas) + x.aporteRF + Math.max(0, -saldoAcerto));
+    const retirada = round2(soma(vendas, (o) => o.valor - o.taxas) + x.retiradaRF + Math.max(0, saldoAcerto));
+    const lista = (s: Set<string>) => [...s].join(', ');
+    if (aporte > 0.005) {
+      const partes = [nomesCompra.size ? `compra de ${lista(nomesCompra)}` : '', x.aporteRF > 0.005 ? 'aplicação em renda fixa' : ''].filter(Boolean);
+      out.push({ data: d, tipo: 'APORTE', ticker: null, quantidade: 0, preco: null, valor: aporte, taxas: 0, origem: 'CLONE', motivo: `Dinheiro novo na carteira real${partes.length ? ` (${partes.join(' e ')})` : ''}` });
+    }
+    out.push(...compras, ...vendas, ...acertosVenda, ...acertosCompra);
+    if (retirada > 0.005) {
+      const partes = [nomesVenda.size ? `venda de ${lista(nomesVenda)}` : '', x.retiradaRF > 0.005 ? 'resgate de renda fixa' : ''].filter(Boolean);
+      out.push({ data: d, tipo: 'RETIRADA', ticker: null, quantidade: 0, preco: null, valor: retirada, taxas: 0, origem: 'CLONE', motivo: `Dinheiro que saiu da carteira real${partes.length ? ` (${partes.join(' e ')})` : ''}` });
+    }
+  }
+  return out;
+}

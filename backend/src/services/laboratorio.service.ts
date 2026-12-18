@@ -11,7 +11,7 @@ import {
   TabelaPrecos, TipoOpVirtual, variacaoAtivoPorJanela,
 } from '../domain/laboratorio';
 import { RegistroRF, TituloRF } from '../domain/rendaFixa';
-import { planoClone, prepararRendaFixa, RendaFixaManual, serieReal } from '../domain/serieReal';
+import { movimentosReaisDepois, planoClone, prepararRendaFixa, RendaFixaManual, serieReal } from '../domain/serieReal';
 import { hojeISO, round2 } from '../domain/util';
 import { env } from '../config/env';
 import { carregarContexto } from './carteira.service';
@@ -432,6 +432,11 @@ export interface NovaCarteira {
   fatias?: Record<string, ConfigFatia | null>;
   incluirRendaFixa?: boolean;
   buscarCotacoes?: boolean;
+  /**
+   * Cópia da carteira: traz também tudo o que a carteira real fez depois da data de início (compras com dinheiro novo,
+   * vendas, eventos da B3, renda fixa), para o cenário chegar ao valor de hoje da carteira real. Padrão: sim.
+   */
+  acompanharReal?: boolean;
 }
 
 /** Fatias pedidas por id de versão (o pedido pode citar uma versão antiga): devolve pela versão atual. */
@@ -470,9 +475,13 @@ export async function criarCarteira(d: NovaCarteira) {
 
   // Backtest no passado: garante o histórico antes de montar a carteira
   const ctx = await carregarContexto();
+  const acompanhar = d.origem === 'CLONE' && d.acompanharReal !== false;
   const posicoesReais = d.origem === 'CLONE'
-    ? calcularCarteira(ctx.movimentacoes.filter((m) => m.data <= dataInicio), ctx.ativos, new Map()).posicoes
-      .filter((p) => !['RENDA_FIXA', 'TESOURO'].includes(p.tipo)).map((p) => p.ticker)
+    ? [
+      ...calcularCarteira(ctx.movimentacoes.filter((m) => m.data <= dataInicio), ctx.ativos, new Map()).posicoes
+        .filter((p) => !['RENDA_FIXA', 'TESOURO'].includes(p.tipo)).map((p) => p.ticker),
+      ...(acompanhar ? tickersNegociadosDepois(ctx, dataInicio) : []),
+    ]
     : [];
   if (d.buscarCotacoes !== false && (tickersEstrategia.length || posicoesReais.length) && (dataInicio < hoje || tickersEstrategia.length)) {
     const r = await atualizarDadosMercado([...tickersEstrategia, ...posicoesReais], dataInicio, hoje, inicioCotacoes(dataInicio, configs));
@@ -480,6 +489,7 @@ export async function criarCarteira(d: NovaCarteira) {
   }
 
   let ops: OperacaoVirtual[];
+  let conferencia: Conferencia | null = null;
   if (d.origem === 'CLONE') {
     const [precos, cdi, rf] = await Promise.all([carregarPrecos(hoje), listarCdi(), d.incluirRendaFixa === false ? null : carregarRendaFixa()]);
     const plano = planoClone({
@@ -488,6 +498,11 @@ export async function criarCarteira(d: NovaCarteira) {
     });
     ops = plano.operacoes;
     avisos.push(...plano.avisos);
+    if (acompanhar) {
+      ops.push(...movimentosReaisDepois({ movimentacoes: ctx.movimentacoes, ativos: ctx.ativos, rendaFixa: rf, de: dataInicio, ate: hoje, precos }));
+      conferencia = conferirComReal(ops, ctx, rf, precos, cdi, d.caixaPctCdi ?? 100, hoje);
+      avisos.push(conferencia.aviso);
+    }
   } else {
     if (!(d.capitalInicial && d.capitalInicial > 0)) throw erro(400, 'Informe o capital inicial.');
     ops = [{ data: dataInicio, tipo: 'APORTE', ticker: null, quantidade: 0, preco: null, valor: d.capitalInicial, taxas: 0, origem: 'MANUAL', motivo: 'Capital inicial' }];
@@ -496,7 +511,86 @@ export async function criarCarteira(d: NovaCarteira) {
   const fatias = await fatiasPorVersao(d.fatias);
   const id = await gravarNovaCarteira({ ...d, dataInicio }, ops, versoes, fatias);
   const execucao = versoes.length ? await executar(id, hoje) : null;
-  return { id, avisos, execucao };
+  return { id, avisos, execucao, conferencia: conferencia && { cenario: conferencia.cenario, real: conferencia.real, diferenca: conferencia.diferenca } };
+}
+
+type Contexto = Awaited<ReturnType<typeof carregarContexto>>;
+
+/** Ativos de renda variável negociados na carteira real depois de `data` (precisam de cotações no cenário). */
+function tickersNegociadosDepois(ctx: Contexto, data: string): string[] {
+  return [...new Set(ctx.movimentacoes
+    .filter((m) => m.data > data && (m.categoria === 'COMPRA' || m.categoria === 'VENDA') && !['RENDA_FIXA', 'TESOURO'].includes(ctx.ativos.get(m.ticker)?.tipo ?? 'OUTRO'))
+    .map((m) => m.ticker))];
+}
+
+interface Conferencia {
+  cenario: number;
+  real: number;
+  diferenca: number;
+  aviso: string;
+}
+
+/**
+ * Valor de hoje do cenário só com as operações da carteira real (sem estratégias) contra o valor de hoje da carteira
+ * real. A diferença que sobra vem da renda fixa, que no cenário é caixa rendendo o % do CDI configurado.
+ */
+function conferirComReal(
+  ops: OperacaoVirtual[], ctx: Contexto, rf: RendaFixaManual | null, precos: TabelaPrecos, cdi: ObsCdi[], caixaPctCdi: number, hoje: string,
+): Conferencia {
+  const cenario = round2(serieVirtual(ops, criarIndiceCdi(cdi, caixaPctCdi), precos, hoje).at(-1)?.valor ?? 0);
+  const real = round2(serieReal({ movimentacoes: ctx.movimentacoes, ativos: ctx.ativos, precos, cdi, rendaFixa: rf, fim: hoje }).at(-1)?.valor ?? 0);
+  const diferenca = round2(cenario - real);
+  const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const aviso = Math.abs(diferenca) >= 1
+    ? `Sem estratégias, o cenário chega hoje a ${brl(cenario)} e a carteira real vale ${brl(real)} (diferença de ${brl(diferenca)}). ` +
+      `A diferença vem da renda fixa, que no cenário é caixa rendendo ${caixaPctCdi}% do CDI, e de ativos sem cotação recente.`
+    : `Sem estratégias, o cenário chega hoje a ${brl(cenario)}, o mesmo valor da carteira real.`;
+  return { cenario, real, diferenca, aviso };
+}
+
+/**
+ * Traz para um cenário copiado da carteira real tudo o que a carteira real fez depois da data de início (refaz essa
+ * parte a cada chamada: serve para cenários antigos e para depois de importar extratos novos). Com estratégias, o
+ * passado mudou: o que elas fizeram é apagado e refeito desde o início.
+ */
+export async function acompanharCarteiraReal(carteiraId: number) {
+  const hoje = hojeISO();
+  const cv = await buscarCarteira(carteiraId);
+  if (cv.origem !== 'CLONE') throw erro(400, 'Só cenários copiados da carteira real acompanham a carteira real.');
+  const opsAtuais = await listarOps(carteiraId);
+  const daReal = opsAtuais.some((o) => o.origem === 'CLONE' && o.data === cv.dataInicio && /carteira real/i.test(o.motivo ?? ''));
+  if (!daReal) throw erro(400, 'Este cenário foi copiado de outro cenário, não da carteira real.');
+  const avisos: string[] = [];
+  const ctx = await carregarContexto();
+  const novos = tickersNegociadosDepois(ctx, cv.dataInicio);
+  if (novos.length) avisos.push(...(await atualizarDadosMercado(novos, cv.dataInicio, hoje)).avisos);
+  const [precos, cdi, rfManual] = await Promise.all([carregarPrecos(hoje), listarCdi(), carregarRendaFixa()]);
+  // A renda fixa lançada à mão entrou no clone? Descobre pelo aporte da fotografia.
+  const aporteFoto = opsAtuais.find((o) => o.origem === 'CLONE' && o.tipo === 'APORTE' && o.data === cv.dataInicio)?.valor ?? 0;
+  const foto = (rf: RendaFixaManual | null) => {
+    try {
+      return planoClone({ movimentacoes: ctx.movimentacoes, ativos: ctx.ativos, precos, cotacoesAtuais: ctx.cotacoes, cdi, rendaFixa: rf, data: cv.dataInicio, hoje, caixaExtra: 0 }).operacoes[0].valor;
+    } catch {
+      return 0;
+    }
+  };
+  const rf = Math.abs(foto(rfManual) - aporteFoto) <= Math.abs(foto(null) - aporteFoto) ? rfManual : null;
+  const depois = movimentosReaisDepois({ movimentacoes: ctx.movimentacoes, ativos: ctx.ativos, rendaFixa: rf, de: cv.dataInicio, ate: hoje, precos });
+  const comEstrategias = ativas(cv).length > 0 || opsAtuais.some((o) => o.origem === 'ESTRATEGIA');
+  await emTransacao(async (c) => {
+    await buscarCarteira(carteiraId, c, true);
+    await c.query("DELETE FROM operacoes_virtuais WHERE carteira_id = ? AND origem = 'CLONE' AND data > ?", [carteiraId, cv.dataInicio]);
+    await inserirOps(c, carteiraId, depois);
+    if (comEstrategias) await apagarExecucao(c, carteiraId);
+  });
+  const base = [...opsAtuais.filter((o) => o.origem !== 'ESTRATEGIA' && !(o.origem === 'CLONE' && o.data > cv.dataInicio)), ...depois];
+  const conferencia = conferirComReal(base, ctx, rf, precos, cdi, cv.caixaPctCdi, hoje);
+  avisos.push(conferencia.aviso);
+  const execucao = ativas(cv).length ? await executar(carteiraId, hoje) : null;
+  return {
+    operacoes: depois.length, refeito: comEstrategias, avisos, execucao,
+    conferencia: { cenario: conferencia.cenario, real: conferencia.real, diferenca: conferencia.diferenca },
+  };
 }
 
 /** Grava um cenário novo com as operações iniciais e as estratégias (todas valendo desde a data de início). */

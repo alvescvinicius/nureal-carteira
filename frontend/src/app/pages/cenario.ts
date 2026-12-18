@@ -20,7 +20,7 @@ import { baixarArquivo, Coluna, copiarTexto, dataBr as dataTxt, nomeArquivo, num
 import { EvolucaoAtivosComponent, indiceBase, PrecosOperacoesComponent, recortarPeriodo, ResultadoAtivosComponent } from '../shared/evolucao-ativos.component';
 
 const NOME_OP: Record<TipoOpVirtual, string> = { APORTE: 'Aporte', RETIRADA: 'Retirada', COMPRA: 'Compra', VENDA: 'Venda', PROVENTO: 'Provento' };
-const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual', ESTRATEGIA: 'Estratégia', CLONE: 'Clone' };
+const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual', ESTRATEGIA: 'Estratégia', CLONE: 'Carteira real' };
 
 @Component({
   selector: 'app-cenario',
@@ -38,6 +38,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
           <button class="btn" type="button" (click)="comparar()">Comparar com a real</button>
           <button class="btn" type="button" (click)="verProposta()">Aplicar na carteira real</button>
           <button class="btn" type="button" (click)="abrirEdicao()">Editar</button>
+          @if (v.carteira.origem === 'CLONE') { <button class="btn" type="button" (click)="acompanharReal()" [disabled]="ocupado()" title="Traz as compras, vendas e eventos da carteira real depois da data de início">Atualizar com a carteira real</button> }
           @if (v.carteira.origem === 'CLONE') { <button class="btn" type="button" (click)="tornarFicticio()" [disabled]="ocupado()" title="As posições copiadas da carteira viram operações editáveis">Tornar fictício</button> }
           <button class="btn" type="button" (click)="duplicar()" [disabled]="ocupado()">Duplicar</button>
           <button class="btn" type="button" (click)="arquivar(!v.carteira.arquivada)">{{ v.carteira.arquivada ? 'Desarquivar' : 'Arquivar' }}</button>
@@ -129,7 +130,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
               <select aria-label="Feitas por" style="width: 100%; margin-bottom: 4px" #fl (change)="filtroLivro.set(fl.value)">
                 <option value="todas" [selected]="filtroLivro() === 'todas'">Feitas por todos</option>
                 <option value="MANUAL" [selected]="filtroLivro() === 'MANUAL'">Só as manuais</option>
-                @if (v.carteira.origem === 'CLONE') { <option value="CLONE" [selected]="filtroLivro() === 'CLONE'">Posições clonadas</option> }
+                @if (v.carteira.origem === 'CLONE') { <option value="CLONE" [selected]="filtroLivro() === 'CLONE'">Da carteira real</option> }
                 @for (e of v.estrategias; track e.id) { <option [value]="'e' + e.id" [selected]="filtroLivro() === 'e' + e.id">E{{ e.estrategiaId }} {{ e.nome }}</option> }
               </select>
             }
@@ -196,7 +197,9 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
           <p>{{ descricao() }}</p>
           @if (v.carteira.descricao) { <p>{{ v.carteira.descricao }}</p> }
           @if (v.carteira.origem === 'CLONE') {
-            <p class="suave">É uma fotografia da carteira real em {{ v.carteira.dataInicio | dataBr }}: não muda ao importar extratos. As posições mantêm o preço médio real, e a rentabilidade conta a partir do valor de mercado daquele dia.</p>
+            <p class="suave">Começa com a carteira real de {{ v.carteira.dataInicio | dataBr }} e segue o que ela fez depois: compras com dinheiro novo, vendas, desdobramentos e renda fixa. Sem estratégias, chega ao valor de hoje da carteira real. As posições mantêm o preço médio real.</p>
+            <button class="btn" style="width: 100%; margin-bottom: 8px" type="button" (click)="acompanharReal()" [disabled]="ocupado()">Atualizar com a carteira real</button>
+            <p class="pequeno suave">Use depois de importar extratos novos. Com estratégias, elas são refeitas desde o começo.</p>
             <button class="btn" style="width: 100%" type="button" (click)="tornarFicticio()" [disabled]="ocupado()">Tornar fictício</button>
             <p class="pequeno suave">As posições copiadas viram operações suas, que você edita ou exclui à vontade. Nada muda nos valores.</p>
           }
@@ -565,6 +568,7 @@ export class CenarioPage {
       ...(livro ? [{ rotulo: 'Copiar operações', fn: () => this.copiarLivro() }, { rotulo: 'Baixar operações (CSV)', fn: () => this.baixarLivro() }] : []),
       ...(this.temAtivas() ? [{ rotulo: 'Refazer desde o começo', detalhe: 'Roda as estratégias de novo', fn: () => this.reprocessar(), desabilitada: this.ocupado() }] : []),
       { rotulo: 'Editar cenário', fn: () => this.abrirEdicao() },
+      ...(c.origem === 'CLONE' ? [{ rotulo: 'Atualizar com a carteira real', detalhe: 'Traz compras, vendas e eventos depois do início', fn: () => this.acompanharReal(), desabilitada: this.ocupado() }] : []),
       ...(c.origem === 'CLONE' ? [{ rotulo: 'Tornar fictício', detalhe: 'As posições copiadas da carteira viram editáveis', fn: () => this.tornarFicticio(), desabilitada: this.ocupado() }] : []),
       { rotulo: 'Duplicar cenário', detalhe: 'Cópia com as mesmas estratégias e operações', fn: () => this.duplicar(), desabilitada: this.ocupado() },
       { rotulo: 'Sobre este cenário', fn: () => this.folha.set('sobre') },
@@ -934,6 +938,12 @@ export class CenarioPage {
     );
     if (ok) this.edOp.set(null);
   }
+  protected async acompanharReal() {
+    if (this.temAtivas() && !(await this.tela.confirmar('Atualizar com a carteira real?', 'O que a carteira real fez depois da data de início entra no cenário. Como o passado muda, as operações das estratégias são refeitas desde o começo.', 'Atualizar e refazer', false))) return;
+    this.folha.set(null);
+    await this.acao(() => this.lab.acompanharReal(Number(this.id())), (r) => `${r.operacoes} operação(ões) da carteira real no cenário${r.refeito ? ', estratégias refeitas' : ''}. ${r.avisos.join(' ')}`.trim());
+  }
+
   protected async tornarFicticio() {
     if (!(await this.tela.confirmar('Tornar este cenário fictício?', 'As posições copiadas da carteira real viram operações suas: dá para mudar quantidade, preço e data, ou excluir. Os valores de agora não mudam.', 'Tornar fictício', false))) return;
     this.folha.set(null);

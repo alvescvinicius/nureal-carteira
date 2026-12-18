@@ -101,7 +101,10 @@ import { ExplicacaoComponent } from '../shared/explicacao.component';
           }
           <div class="campo"><label for="c-data">Data de início</label><input id="c-data" type="date" [max]="hoje" [value]="nc().dataInicio" #d (input)="setNc('dataInicio', d.value)" /></div>
         </div>
-        @if (nc().origem === 'CLONE') { <label class="check" style="margin-top: 12px"><input type="checkbox" [checked]="nc().rf" (change)="setNc('rf', !nc().rf)" /> Incluir a renda fixa como caixa</label> }
+        @if (nc().origem === 'CLONE') {
+          <label class="check" style="margin-top: 12px"><input type="checkbox" [checked]="nc().real" (change)="setNc('real', !nc().real)" /> Trazer o que a carteira fez depois do início (compras, vendas e eventos da B3)</label>
+          <label class="check" style="margin-top: 8px"><input type="checkbox" [checked]="nc().rf" (change)="setNc('rf', !nc().rf)" /> Incluir a renda fixa como caixa</label>
+        }
         <div class="campo" style="margin-top: 14px"><label>Estratégias (nenhuma = operar à mão)</label>
           <ul class="lista">
             @for (s of estrategias.value() ?? []; track s.id) {
@@ -262,7 +265,7 @@ export class LaboratorioPage {
   });
 
   /* ---- novo cenário ---- */
-  protected readonly nc = signal({ nome: '', origem: 'ZERADA', dataInicio: hojeISO(), capital: '250000', extra: '0', rf: true, cdi: '100', custo: '0', carencia: '0' });
+  protected readonly nc = signal({ nome: '', origem: 'ZERADA', dataInicio: hojeISO(), capital: '250000', extra: '0', rf: true, real: true, cdi: '100', custo: '0', carencia: '0' });
   protected readonly estrategiasNc = signal<number[]>([]);
   protected alternarEstrategiaNc(versaoId: number) {
     this.estrategiasNc.update((l) => (l.includes(versaoId) ? l.filter((x) => x !== versaoId) : [...l, versaoId]));
@@ -297,6 +300,7 @@ export class LaboratorioPage {
         capitalInicial: f.origem === 'ZERADA' ? Number(f.capital) : undefined,
         caixaExtra: f.origem === 'CLONE' ? Number(f.extra) || 0 : undefined,
         incluirRendaFixa: f.rf,
+        acompanharReal: f.origem === 'CLONE' ? f.real : undefined,
         caixaPctCdi: Number(f.cdi) || 0,
         custoOperacaoPct: Number(f.custo) || 0,
         carenciaVendaDias: Math.max(0, Math.round(Number(f.carencia) || 0)),

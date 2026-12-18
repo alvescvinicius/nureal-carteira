@@ -106,6 +106,7 @@ laboratorioRoutes.post('/carteiras', async (req, res) => {
       fatias: z.record(z.string(), fatia.nullable()).optional(),
       incluirRendaFixa: z.boolean().optional(),
       buscarCotacoes: z.boolean().optional(),
+      acompanharReal: z.boolean().optional(),
     }),
     req.body,
   );
@@ -181,6 +182,11 @@ laboratorioRoutes.put('/carteiras/:id/operacoes/:opId', async (req, res) => {
 /** Cenário copiado da carteira real vira fictício: as posições copiadas passam a ser operações editáveis. */
 laboratorioRoutes.post('/carteiras/:id/tornar-ficticio', async (req, res) => {
   res.json(await lab.tornarFicticio(validar(id, req.params.id)));
+});
+
+/** Cenário copiado da carteira real: traz (de novo) tudo o que a carteira real fez depois da data de início. */
+laboratorioRoutes.post('/carteiras/:id/acompanhar-real', async (req, res) => {
+  res.json(await lab.acompanharCarteiraReal(validar(id, req.params.id)));
 });
 
 /** `?refazer=true`: recalcula as estratégias sem a operação excluída. */
