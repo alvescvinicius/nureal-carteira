@@ -106,19 +106,3 @@ describe('base local primeiro', () => {
     expect(cobertura).toBe('2026-01-01');
   });
 });
-
-describe('Yahoo em servidor', () => {
-  it('429 sem sessão: pega cookie e crumb e tenta de novo', async () => {
-    const urls: string[] = [];
-    const f = async (u: string, init?: RequestInit) => {
-      urls.push(u);
-      if (u.startsWith('https://fc.yahoo.com')) return new Response('', { status: 404, headers: { 'set-cookie': 'A3=abc; Domain=.yahoo.com' } });
-      if (u.includes('getcrumb')) return new Response('CRUMB1', { status: 200 });
-      if (u.includes('crumb=CRUMB1') && (init?.headers as Record<string, string>).Cookie === 'A3=abc') return yahooChart(['2026-12-17'], 39);
-      return new Response('Too Many Requests', { status: 429 });
-    };
-    const { cotacaoYahoo } = await import('../src/services/yahoo');
-    expect(await cotacaoYahoo('PETR4', f as unknown as typeof fetch)).toBe(39);
-    expect(urls.filter((u) => u.includes('chart'))).toHaveLength(2);
-  });
-});

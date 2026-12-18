@@ -32,56 +32,20 @@ interface RespostaChart {
   };
 }
 
-const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36';
-
-/*
- * Sessão do Yahoo: de servidores (datacenter) ele recusa com 429 quem chega sem o cookie de consentimento e o "crumb".
- * Pega os dois uma vez (como fazem as bibliotecas yfinance) e reaproveita por 6 h.
- */
-let sessao: { cookie: string; crumb: string; em: number } | null = null;
-const SESSAO_MS = 6 * 3600_000;
-
-async function obterSessao(fetchFn: Fetch): Promise<typeof sessao> {
-  if (sessao && Date.now() - sessao.em < SESSAO_MS) return sessao;
-  try {
-    const r1 = await fetchFn('https://fc.yahoo.com/', { headers: { 'User-Agent': UA }, redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) });
-    const cookies = (r1.headers.getSetCookie?.() ?? [r1.headers.get('set-cookie') ?? '']).map((c) => c.split(';')[0]).filter(Boolean).join('; ');
-    if (!cookies) return null;
-    const r2 = await fetchFn('https://query1.finance.yahoo.com/v1/test/getcrumb', { headers: { 'User-Agent': UA, Cookie: cookies }, signal: AbortSignal.timeout(TIMEOUT_MS) });
-    const crumb = r2.ok ? (await r2.text()).trim() : '';
-    if (!crumb || crumb.includes('<')) return null;
-    sessao = { cookie: cookies, crumb, em: Date.now() };
-    return sessao;
-  } catch {
-    return null;
-  }
-}
-
-async function pedir(url: string, fetchFn: Fetch, s: typeof sessao): Promise<Response> {
+async function chamar(url: string, fetchFn: Fetch): Promise<RespostaChart> {
+  if (Date.now() < pausadoAte) throw new ErroYahooGeral('Yahoo Finance recusou consultas (limite); em pausa por alguns minutos.');
   const vez = fila.then(async () => {
     const espera = ultima + INTERVALO_MS - Date.now();
     if (espera > 0 && fetchFn === fetch) await dormir(espera);
     ultima = Date.now();
-    const u = s ? `${url}&crumb=${encodeURIComponent(s.crumb)}` : url;
-    return fetchFn(u, {
-      headers: { 'User-Agent': UA, Accept: 'application/json', ...(s ? { Cookie: s.cookie } : {}) },
+    return fetchFn(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36', Accept: 'application/json' },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   });
   fila = vez.catch(() => undefined);
-  return vez;
-}
-
-async function chamar(url: string, fetchFn: Fetch): Promise<RespostaChart> {
-  if (Date.now() < pausadoAte) throw new ErroYahooGeral('Yahoo Finance recusou consultas (limite); em pausa por alguns minutos.');
-  let resp = await pedir(url, fetchFn, sessao);
-  // Recusa sem sessão (comum em servidores): pega cookie + crumb e tenta uma vez de novo
-  if (resp.status === 429 || resp.status === 401) {
-    sessao = null;
-    const s = await obterSessao(fetchFn);
-    if (s) resp = await pedir(url, fetchFn, s);
-  }
-  if (resp.status === 429 || resp.status === 401) {
+  const resp = await vez;
+  if (resp.status === 429) {
     pausadoAte = Date.now() + PAUSA_429_MS;
     throw new ErroYahooGeral('Yahoo Finance recusou consultas (limite); em pausa por 10 minutos.');
   }
