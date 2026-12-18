@@ -6,6 +6,7 @@ import { registrarSnapshotHoje } from './carteira.service';
 import { salvarCdi } from './rendaFixa.service';
 import { Fonte, fontesPara, temFonte, tokenDe } from './fontes.service';
 import { cotacaoYahoo, ErroYahooGeral, historicoYahoo } from './yahoo';
+import { cotacaoBolsai, ErroBolsaiGeral, historicoBolsai } from './bolsai';
 
 /** Token da brapi da fonte em uso (cada fonte da tela pode ter o seu); sem fonte, o BRAPI_TOKEN do .env. */
 const tokenCtx = new AsyncLocalStorage<string>();
@@ -479,7 +480,7 @@ export async function atualizarCotacoes(tickers: string[], fetchFn: Fetch = fetc
   for (const f of fontes) {
     if (!pendentes.length) break;
     try {
-      const r = f.tipo === 'brapi' ? await comToken(f, () => atualizarCotacoesBrapi(pendentes, fetchFn)) : await cotacoesYahoo(pendentes, fetchFn);
+      const r = f.tipo === 'brapi' ? await comToken(f, () => atualizarCotacoesBrapi(pendentes, fetchFn)) : await cotacoesUmaAUma(f, pendentes, fetchFn);
       res.atualizadas.push(...r.atualizadas.map((a) => ({ ...a, fonte: f.nome })));
       for (const x of r.falhas) if (x.erro !== 'não consultado') erroPorAtivo.set(x.ticker, `${f.nome}: ${x.erro}`);
       if (r.interrompidoPor) gerais.push(`${f.nome}: ${r.interrompidoPor}`);
@@ -496,26 +497,41 @@ export async function atualizarCotacoes(tickers: string[], fetchFn: Fetch = fetc
   return res;
 }
 
-async function cotacoesYahoo(tickers: string[], fetchFn: Fetch): Promise<ResultadoCotacoes> {
+/** Fontes sem consulta em lote (Yahoo, bolsai): um ativo por vez. */
+async function cotacoesUmaAUma(f: Fonte, tickers: string[], fetchFn: Fetch): Promise<ResultadoCotacoes> {
   const r: ResultadoCotacoes = { atualizadas: [], falhas: [] };
   for (const t of tickers) {
     try {
-      const preco = await cotacaoYahoo(t, fetchFn);
+      const preco = await cotacaoDe(f, t, fetchFn);
       if (preco === null) {
-        r.falhas.push({ ticker: t, erro: 'sem preço no Yahoo' });
+        r.falhas.push({ ticker: t, erro: `sem preço em ${f.nome}` });
         continue;
       }
-      await repo.salvarCotacao(t, preco, 'yahoo');
+      await repo.salvarCotacao(t, preco, f.tipo);
       r.atualizadas.push({ ticker: t, preco });
     } catch (e) {
-      if (e instanceof ErroYahooGeral) {
-        r.interrompidoPor = e.message;
+      if (erroGeral(e)) {
+        r.interrompidoPor = (e as Error).message;
         break;
       }
       r.falhas.push({ ticker: t, erro: msgErro(e) });
     }
   }
   return r;
+}
+
+const erroGeral = (e: unknown) => e instanceof ErroGeral || e instanceof ErroYahooGeral || e instanceof ErroBolsaiGeral;
+
+function cotacaoDe(f: Fonte, t: string, fetchFn: Fetch): Promise<number | null> {
+  if (f.tipo === 'bolsai') return cotacaoBolsai(t, tokenDe(f), fetchFn);
+  if (f.tipo === 'yahoo') return cotacaoYahoo(t, fetchFn);
+  return comToken(f, async () => (await buscarLote([t], fetchFn, dormir)).get(t) ?? null);
+}
+
+async function historicoDe(f: Fonte, t: string, de: string | null, ate: string, fetchFn: Fetch): Promise<{ pontos: { data: string; preco: number }[]; limitado: boolean }> {
+  if (f.tipo === 'brapi') return comToken(f, () => historicoBrapiTicker(t, de, ate, fetchFn));
+  if (f.tipo === 'bolsai') return { pontos: await historicoBolsai(t, de, ate, tokenDe(f), fetchFn), limitado: false };
+  return { pontos: await historicoYahoo(t, de, ate, fetchFn), limitado: false };
 }
 
 const dia = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -569,9 +585,7 @@ export async function atualizarHistorico(tickers: string[], inicio: string | nul
       for (const f of fontes) {
         if (foraDoAr.has(f.id)) continue;
         try {
-          const h = f.tipo === 'brapi'
-            ? await comToken(f, () => historicoBrapiTicker(t, lac.de, ate, fetchFn))
-            : { pontos: await historicoYahoo(t, lac.de, ate, fetchFn), limitado: false };
+          const h = await historicoDe(f, t, lac.de, ate, fetchFn);
           const pontos = h.pontos.filter((p) => (!lac.de || p.data >= lac.de) && p.data <= ate);
           if (pontos.length) {
             await repo.salvarHistoricoCotacoes(t, pontos, f.tipo);
@@ -586,7 +600,7 @@ export async function atualizarHistorico(tickers: string[], inicio: string | nul
           cortada = true;
           if (pontos.length) ate = dia(pontos.map((p) => p.data).sort()[0], -1); // a próxima fonte cobre só o que faltou
         } catch (e) {
-          if (e instanceof ErroGeral || e instanceof ErroYahooGeral) foraDoAr.set(f.id, `${f.nome}: ${e.message}`);
+          if (erroGeral(e)) foraDoAr.set(f.id, `${f.nome}: ${e.message}`);
           else erros.push(`${f.nome}: ${msgErro(e)}`);
         }
       }
@@ -609,18 +623,14 @@ export async function testarFonte(f: Fonte, ticker = 'PETR4', fetchFn: Fetch = f
     cotacao: { ok: false }, historico: { ok: false }, ms: 0,
   };
   try {
-    const preco = f.tipo === 'brapi'
-      ? (await comToken(f, () => buscarLote([ticker], fetchFn, dormir))).get(ticker) ?? null
-      : await cotacaoYahoo(ticker, fetchFn);
+    const preco = await cotacaoDe(f, ticker, fetchFn);
     resultado.cotacao = preco ? { ok: true, preco } : { ok: false, erro: 'sem preço na resposta' };
   } catch (e) {
     resultado.cotacao = { ok: false, erro: msgErro(e) };
   }
   try {
     const de = dia(hoje, -10);
-    const pontos = f.tipo === 'brapi'
-      ? (await comToken(f, () => historicoBrapiTicker(ticker, de, hoje, fetchFn))).pontos
-      : await historicoYahoo(ticker, de, hoje, fetchFn);
+    const { pontos } = await historicoDe(f, ticker, de, hoje, fetchFn);
     resultado.historico = pontos.length ? { ok: true, pontos: pontos.length } : { ok: false, erro: 'sem dados históricos' };
   } catch (e) {
     resultado.historico = { ok: false, erro: msgErro(e) };

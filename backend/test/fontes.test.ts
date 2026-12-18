@@ -106,3 +106,20 @@ describe('base local primeiro', () => {
     expect(cobertura).toBe('2026-01-01');
   });
 });
+
+describe('bolsai', () => {
+  it('Yahoo recusa: a bolsai traz o preço', async () => {
+    fontes.push({ id: 3, tipo: 'bolsai', nome: 'bolsai', token: 'k', ativa: true, ordem: 30, usarCotacao: true, usarHistorico: true });
+    fontes[0].ativa = false;
+    const heads: string[] = [];
+    const f = async (u: string, init?: RequestInit) => {
+      if (u.includes('yahoo')) return new Response('Too Many Requests', { status: 429 });
+      heads.push((init?.headers as Record<string, string>)['X-API-Key']);
+      return json(200, { ticker: 'PETR4', price: 40.09 });
+    };
+    const r = await atualizarCotacoes(['PETR4'], f as unknown as typeof fetch);
+    expect(r.atualizadas[0]).toMatchObject({ preco: 40.09, fonte: 'bolsai' });
+    expect(heads[0]).toBe('tok');
+    fontes.pop();
+  });
+});
