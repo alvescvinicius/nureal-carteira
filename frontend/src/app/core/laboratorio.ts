@@ -445,6 +445,8 @@ export interface ConfigBacktest {
   parametros?: Record<string, unknown>;
   /** Fatia do patrimônio de cada estratégia, por id (versão). */
   fatias?: Record<string, ConfigFatia | null>;
+  /** Ativos em que todas as estratégias podem comprar (vazio = a lista de cada uma). */
+  ativos?: string[];
 }
 
 export interface CandidataOtimizacao {
