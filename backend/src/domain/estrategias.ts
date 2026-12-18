@@ -90,6 +90,10 @@ export interface Campo {
   efeito?: string;
   /** Valores típicos para "testar valores" (efeito do parâmetro no backtest). */
   sugestoes?: number[];
+  /** Botões − / + : quanto cada toque muda e os limites (sem isso: passo pelo sufixo, mínimo 0). */
+  passo?: number;
+  minimo?: number;
+  maximo?: number;
 }
 
 /** A estratégia em português, com os parâmetros dela: o que faz, um exemplo com números e cuidados. */
@@ -382,7 +386,7 @@ const vendaEscalonada: DefinicaoEstrategia<ParamsEscalonada> = {
     { chave: 'gatilhoInicial', rotulo: 'Primeiro degrau', tipo: 'numero', sufixo: '% sobre o preço médio', efeito: 'Maior = espera uma alta maior antes de começar a vender.', sugestoes: [2, 4, 6, 10, 15, 20] },
     { chave: 'incremento', rotulo: 'Distância entre degraus', tipo: 'numero', sufixo: 'p.p.', efeito: 'Maior = degraus mais espaçados, vende menos vezes na mesma alta.', sugestoes: [1, 2, 3, 5, 10] },
     { chave: 'percentualVenda', rotulo: 'Venda por degrau', tipo: 'numero', sufixo: '% da posição', efeito: 'Maior = realiza mais rápido e fica com menos do ativo na alta.', sugestoes: [10, 20, 25, 33, 50, 100] },
-    { chave: 'reinicio', rotulo: 'Reiniciar degraus abaixo de', tipo: 'numero', sufixo: '% sobre o preço médio' },
+    { chave: 'reinicio', rotulo: 'Reiniciar degraus abaixo de', tipo: 'numero', sufixo: '% sobre o preço médio', minimo: -100 },
     { chave: 'recompraQueda', rotulo: 'Recomprar após queda de', tipo: 'numero', sufixo: '% (0 = não recompra)', efeito: 'Maior = só recompra em recuos fundos; 0 = o dinheiro das vendas fica em caixa.', sugestoes: [0, 3, 5, 8, 10, 15] },
     {
       chave: 'montarPosicao', rotulo: 'Montar posição inicial', tipo: 'numero', sufixo: '% do patrimônio por ativo',
@@ -735,7 +739,7 @@ const aportes: DefinicaoEstrategia<ParamsAportes> = {
   },
   campos: [
     { chave: 'valorMensal', rotulo: 'Aporte mensal', tipo: 'numero', sufixo: 'R$', ajuda: '0 = sem aporte mensal.', efeito: 'Maior = mais dinheiro novo todo mês (o resultado em R$ cresce; a rentabilidade não conta o aporte).', sugestoes: [0, 500, 1000, 2000, 5000] },
-    { chave: 'diaDoMes', rotulo: 'A partir do dia', tipo: 'numero', ajuda: 'Aporta no primeiro pregão a partir desse dia do mês (ex.: dia do salário).' },
+    { chave: 'diaDoMes', rotulo: 'A partir do dia', tipo: 'numero', minimo: 1, maximo: 28, ajuda: 'Aporta no primeiro pregão a partir desse dia do mês (ex.: dia do salário).' },
     { chave: 'extraValor', rotulo: 'Aporte estratégico', tipo: 'numero', sufixo: 'R$', ajuda: 'Valor maior, de vez em quando. 0 = sem.', sugestoes: [0, 5000, 10000, 20000, 50000] },
     {
       chave: 'extraQuando', rotulo: 'Aporte estratégico quando', tipo: 'opcao',
@@ -745,7 +749,7 @@ const aportes: DefinicaoEstrategia<ParamsAportes> = {
         { valor: 'QUEDA', rotulo: 'Quando um ativo da alocação cair do topo' },
       ],
     },
-    { chave: 'extraMes', rotulo: 'Mês do aporte estratégico', tipo: 'numero', sufixo: '1 a 12', ajuda: 'Para "todo ano, num mês". 12 = dezembro.' },
+    { chave: 'extraMes', rotulo: 'Mês do aporte estratégico', tipo: 'numero', sufixo: '1 a 12', minimo: 1, maximo: 12, ajuda: 'Para "todo ano, num mês". 12 = dezembro.' },
     { chave: 'extraData', rotulo: 'Data do aporte estratégico', tipo: 'data', ajuda: 'Para "uma vez, numa data".' },
     { chave: 'extraQueda', rotulo: 'Queda que dispara o aporte estratégico', tipo: 'numero', sufixo: '% do topo', efeito: 'Menor = aporta em quedas menores (mais vezes); maior = só em quedas fortes.', sugestoes: [5, 10, 15, 20, 30] },
     {
@@ -899,7 +903,7 @@ const forcaDoMovimento: DefinicaoEstrategia<ParamsForca> = {
     { chave: 'janela', rotulo: 'Medir o movimento em', tipo: 'numero', sufixo: 'pregões', ajuda: '5 ≈ 1 semana, 21 ≈ 1 mês.', efeito: 'Menor = pega movimentos rápidos; maior = movimentos que se formam aos poucos.', sugestoes: [3, 5, 10, 21] },
     { chave: 'variacao', rotulo: 'Queda ou alta mínima', tipo: 'numero', sufixo: '%', efeito: 'Maior = só age em movimentos grandes.', sugestoes: [2, 3, 5, 8] },
     {
-      chave: 'forca', rotulo: 'Força mínima', tipo: 'numero', sufixo: 'x o normal',
+      chave: 'forca', rotulo: 'Força mínima', tipo: 'numero', sufixo: 'x o normal', passo: 0.1,
       ajuda: '1 = movimento comum para o ativo; 2 = forte; 3 = raro.', efeito: 'Maior = menos operações, só em movimentos fora do comum.', sugestoes: [1, 1.5, 2, 2.5, 3],
     },
     { chave: 'base', rotulo: 'Oscilação normal medida em', tipo: 'numero', sufixo: 'pregões antes do movimento', efeito: 'Maior = régua mais estável; menor = se adapta mais rápido ao momento do ativo.', sugestoes: [20, 40, 60] },

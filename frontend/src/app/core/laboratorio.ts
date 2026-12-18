@@ -19,6 +19,10 @@ export interface Campo {
   efeito?: string;
   /** Valores típicos para testar o efeito no backtest. */
   sugestoes?: number[];
+  /** Botões − / + : quanto cada toque muda e os limites (sem isso: passo pelo sufixo, mínimo 0). */
+  passo?: number;
+  minimo?: number;
+  maximo?: number;
 }
 
 export interface Explicacao {

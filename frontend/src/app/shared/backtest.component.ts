@@ -104,6 +104,14 @@ const ESPERA_MS = 800;
 
     @if (aberta(); as e) {
       <app-folha [titulo]="e.nome" (fechar)="editando.set(null)">
+        <div class="placar placar-folha" aria-live="polite" [class.velho]="velho()">
+          @if (r(); as x) {
+            <div><span>Com estratégias</span><strong [class]="cls(x.comEstrategias.metricas?.rentabilidade)">{{ x.comEstrategias.metricas?.rentabilidade | pct: true }}</strong></div>
+            <div><span>Sem estratégias</span><strong>{{ x.semEstrategias.metricas?.rentabilidade | pct: true }}</strong></div>
+            <div><span>CDI</span><strong>{{ x.comEstrategias.metricas?.cdiPeriodo | pct: true }}</strong></div>
+          } @else { <div><span>Resultado</span><strong>{{ rodando() ? 'Simulando…' : '—' }}</strong></div> }
+          @if (velho()) { <span class="calculando">simulando…</span> }
+        </div>
         @if (e.tipo; as t) {
           <app-parametros [campos]="t.campos" [valor]="e.parametros" (valorChange)="ajustar(e.versaoId, $event)" />
           <app-explicacao [tipo]="t.tipo" [parametros]="e.parametros" [compacto]="true" />
@@ -137,13 +145,7 @@ const ESPERA_MS = 800;
           }
           @if (!e.noCenario) { <li><button type="button" class="perigo" (click)="tirar(e.versaoId)">Tirar da simulação</button></li> }
         </ul>
-        <div rodape class="rodape-placar" [class.velho]="velho()">
-          @if (r(); as x) {
-            <div class="faixa"><div><span>Com estratégias</span><b [class]="cls(x.comEstrategias.metricas?.rentabilidade)">{{ velho() ? '…' : (x.comEstrategias.metricas?.rentabilidade | pct: true) }}</b></div>
-              <div><span>Sem</span><b>{{ x.semEstrategias.metricas?.rentabilidade | pct: true }}</b></div></div>
-          }
-          <button class="btn btn-primario" type="button" (click)="editando.set(null)">Pronto</button>
-        </div>
+        <div rodape class="acoes"><button class="btn btn-primario" type="button" (click)="editando.set(null)">Pronto</button></div>
       </app-folha>
     }
 
@@ -218,8 +220,9 @@ const ESPERA_MS = 800;
     .chave input:checked + span::after { transform: translateX(18px); }
     .chave input:focus-visible + span { box-shadow: 0 0 0 3px var(--cor-foco-chave); }
     .aplicar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--cor-acao) !important; }
-    .rodape-placar { display: flex; align-items: center; gap: 16px; }
-    .rodape-placar .faixa { flex: 1; }
+    /* No painel de edição: fica preso no alto enquanto os parâmetros rolam, sempre à vista */
+    .placar.placar-folha { position: sticky; top: -4px; z-index: 2; margin: 0 -8px 14px; padding: 8px 14px; box-shadow: var(--sombra-alta); }
+    .placar-folha .calculando { position: absolute; right: 12px; top: 4px; font-size: 10px; color: var(--cor-sobre-escuro-suave); }
     @media (max-width: 860px) {
       .placar { position: sticky; top: calc(106px + env(safe-area-inset-top)); z-index: 15; padding: 8px 14px; margin-bottom: 12px; }
       .placar strong { font-size: 15px; }
