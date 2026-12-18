@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { classificarAtivo } from '../domain/classificacao';
 import { CATEGORIAS, TIPOS_ATIVO } from '../domain/types';
 import { calcularTudo, registrarSnapshotHoje } from '../services/carteira.service';
-import { atualizarCotacoesBrapi, atualizarCotacoesSeAntigas, statusCotacoes } from '../services/cotacoes.service';
+import { atualizarCotacoes, atualizarCotacoesSeAntigas, statusCotacoes } from '../services/cotacoes.service';
 import * as repo from '../services/repositorio';
 import { validar } from './http';
 
@@ -57,7 +57,7 @@ cadastrosRoutes.post('/cotacoes/atualizar', async (req, res) => {
       .filter((p) => p.quantidade > 0 && ['ACAO', 'FII', 'ETF', 'BDR'].includes(p.tipo))
       .map((p) => p.ticker);
   }
-  res.json(await atualizarCotacoesBrapi(tickers));
+  res.json(await atualizarCotacoes(tickers));
 });
 
 /** Ativos de renda variável das posições abertas e dos cenários: os que a atualização automática mantém em dia. */

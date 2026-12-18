@@ -5,6 +5,7 @@ import { agendarExecucaoAutomatica, carregarBuscasHistorico, preencherCustoDosCl
 import { garantirPrimeiroUsuario } from './services/auth.service';
 import { agendarCotacoesAutomaticas } from './routes/cadastros.routes';
 import { carregarPausasBrapi } from './services/cotacoes.service';
+import { carregarFontes } from './services/fontes.service';
 
 async function main() {
   await migrate(); // garante o schema na subida
@@ -18,6 +19,8 @@ async function main() {
     return 0;
   });
   if (clones) console.log(`Preço médio real aplicado a ${clones} posição(ões) de cenários clonados.`);
+  const fontes = await carregarFontes();
+  console.log(`Fontes de cotações: ${fontes.filter((f) => f.ativa).map((f) => f.nome).join(' → ') || 'nenhuma ativa'}.`);
   await carregarPausasBrapi();
   const buscas = await carregarBuscasHistorico();
   if (buscas) console.log(`Buscas de histórico de ${buscas} ativo(s) recuperadas: a brapi só recebe pedidos do trecho que falta.`);

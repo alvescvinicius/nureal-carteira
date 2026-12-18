@@ -14,7 +14,8 @@ import { planoClone, prepararRendaFixa, RendaFixaManual, serieReal } from '../do
 import { hojeISO, round2 } from '../domain/util';
 import { env } from '../config/env';
 import { carregarContexto } from './carteira.service';
-import { atualizarCdi, atualizarHistoricoBrapi } from './cotacoes.service';
+import { atualizarCdi, atualizarHistorico } from './cotacoes.service';
+import { temFonte } from './fontes.service';
 import { esperarNoMaximo, FilaUnica, umaPorVez } from './fila';
 import { listarCdi } from './rendaFixa.service';
 import * as repo from './repositorio';
@@ -196,7 +197,7 @@ export async function carregarPrecos(hoje: string, preferirFechamento = false): 
   for (const [t, p] of atuais) {
     const l = hist.get(t) ?? [];
     // Com a brapi, as estratégias só decidem com fechamentos oficiais; sem ela, a cotação manual é o que há.
-    if (preferirFechamento && (env.brapiToken || l.some((x) => x.data === hoje))) continue;
+    if (preferirFechamento && (temFonte('historico') || l.some((x) => x.data === hoje))) continue;
     // Para mostrar: a cotação atual é mais nova que qualquer "fechamento" de hoje gravado no meio do pregão.
     hist.set(t, [...l.filter((x) => x.data !== hoje), { data: hoje, preco: p }]);
   }
@@ -387,7 +388,7 @@ export async function atualizarDadosMercado(tickers: string[], inicio: string, h
   let historico = null;
   let cdi = null;
   const lista = [...new Set(tickers)].filter(Boolean);
-  if (!env.brapiToken) avisos.push('Sem BRAPI_TOKEN no .env: usando apenas as cotações que já estão no banco.');
+  if (!temFonte('historico')) avisos.push('Nenhuma fonte de histórico ativa (Configurações → Fontes de cotações): usando apenas as cotações que já estão no banco.');
   else if (lista.length) {
     try {
       // Só o que ainda não foi buscado hoje cobrindo o período e o último pregão fechado
@@ -815,7 +816,7 @@ export async function executar(carteiraId: number, hoje = hojeISO()) {
     const ops = await listarOps(carteiraId, c);
     // O pregão de hoje só é decidido com o fechamento oficial buscado depois do fechamento. Sem ele (brapi fora,
     // busca interrompida), espera a próxima checagem em vez de decidir com uma cotação do meio da tarde.
-    if (ate === hojeISO() && env.brapiToken) {
+    if (ate === hojeISO() && temFonte('historico')) {
       const { livro } = reproduzir(ops, criarIndiceCdi([], 0));
       const usados = new Set([...lista.flatMap((e) => definicao(e.tipo).tickers(e.parametros)), ...[...livro.posicoes].filter(([, p]) => p.quantidade > 0).map(([t]) => t)]);
       if ([...usados].some((t) => !fechamentoConfirmado(t, ate) || precos.exato(t, ate) === null)) ate = diaUtilAnterior(ate);
@@ -1316,7 +1317,8 @@ const AVISO_PAUSA = 'A brapi atingiu o limite de consultas; as cotações que fa
 /** `tickers` é avaliado quando chega a vez na fila: o que outra busca acabou de trazer não é pedido de novo. `null` = em pausa. */
 function buscarHistorico(tickers: () => string[], desde: string, hoje: string) {
   return filaHistorico.executar(async () => {
-    const r = await atualizarHistoricoBrapi(tickers(), (t) => inicioIncremental(t, desde), hoje);
+    // Base local primeiro: só as lacunas do banco são pedidas às fontes (na ordem da tela de configurações)
+    const r = await atualizarHistorico(tickers(), desde, hoje);
     if (hoje === hojeISO()) registrarBusca(r.atualizados.map((a) => a.ticker), hoje, desde);
     for (const f of r.falhas) falhasHistorico.set(f.ticker, Date.now());
     for (const a of r.atualizados) falhasHistorico.delete(a.ticker);
@@ -1360,7 +1362,7 @@ async function garantirDados(tickers: string[], inicio: string, base: Base, desd
   const buscar = async () => {
     const avisos: string[] = [];
     let buscou = false;
-    if (env.brapiToken && faltam().length) {
+    if (temFonte('historico') && faltam().length) {
       try {
         const r = await buscarHistorico(faltam, desdeCotacoes, hoje);
         if (!r) avisos.push(AVISO_PAUSA);
@@ -1446,7 +1448,7 @@ export async function comparar(p: PedidoComparacao) {
   }
   for (const a of ativos) {
     const cotas = calcularCotas(seriePreco(base.precos, a.codigo, base.hoje));
-    if (!cotas.length) avisos.push(`${a.nome}: sem histórico de cotações${env.brapiToken ? ' (a brapi não retornou dados)' : ' (configure BRAPI_TOKEN para buscar)'}.`);
+    if (!cotas.length) avisos.push(`${a.nome}: sem histórico de cotações${temFonte('historico') ? ' (nenhuma fonte retornou dados)' : ' (configure uma fonte em Configurações → Fontes de cotações)'}.`);
     brutas.push({ id: a.pedido, tipo: a.indice ? 'indice' : 'ativo', nome: a.nome, cotas });
   }
   if (p.cdiPct > 0) {

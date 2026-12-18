@@ -2,6 +2,7 @@ import cors from 'cors';
 import express from 'express';
 import { env } from './config/env';
 import { cadastrosRoutes } from './routes/cadastros.routes';
+import { fontesRoutes } from './routes/fontes.routes';
 import { carteiraRoutes } from './routes/carteira.routes';
 import { tratarErros } from './routes/http';
 import { authRoutes, exigirLogin } from './routes/auth.routes';
@@ -34,6 +35,7 @@ export function criarApp() {
   app.use('/api/renda-fixa', rendaFixaRoutes);
   app.use('/api/simulacao', simulacaoRoutes);
   app.use('/api/laboratorio', laboratorioRoutes);
+  app.use('/api/fontes-cotacoes', fontesRoutes);
   app.use('/api', cadastrosRoutes);
 
   app.use(tratarErros);

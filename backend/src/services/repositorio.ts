@@ -177,7 +177,7 @@ export async function salvarCotacao(ticker: string, preco: number, fonte = 'manu
   );
   // O preço de hoje também entra na série histórica (alimenta a evolução por período). Marcado como 'cotacao':
   // pode ser do meio do pregão; a busca de histórico troca pelo fechamento oficial depois.
-  await salvarHistoricoCotacoes(ticker, [{ data: hojeISO(), preco }], fonte === 'brapi' ? 'cotacao' : fonte);
+  await salvarHistoricoCotacoes(ticker, [{ data: hojeISO(), preco }], ['brapi', 'yahoo'].includes(fonte) ? 'cotacao' : fonte);
 }
 
 export async function salvarHistoricoCotacoes(ticker: string, pontos: { data: string; preco: number }[], fonte = 'brapi') {
@@ -280,4 +280,26 @@ export async function salvarPausaBrapi(chave: string, ate: Date, motivo: string)
 export async function listarPausasBrapi(): Promise<{ chave: string; ate: Date; motivo: string }[]> {
   const [rows] = await pool.query<RowDataPacket[]>('SELECT chave, ate, motivo FROM brapi_pausas WHERE ate > NOW()');
   return rows.map((r) => ({ chave: String(r.chave), ate: new Date(r.ate), motivo: String(r.motivo) }));
+}
+
+/* Base local do histórico: o que já existe, para buscar fora só o que falta */
+/** Primeira e última data com fechamento gravado (o preço do dia, 'cotacao', não conta: pode ser do meio do pregão). */
+export async function faixaHistorico(ticker: string): Promise<{ primeira: string | null; ultima: string | null }> {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    "SELECT DATE_FORMAT(MIN(data), '%Y-%m-%d') AS primeira, DATE_FORMAT(MAX(data), '%Y-%m-%d') AS ultima FROM cotacoes_historico WHERE ticker = ? AND fonte <> 'cotacao'",
+    [ticker],
+  );
+  return { primeira: rows[0]?.primeira ?? null, ultima: rows[0]?.ultima ?? null };
+}
+
+export async function coberturaHistorico(ticker: string): Promise<string | null> {
+  const [rows] = await pool.query<RowDataPacket[]>("SELECT DATE_FORMAT(desde, '%Y-%m-%d') AS desde FROM historico_cobertura WHERE ticker = ?", [ticker]);
+  return rows[0]?.desde ?? null;
+}
+
+export async function salvarCoberturaHistorico(ticker: string, desde: string) {
+  await pool.query(
+    'INSERT INTO historico_cobertura (ticker, desde) VALUES (?,?) ON DUPLICATE KEY UPDATE desde = LEAST(desde, VALUES(desde))',
+    [ticker, desde],
+  );
 }

@@ -1,8 +1,16 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { env } from '../config/env';
 import * as repo from './repositorio';
 import { registrarSnapshotHoje } from './carteira.service';
 import { salvarCdi } from './rendaFixa.service';
+import { Fonte, fontesPara, temFonte, tokenDe } from './fontes.service';
+import { cotacaoYahoo, ErroYahooGeral, historicoYahoo } from './yahoo';
+
+/** Token da brapi da fonte em uso (cada fonte da tela pode ter o seu); sem fonte, o BRAPI_TOKEN do .env. */
+const tokenCtx = new AsyncLocalStorage<string>();
+const tokenBrapi = () => tokenCtx.getStore() ?? env.brapiToken;
+const comToken = <T>(f: Fonte, fn: () => Promise<T>) => tokenCtx.run(tokenDe(f), fn);
 
 const URL_BRAPI = 'https://brapi.dev/api/quote';
 const TIMEOUT_MS = 15_000;
@@ -14,7 +22,7 @@ const MAX_TENTATIVAS_429 = 2;
 const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export interface ResultadoCotacoes {
-  atualizadas: { ticker: string; preco: number }[];
+  atualizadas: { ticker: string; preco: number; fonte?: string }[];
   falhas: { ticker: string; erro: string }[];
   /** Preenchido quando a brapi recusou a chamada de forma geral (token, plano, limite) e o restante foi abortado. */
   interrompidoPor?: string;
@@ -82,7 +90,7 @@ const RECUSA_LONGA_S = 3600;
 const MAX_PAUSA_MS = 35 * 86_400_000;
 
 /** A pausa vale para o token que a recebeu: trocar o token (ex.: plano pago) libera o histórico na hora. */
-const chavePausa = () => `historico:${createHash('sha256').update(env.brapiToken ?? '').digest('hex').slice(0, 12)}`;
+const chavePausa = () => `historico:${createHash('sha256').update(tokenBrapi() ?? '').digest('hex').slice(0, 12)}`;
 
 function pausarHistorico(ate: number, motivo: string | null, guardar: boolean) {
   bloqueadaAte.baixa = Math.max(bloqueadaAte.baixa, ate);
@@ -161,8 +169,9 @@ function naVez<T>(fn: () => Promise<T>, prioridade: Prioridade): Promise<T> {
 }
 
 async function chamarUrl(url: string, fetchFn: Fetch, prioridade: Prioridade = 'baixa'): Promise<Response> {
+  const token = tokenBrapi();
   const pedir = () => fetchFn(url, {
-    headers: { Authorization: `Bearer ${env.brapiToken}`, Accept: 'application/json' },
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!usaRitmo(fetchFn)) return pedir(); // testes (fetch simulado) não passam pelo ritmo
@@ -262,9 +271,9 @@ async function interpretar(resp: Response): Promise<Map<string, number>> {
  * Falha de um ticker não derruba os outros; erro de token/plano/limite interrompe tudo.
  */
 export async function atualizarCotacoesBrapi(tickers: string[], fetchFn: Fetch = fetch, esperar: Dormir = dormir): Promise<ResultadoCotacoes> {
-  if (!env.brapiToken) {
+  if (!tokenBrapi()) {
     throw Object.assign(
-      new Error('Defina BRAPI_TOKEN no .env (token gratuito em brapi.dev) para atualizar cotações automaticamente, ou informe os preços manualmente.'),
+      new Error('Configure uma fonte de cotações (Configurações → Fontes de cotações) ou informe os preços manualmente.'),
       { status: 400 },
     );
   }
@@ -350,9 +359,10 @@ function registrarErro(mensagem: string | null) {
 
 export async function statusCotacoes() {
   const todas = (await repo.listarCotacoesDetalhe()) as { fonte: string; atualizado_em: string }[];
-  const brapi = todas.filter((c) => c.fonte === 'brapi').map((c) => c.atualizado_em).sort();
+  const brapi = todas.filter((c) => c.fonte === 'brapi' || c.fonte === 'yahoo').map((c) => c.atualizado_em).sort();
   return {
-    tokenConfigurado: Boolean(env.brapiToken),
+    tokenConfigurado: temFonte('cotacao'),
+    fontes: fontesPara('cotacao').map((f) => f.nome),
     tickersPorRequisicao: env.brapiLote,
     ultimaAtualizacaoBrapi: brapi.length ? brapi[brapi.length - 1] : null,
     ultimoErro,
@@ -400,46 +410,221 @@ export async function atualizarHistoricoBrapi(
   fetchFn: Fetch = fetch,
   esperar: Dormir = dormir,
 ): Promise<ResultadoHistorico> {
-  if (!env.brapiToken) {
-    throw Object.assign(new Error('Defina BRAPI_TOKEN no .env para buscar o histórico de cotações.'), { status: 400 });
+  if (!tokenBrapi()) {
+    throw Object.assign(new Error('Configure uma fonte de histórico (Configurações → Fontes de cotações).'), { status: 400 });
   }
   const r: ResultadoHistorico = { atualizados: [], falhas: [], limitadoPeloPlano: false };
   for (const t of [...new Set(tickers.map((x) => x.toUpperCase()))]) {
     const inicio = typeof inicioPedido === 'function' ? inicioPedido(t) : inicioPedido;
     try {
-      let resp = await pedirHistorico(t, inicio, hoje, fetchFn, esperar);
-      if ([400, 403, 422].includes(resp.status) && inicio) {
-        resp = await pedirHistorico(t, null, hoje, fetchFn, esperar);
-        if (resp.ok) r.limitadoPeloPlano = true;
-      }
-      if (!resp.ok) {
-        if (resp.status === 429) throw new ErroGeral(mensagemPausaHistorico());
-        if ([401, 402].includes(resp.status)) throw new ErroGeral(mensagemHttp(resp.status));
-        r.falhas.push({ ticker: t, erro: resp.status === 404 ? 'ticker não encontrado na brapi' : mensagemHttp(resp.status) });
-        continue;
-      }
-      const json = (await resp.json()) as {
-        results?: { data?: { historicalDataPrice?: { date?: number; close?: number | null }[] } }[];
-      };
-      const serie = json.results?.[0]?.data?.historicalDataPrice ?? [];
-      const pontos = serie
-        .filter((p) => typeof p.date === 'number' && typeof p.close === 'number' && p.close > 0)
-        .map((p) => ({ data: dataSP(p.date!), preco: p.close! }));
-      if (!pontos.length) {
+      const h = await historicoBrapiTicker(t, inicio, hoje, fetchFn, esperar);
+      if (h.limitado) r.limitadoPeloPlano = true;
+      if (!h.pontos.length) {
         r.falhas.push({ ticker: t, erro: 'sem dados históricos na resposta' });
         continue;
       }
-      await repo.salvarHistoricoCotacoes(t, pontos, 'brapi');
-      r.atualizados.push({ ticker: t, pontos: pontos.length, desde: pontos.map((p) => p.data).sort()[0] });
+      await repo.salvarHistoricoCotacoes(t, h.pontos, 'brapi');
+      r.atualizados.push({ ticker: t, pontos: h.pontos.length, desde: h.pontos.map((p) => p.data).sort()[0] });
     } catch (e) {
       if (e instanceof ErroGeral) {
         r.interrompidoPor = e.message;
         break;
       }
-      r.falhas.push({ ticker: t, erro: e instanceof Error ? (e.name === 'TimeoutError' ? 'tempo esgotado' : e.message) : String(e) });
+      r.falhas.push({ ticker: t, erro: msgErro(e) });
     }
   }
   return r;
+}
+
+const msgErro = (e: unknown) => (e instanceof Error ? (e.name === 'TimeoutError' ? 'tempo esgotado' : e.message) : String(e));
+
+/** Fechamentos de um ativo na brapi. `limitado`: o plano cortou o começo (veio só o que ele permite). */
+async function historicoBrapiTicker(t: string, inicio: string | null, hoje: string, fetchFn: Fetch = fetch, esperar: Dormir = dormir) {
+  let limitado = false;
+  let resp = await pedirHistorico(t, inicio, hoje, fetchFn, esperar);
+  if ([400, 403, 422].includes(resp.status) && inicio) {
+    resp = await pedirHistorico(t, null, hoje, fetchFn, esperar);
+    if (resp.ok) limitado = true;
+  }
+  if (!resp.ok) {
+    if (resp.status === 429) throw new ErroGeral(mensagemPausaHistorico());
+    if ([401, 402].includes(resp.status)) throw new ErroGeral(mensagemHttp(resp.status));
+    throw new Error(resp.status === 404 ? 'ticker não encontrado na brapi' : mensagemHttp(resp.status));
+  }
+  const json = (await resp.json()) as {
+    results?: { data?: { historicalDataPrice?: { date?: number; close?: number | null }[] } }[];
+  };
+  const serie = json.results?.[0]?.data?.historicalDataPrice ?? [];
+  const pontos = serie
+    .filter((p) => typeof p.date === 'number' && typeof p.close === 'number' && p.close > 0)
+    .map((p) => ({ data: dataSP(p.date!), preco: p.close! }));
+  return { pontos, limitado };
+}
+
+/* ---------- Várias fontes, na ordem configurada, e base local primeiro ---------- */
+
+/**
+ * Preço do dia pelas fontes ativas, na ordem da tela: o que a primeira não trouxer (falha, limite, ativo
+ * desconhecido) é pedido à próxima.
+ */
+export async function atualizarCotacoes(tickers: string[], fetchFn: Fetch = fetch): Promise<ResultadoCotacoes> {
+  const fontes = fontesPara('cotacao');
+  if (!fontes.length) {
+    throw Object.assign(new Error('Nenhuma fonte de cotações ativa. Configure em Configurações → Fontes de cotações, ou informe os preços manualmente.'), { status: 400 });
+  }
+  let pendentes = [...new Set(tickers.map((t) => t.trim().toUpperCase()).filter(Boolean))];
+  const res: ResultadoCotacoes = { atualizadas: [], falhas: [] };
+  const erroPorAtivo = new Map<string, string>();
+  const gerais: string[] = [];
+  for (const f of fontes) {
+    if (!pendentes.length) break;
+    try {
+      const r = f.tipo === 'brapi' ? await comToken(f, () => atualizarCotacoesBrapi(pendentes, fetchFn)) : await cotacoesYahoo(pendentes, fetchFn);
+      res.atualizadas.push(...r.atualizadas.map((a) => ({ ...a, fonte: f.nome })));
+      for (const x of r.falhas) if (x.erro !== 'não consultado') erroPorAtivo.set(x.ticker, `${f.nome}: ${x.erro}`);
+      if (r.interrompidoPor) gerais.push(`${f.nome}: ${r.interrompidoPor}`);
+      const feitos = new Set(r.atualizadas.map((a) => a.ticker));
+      pendentes = pendentes.filter((t) => !feitos.has(t));
+    } catch (e) {
+      gerais.push(`${f.nome}: ${msgErro(e)}`);
+    }
+  }
+  res.falhas = pendentes.map((t) => ({ ticker: t, erro: erroPorAtivo.get(t) ?? 'sem preço em nenhuma fonte' }));
+  if (!res.atualizadas.length && gerais.length) res.interrompidoPor = gerais.join(' · ');
+  if (res.atualizadas.length) await registrarSnapshotHoje();
+  registrarErro(res.interrompidoPor ?? null);
+  return res;
+}
+
+async function cotacoesYahoo(tickers: string[], fetchFn: Fetch): Promise<ResultadoCotacoes> {
+  const r: ResultadoCotacoes = { atualizadas: [], falhas: [] };
+  for (const t of tickers) {
+    try {
+      const preco = await cotacaoYahoo(t, fetchFn);
+      if (preco === null) {
+        r.falhas.push({ ticker: t, erro: 'sem preço no Yahoo' });
+        continue;
+      }
+      await repo.salvarCotacao(t, preco, 'yahoo');
+      r.atualizadas.push({ ticker: t, preco });
+    } catch (e) {
+      if (e instanceof ErroYahooGeral) {
+        r.interrompidoPor = e.message;
+        break;
+      }
+      r.falhas.push({ ticker: t, erro: msgErro(e) });
+    }
+  }
+  return r;
+}
+
+const dia = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+/** Último pregão com fechamento já publicado (19h em São Paulo), sem contar feriados. */
+function ultimoFechamento(hoje: string, agora = new Date()): string {
+  const { dow, minutos } = relogioSP(agora);
+  if (dow >= 1 && dow <= 5 && minutos >= FECHAMENTO_DISPONIVEL_MIN) return hoje;
+  let d = dia(hoje, -1);
+  while ([0, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay())) d = dia(d, -1);
+  return d;
+}
+/** Fim da série que não veio porque o dia ainda não tem fechamento (feriado etc.): não insiste a cada tela. */
+const tentativaFim = new Map<string, number>();
+const REPETIR_FIM_MS = 2 * 3600_000;
+
+/** Lacunas de um ativo entre `inicio` e o último fechamento: o que o banco não tem. Dias já gravados nunca são pedidos de novo. */
+export async function lacunasHistorico(t: string, inicio: string | null, hoje: string, agora = new Date()): Promise<{ de: string | null; ate: string; comeco: boolean }[]> {
+  const { primeira, ultima } = await repo.faixaHistorico(t);
+  if (!primeira || !ultima) return [{ de: inicio, ate: hoje, comeco: true }];
+  const lacunas: { de: string | null; ate: string; comeco: boolean }[] = [];
+  // Começo: só se ninguém respondeu ainda desde `inicio` (ativo listado depois não é pedido de novo)
+  if (inicio && inicio < primeira) {
+    const cobertura = await repo.coberturaHistorico(t);
+    if (!cobertura || cobertura > inicio) lacunas.push({ de: inicio, ate: dia(primeira, -1), comeco: true });
+  }
+  if (ultima < ultimoFechamento(hoje, agora) && Date.now() - (tentativaFim.get(t) ?? 0) > REPETIR_FIM_MS) {
+    lacunas.push({ de: dia(ultima, 1), ate: hoje, comeco: false });
+  }
+  return lacunas;
+}
+
+/**
+ * Histórico com base local primeiro: para cada ativo, pede às fontes (na ordem configurada) só as lacunas que o banco
+ * não tem. Uma fonte que falha ou corta o período (plano) passa a vez para a próxima. Ativo já completo não consulta nada.
+ */
+export async function atualizarHistorico(tickers: string[], inicio: string | null, hoje: string, fetchFn: Fetch = fetch): Promise<ResultadoHistorico> {
+  const fontes = fontesPara('historico');
+  if (!fontes.length) {
+    throw Object.assign(new Error('Nenhuma fonte de histórico ativa. Configure em Configurações → Fontes de cotações.'), { status: 400 });
+  }
+  const r: ResultadoHistorico = { atualizados: [], falhas: [], limitadoPeloPlano: false };
+  const foraDoAr = new Map<number, string>(); // fonte que recusou de vez nesta rodada: nem tenta nos próximos ativos
+  for (const t of [...new Set(tickers.map((x) => x.toUpperCase()).filter(Boolean))]) {
+    let pontosAtivo = 0;
+    let desde: string | null = null;
+    const erros: string[] = [];
+    for (const lac of await lacunasHistorico(t, inicio, hoje)) {
+      let ate = lac.ate;
+      let completa = false;
+      for (const f of fontes) {
+        if (foraDoAr.has(f.id)) continue;
+        try {
+          const h = f.tipo === 'brapi'
+            ? await comToken(f, () => historicoBrapiTicker(t, lac.de, ate, fetchFn))
+            : { pontos: await historicoYahoo(t, lac.de, ate, fetchFn), limitado: false };
+          const pontos = h.pontos.filter((p) => (!lac.de || p.data >= lac.de) && p.data <= ate);
+          if (pontos.length) {
+            await repo.salvarHistoricoCotacoes(t, pontos, f.tipo);
+            pontosAtivo += pontos.length;
+            const primeiro = pontos.map((p) => p.data).sort()[0];
+            if (!desde || primeiro < desde) desde = primeiro;
+          }
+          if (!h.limitado) {
+            completa = true;
+            break;
+          }
+          r.limitadoPeloPlano = true;
+          if (pontos.length) ate = dia(pontos.map((p) => p.data).sort()[0], -1); // a próxima fonte cobre só o que faltou
+        } catch (e) {
+          if (e instanceof ErroGeral || e instanceof ErroYahooGeral) foraDoAr.set(f.id, `${f.nome}: ${e.message}`);
+          else erros.push(`${f.nome}: ${msgErro(e)}`);
+        }
+      }
+      if (completa && lac.comeco && lac.de) await repo.salvarCoberturaHistorico(t, lac.de);
+      if (!lac.comeco) tentativaFim.set(t, Date.now());
+    }
+    if (pontosAtivo || !erros.length) r.atualizados.push({ ticker: t, pontos: pontosAtivo, desde });
+    else r.falhas.push({ ticker: t, erro: erros.join(' · ') });
+  }
+  if (foraDoAr.size && foraDoAr.size === fontes.length) r.interrompidoPor = [...foraDoAr.values()].join(' · ');
+  return r;
+}
+
+/** Testa uma fonte com um ativo conhecido: preço do dia e 5 pregões de histórico. Não grava nada. */
+export async function testarFonte(f: Fonte, ticker = 'PETR4', fetchFn: Fetch = fetch) {
+  const hoje = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+  const inicio = Date.now();
+  const resultado: { cotacao: { ok: boolean; preco?: number; erro?: string }; historico: { ok: boolean; pontos?: number; erro?: string }; ms: number } = {
+    cotacao: { ok: false }, historico: { ok: false }, ms: 0,
+  };
+  try {
+    const preco = f.tipo === 'brapi'
+      ? (await comToken(f, () => buscarLote([ticker], fetchFn, dormir))).get(ticker) ?? null
+      : await cotacaoYahoo(ticker, fetchFn);
+    resultado.cotacao = preco ? { ok: true, preco } : { ok: false, erro: 'sem preço na resposta' };
+  } catch (e) {
+    resultado.cotacao = { ok: false, erro: msgErro(e) };
+  }
+  try {
+    const de = dia(hoje, -10);
+    const pontos = f.tipo === 'brapi'
+      ? (await comToken(f, () => historicoBrapiTicker(ticker, de, hoje, fetchFn))).pontos
+      : await historicoYahoo(ticker, de, hoje, fetchFn);
+    resultado.historico = pontos.length ? { ok: true, pontos: pontos.length } : { ok: false, erro: 'sem dados históricos' };
+  } catch (e) {
+    resultado.historico = { ok: false, erro: msgErro(e) };
+  }
+  resultado.ms = Date.now() - inicio;
+  return resultado;
 }
 
 /* ---------- CDI diário (renda fixa indexada) ---------- */
@@ -456,7 +641,7 @@ export async function atualizarCdiBrapi(
   fetchFn: Fetch = fetch,
   esperar: Dormir = dormir,
 ): Promise<{ pontos: number; ate: string | null }> {
-  if (!env.brapiToken) {
+  if (!tokenBrapi()) {
     throw Object.assign(new Error('Defina BRAPI_TOKEN no .env para buscar o CDI automaticamente.'), { status: 400 });
   }
   const url = `${URL_MACRO}?symbols=cdi&startDate=${inicio}&endDate=${hoje}&sortOrder=asc&limit=10000`;
@@ -512,8 +697,9 @@ export async function atualizarCdi(inicio: string, hoje: string, fetchFn: Fetch 
     const r = await atualizarCdiBcb(inicio, hoje, fetchFn);
     return { pontos: r.pontos, ate: r.ate, fonte: 'Banco Central' };
   } catch (e) {
-    if (!env.brapiToken) throw e;
-    const r = await atualizarCdiBrapi(inicio, hoje, fetchFn);
+    const brapi = fontesPara('historico').find((f) => f.tipo === 'brapi') ?? fontesPara('cotacao').find((f) => f.tipo === 'brapi');
+    if (!brapi && !env.brapiToken) throw e;
+    const r = brapi ? await comToken(brapi, () => atualizarCdiBrapi(inicio, hoje, fetchFn)) : await atualizarCdiBrapi(inicio, hoje, fetchFn);
     return { ...r, fonte: 'brapi' };
   }
 }
@@ -575,7 +761,7 @@ export interface ResultadoAutomatico {
  * Cotações informadas à mão nas últimas 24 h são respeitadas. Uma execução por vez; no mínimo 5 min entre tentativas.
  */
 export async function atualizarCotacoesSeAntigas(tickers: string[], agora = new Date()): Promise<ResultadoAutomatico> {
-  if (!env.brapiToken) return { executou: false, motivo: 'BRAPI_TOKEN não configurado', atualizadas: 0, falhas: [] };
+  if (!temFonte('cotacao')) return { executou: false, motivo: 'nenhuma fonte de cotações ativa', atualizadas: 0, falhas: [] };
   if (emAndamento) return emAndamento;
   if (Date.now() - ultimaTentativa < INTERVALO_MIN_TENTATIVAS_MS) return { executou: false, motivo: 'tentativa recente', atualizadas: 0, falhas: [] };
   emAndamento = (async () => {
@@ -590,7 +776,7 @@ export async function atualizarCotacoesSeAntigas(tickers: string[], agora = new 
       });
       if (!velhas.length) return { executou: false, motivo: 'cotações em dia', atualizadas: 0, falhas: [] };
       ultimaTentativa = Date.now();
-      const r = await atualizarCotacoesBrapi(velhas);
+      const r = await atualizarCotacoes(velhas);
       return { executou: true, atualizadas: r.atualizadas.length, falhas: r.falhas, motivo: r.interrompidoPor };
     } catch (e) {
       return { executou: false, motivo: (e as Error).message, atualizadas: 0, falhas: [] };

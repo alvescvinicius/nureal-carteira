@@ -7,7 +7,7 @@ import { round2 } from '../domain/util';
 import { z } from 'zod';
 import { PERIODOS, resolverPeriodo, somarPorTicker } from '../domain/periodo';
 import { desempenhoPeriodo, diaAnterior, estadoEm } from '../domain/desempenho';
-import { atualizarHistoricoBrapi } from '../services/cotacoes.service';
+import { atualizarHistorico } from '../services/cotacoes.service';
 import { Posicao } from '../domain/types';
 import { amostrar } from '../domain/laboratorio';
 import { serieReal } from '../domain/serieReal';
@@ -194,7 +194,7 @@ carteiraRoutes.post('/cotacoes/historico', async (req, res) => {
     .map((p) => p.ticker);
   // folga de alguns dias antes do início para achar o último pregão
   const desde = new Date(Date.parse(ini) - 7 * 86_400_000).toISOString().slice(0, 10);
-  res.json(await atualizarHistoricoBrapi(tickers, desde, ctx.hoje));
+  res.json(await atualizarHistorico(tickers, desde, ctx.hoje));
 });
 
 carteiraRoutes.get('/carteira/:ticker', async (req, res) => {
