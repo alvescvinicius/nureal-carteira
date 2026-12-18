@@ -14,7 +14,8 @@ import { hojeISO } from './formatos';
  *    aberto, a página é recarregada inteira: "hoje" e "mês atual" mudam em todas as telas.
  *
  *  - Cotações: o servidor as mantém em dia sozinho (a cada 30 min no pregão). Abrir ou recarregar a página não busca nada;
- *    a cada 30 min com o app aberto, pede ao servidor o que estiver velho e recarrega as telas se algo mudou.
+ *    a cada 30 min com o app aberto, pede ao servidor o que estiver velho e recarrega as telas se algo mudou; e a cada
+ *    2 min confere no banco se chegou cotação nova (da busca automática do servidor) para mostrar sem demora.
  *    Fora isso, só quando a pessoa pede ("Atualizar cotações").
  *
  * `reload()` mantém o valor atual na tela enquanto busca o novo, então não há "piscar" nem perda de rolagem.
@@ -38,7 +39,22 @@ export class AtualizacaoService {
       });
       // A cada 30 min: o servidor pode já ter atualizado sozinho, então recarrega as telas mesmo se este pedido não mudou nada
       setInterval(() => document.visibilityState === 'visible' && this.atualizarCotacoes(0, true), 30 * 60_000);
+      // A cada 2 min: se o servidor gravou cotação nova (a busca automática dele), recarrega as telas na hora,
+      // sem esperar o ciclo de 30 min. Só lê o banco local: não gasta cota de nenhuma fonte.
+      setInterval(() => document.visibilityState === 'visible' && this.conferirCotacoesNovas(), 2 * 60_000);
     }
+  }
+
+  private ultimaCotacaoVista: string | null = null;
+  private conferirCotacoesNovas() {
+    this.http.get<{ atualizado_em: string }[]>(`${API}/cotacoes`).subscribe({
+      next: (l) => {
+        const maisNova = l.reduce((m, c) => (String(c.atualizado_em) > m ? String(c.atualizado_em) : m), '');
+        if (this.ultimaCotacaoVista !== null && maisNova !== this.ultimaCotacaoVista) this.recarregarTudo();
+        this.ultimaCotacaoVista = maisNova;
+      },
+      error: () => undefined,
+    });
   }
 
   private ultimoPedidoCotacoes = 0;
