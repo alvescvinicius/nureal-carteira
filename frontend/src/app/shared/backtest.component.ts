@@ -262,7 +262,7 @@ export class BacktestComponent {
   protected readonly aberta = computed(() => this.cartoes().find((c) => c.versaoId === this.editando()) ?? null);
   protected readonly partidas: Partida[] = ['CENARIO', 'REAL', 'CAPITAL'];
   protected readonly rotuloPartida: Record<Partida, string> = {
-    CENARIO: 'as posições atuais deste cenário', REAL: 'a carteira real naquela data, seguindo o que ela fez depois só com os ativos que já tinha', CAPITAL: 'capital em caixa',
+    CENARIO: 'as posições atuais deste cenário', REAL: 'a carteira real naquela data, só com os ativos que você ainda tem', CAPITAL: 'capital em caixa',
   };
 
   protected readonly inicio = signal(this.dataDe(MESES_BACKTEST));

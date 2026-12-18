@@ -1484,6 +1484,26 @@ export function definicao(tipo: string): DefinicaoEstrategia<unknown> {
 
 /* ---------- Motor ---------- */
 
+/**
+ * Estratégias de sinal com lista de ativos: compram só nos ativos escolhidos, mas a regra de VENDA vale também para os
+ * outros ativos que estiverem na carteira. (Rotação e volatilidade-alvo dividem a carteira entre os escolhidos; compra
+ * em quedas não vende.)
+ */
+const VENDE_FORA_DA_LISTA = new Set(['VENDA_ESCALONADA', 'REALIZAR_ACIMA_CDI', 'SEGUIR_TENDENCIA', 'FORCA_MOVIMENTO', 'MEDIA_MOVEL', 'MOMENTO_ABSOLUTO', 'IFR_CURTO']);
+
+/** Ordens da estratégia: as dela e, para os ativos da carteira fora da lista dela, só as vendas. */
+function decidirComVendas(d: DefinicaoEstrategia<unknown>, ctx: ContextoDecisao, params: unknown, mem: Memoria): Ordem[] {
+  const ordens = d.decidir(ctx, params, mem);
+  const lista = (params as { ativos?: unknown }).ativos;
+  if (!VENDE_FORA_DA_LISTA.has(d.tipo) || !Array.isArray(lista) || !lista.length) return ordens;
+  const outros = ctx.tickersEmCarteira().filter((t) => !lista.includes(t));
+  if (!outros.length) return ordens;
+  // memória à parte: a das escolhidas não se mistura (algumas limpam o estado de quem saiu da lista)
+  const memOutros = (mem.vendaForaDaLista ??= {}) as Memoria;
+  const vendas = d.decidir(ctx, { ...(params as object), ativos: outros }, memOutros).filter((o) => o.tipo === 'VENDA');
+  return [...ordens, ...vendas];
+}
+
 export interface MemoriaExecucao {
   estado: Memoria;
   pendentes: Ordem[];
@@ -1729,7 +1749,7 @@ export function executarEstrategias(a: {
         fechamentos: (t, k) => a.precos.ultimos(t, d, k),
         rendimentoCdi: (de) => cdiRef.fator(de, d) - 1,
       };
-      e.mem.pendentes.push(...e.definicao.decidir(ctx, e.params, e.mem.estado));
+      e.mem.pendentes.push(...decidirComVendas(e.definicao, ctx, e.params, e.mem.estado));
     }
     processadoAte = d;
     diasProcessados++;
