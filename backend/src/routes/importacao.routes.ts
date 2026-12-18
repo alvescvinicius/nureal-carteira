@@ -4,6 +4,7 @@ import { registrarSnapshotHoje } from '../services/carteira.service';
 import { importarArquivo } from '../services/importacao.service';
 import { importarCotahist } from '../services/cotahist.service';
 import * as repo from '../services/repositorio';
+import { acompanharTodosClonesDaReal } from '../services/laboratorio.service';
 import { HttpError } from './http';
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 1 } });
@@ -33,7 +34,11 @@ importacaoRoutes.post('/', upload.single('arquivo'), async (req, res) => {
     if ((e as { code?: string }).code || /ECONNREFUSED|ER_/.test(msg)) throw e; // erro de banco → 500
     throw new HttpError(400, msg); // erro de leitura/formato do arquivo
   }
-  if (relatorio.status === 'IMPORTADO') await registrarSnapshotHoje().catch(() => undefined);
+  if (relatorio.status === 'IMPORTADO') {
+    await registrarSnapshotHoje().catch(() => undefined);
+    // cenários copiados da carteira real recebem as movimentações novas (em segundo plano)
+    void acompanharTodosClonesDaReal().catch((e) => console.error('Cenários que acompanham a carteira real:', e));
+  }
   res.status(relatorio.status === 'IMPORTADO' ? 201 : 200).json(relatorio);
 });
 
@@ -65,5 +70,6 @@ importacaoRoutes.get('/:id', async (req, res) => {
 
 importacaoRoutes.delete('/:id', async (req, res) => {
   if (!(await repo.excluirImportacao(Number(req.params.id)))) throw new HttpError(404, 'Importação não encontrada.');
+  void acompanharTodosClonesDaReal().catch((e) => console.error('Cenários que acompanham a carteira real:', e));
   res.status(204).end();
 });

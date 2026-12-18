@@ -199,7 +199,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
           @if (v.carteira.origem === 'CLONE') {
             <p class="suave">Começa com a carteira real de {{ v.carteira.dataInicio | dataBr }} e segue o que ela fez depois: compras com dinheiro novo, vendas, desdobramentos e renda fixa. Sem estratégias, chega ao valor de hoje da carteira real. As posições mantêm o preço médio real.</p>
             <button class="btn" style="width: 100%; margin-bottom: 8px" type="button" (click)="acompanharReal()" [disabled]="ocupado()">Atualizar com a carteira real</button>
-            <p class="pequeno suave">Use depois de importar extratos novos. Com estratégias, elas são refeitas desde o começo.</p>
+            <p class="pequeno suave">Ao importar extratos novos isso acontece sozinho. Quando algo muda, as estratégias são refeitas desde o começo.</p>
             <button class="btn" style="width: 100%" type="button" (click)="tornarFicticio()" [disabled]="ocupado()">Tornar fictício</button>
             <p class="pequeno suave">As posições copiadas viram operações suas, que você edita ou exclui à vontade. Nada muda nos valores.</p>
           }
@@ -941,7 +941,7 @@ export class CenarioPage {
   protected async acompanharReal() {
     if (this.temAtivas() && !(await this.tela.confirmar('Atualizar com a carteira real?', 'O que a carteira real fez depois da data de início entra no cenário. Como o passado muda, as operações das estratégias são refeitas desde o começo.', 'Atualizar e refazer', false))) return;
     this.folha.set(null);
-    await this.acao(() => this.lab.acompanharReal(Number(this.id())), (r) => `${r.operacoes} operação(ões) da carteira real no cenário${r.refeito ? ', estratégias refeitas' : ''}. ${r.avisos.join(' ')}`.trim());
+    await this.acao(() => this.lab.acompanharReal(Number(this.id())), (r) => `${r.semMudancas ? 'O cenário já estava em dia com a carteira real.' : `${r.operacoes} operação(ões) da carteira real no cenário${r.refeito ? ', estratégias refeitas' : ''}.`} ${r.avisos.join(' ')}`.trim());
   }
 
   protected async tornarFicticio() {

@@ -323,7 +323,7 @@ export class LaboratorioService {
     return firstValueFrom(this.http.put<{ refeito: boolean; execucao: Execucao | null }>(`${LAB}/carteiras/${id}/operacoes/${opId}`, d));
   }
   acompanharReal(id: number) {
-    return firstValueFrom(this.http.post<{ operacoes: number; refeito: boolean; avisos: string[]; conferencia: { cenario: number; real: number; diferenca: number } }>(`${LAB}/carteiras/${id}/acompanhar-real`, {}));
+    return firstValueFrom(this.http.post<{ operacoes: number; refeito: boolean; avisos: string[]; conferencia: { cenario: number; real: number; diferenca: number }; semMudancas: boolean }>(`${LAB}/carteiras/${id}/acompanhar-real`, {}));
   }
   tornarFicticio(id: number) {
     return firstValueFrom(this.http.post<{ operacoes: number }>(`${LAB}/carteiras/${id}/tornar-ficticio`, {}));

@@ -1571,7 +1571,8 @@ export function executarEstrategias(a: {
   };
   const anotarVenda = (o: OperacaoVirtual) => {
     // o resgate do caixa estacionado não tem carência: é o próprio caixa mudando de lugar
-    if (carencia > 0 && o.tipo === 'VENDA' && !(o.estrategiaId != null && idsEstac.has(o.estrategiaId))) vendas.push({ parte: carteira.dono(o.estrategiaId), libera: liberacaoDaVenda(o.data, carencia), valor: o.valor - o.taxas });
+    // vendas da carteira real (cenário que acompanha a real): o dinheiro sai do cenário no mesmo dia
+    if (carencia > 0 && o.tipo === 'VENDA' && o.origem !== 'CLONE' && !(o.estrategiaId != null && idsEstac.has(o.estrategiaId))) vendas.push({ parte: carteira.dono(o.estrategiaId), libera: liberacaoDaVenda(o.data, carencia), valor: o.valor - o.taxas });
   };
   /** Caixa que a estratégia pode usar em compras em `d`: o da parte dela menos o das vendas ainda na carência. */
   const caixaLivre = (d: string, estrategiaId: number) => {
