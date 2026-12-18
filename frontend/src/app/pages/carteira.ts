@@ -2,14 +2,14 @@ import { recurso } from '../core/atualizacao';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { API, ApiService, msgErro, resumoCotacoes } from '../core/api.service';
-import { Ativo, CarteiraResp, NOME_TIPO, PERIODOS, PeriodoId, PosicaoPeriodo, TipoAtivo, TIPOS_ATIVO } from '../core/models';
+import { Ativo, CarteiraResp, Cotacao, NOME_TIPO, PERIODOS, PeriodoId, PosicaoPeriodo, TipoAtivo, TIPOS_ATIVO } from '../core/models';
 import { Opcao } from '../core/periodo';
 import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../ui/estado.component';
 import { FolhaComponent } from '../ui/folha.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
 import { RentabilidadeComponent } from '../shared/rentabilidade.component';
-import { FORMATOS, sinalClasse } from '../core/formatos';
+import { FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
 import { IconeComponent } from '../ui/icone.component';
 import { AlocacaoComponent, FatiaAlocacao } from '../features/carteira/alocacao.component';
 import { EvolucaoPatrimonioComponent } from '../features/carteira/evolucao-patrimonio.component';
@@ -22,7 +22,7 @@ type Coluna = keyof PosicaoPeriodo;
   host: { '(document:click)': 'popAberto.set(null)', '(document:keydown.escape)': 'popAberto.set(null)' },
   template: `
     <header class="page-header cabecalho-tela so-desktop">
-      <div><h1>Carteira</h1><p class="suave">Visão consolidada do patrimônio@if (res.value(); as r) { · {{ r.periodo.rotulo }}@if (r.periodo.inicio) { ({{ r.periodo.inicio | dataBr }} a {{ r.periodo.fim ? (r.periodo.fim | dataBr) : 'hoje' }}) } }</p></div>
+      <div><h1>Carteira</h1><p class="suave">Visão consolidada do patrimônio@if (res.value(); as r) { · {{ r.periodo.rotulo }}@if (r.periodo.inicio) { ({{ r.periodo.inicio | dataBr }} a {{ r.periodo.fim ? (r.periodo.fim | dataBr) : 'hoje' }}) } }@if (precosDe(); as h) { · <span title="Hora da cotação mais antiga entre os ativos abertos (o servidor busca a cada 30 min no pregão)">preços das {{ h }}</span> }</p></div>
       <div class="acoes so-desktop">
         <button class="btn btn-primario" type="button" (click)="atualizarCotacoes()" [disabled]="atualizando()">
           <svg appIcone="atualizar" class="ico" [class.girando]="atualizando()"></svg>{{ atualizando() ? 'Atualizando…' : 'Atualizar cotações' }}
@@ -139,7 +139,7 @@ type Coluna = keyof PosicaoPeriodo;
             @for (p of linhas(); track p.ticker) {
               <li [class.inativa]="p.quantidadePeriodo <= 0"><a class="item" [routerLink]="['/carteira', p.ticker]">
                 <span class="t">{{ p.ticker }}</span><span class="v">{{ p.valorPeriodo | brl }}</span>
-                <span class="s">{{ nomeTipo[p.tipo] }}@if (p.participacaoPeriodo !== undefined && p.quantidadePeriodo > 0) { · {{ p.participacaoPeriodo | pct }} }</span>
+                <span class="s">{{ nomeTipo[p.tipo] }}@if (p.participacaoPeriodo !== undefined && p.quantidadePeriodo > 0) { · {{ p.participacaoPeriodo | pct }} }@if (p.quantidade > 0 && horaCotacao(p.ticker); as h) { · {{ h }} }</span>
                 <span class="x" [class]="cls(p.resultadoPeriodo)">@if (p.resultadoIndisponivel) { sem histórico } @else { {{ p.resultadoPeriodo | brl: true }}@if ((p.quantidadePeriodo > 0 || p.valorInicio > 0) && !ehRendaFixa(p)) { · {{ p.rentabilidadePeriodo | pct: true }} } }</span>
               </a></li>
             }
@@ -172,6 +172,7 @@ type Coluna = keyof PosicaoPeriodo;
                       @if (p.quantidade > 0 && !ehRendaFixa(p)) {
                         <input class="cot" type="number" step="0.01" min="0" #c [value]="p.cotacao ?? ''" placeholder="—" title="Edite e tecle Enter para salvar"
                           (change)="salvarCotacao(p.ticker, c.value)" />
+                        @if (cotacoes().get(p.ticker); as q) { <small class="hora-cot" [title]="'Fonte: ' + q.fonte">{{ q.hora }}</small> }
                       } @else { — }
                     </td>
                     <td class="num forte">{{ p.valorPeriodo | brl }}@if (p.precoAproximado) { <span class="aprox" title="Sem histórico de cotação para este período: usado o último preço de negociação. Clique em Atualizar cotações.">≈</span> }</td>
@@ -328,6 +329,25 @@ type Coluna = keyof PosicaoPeriodo;
 export class CarteiraPage {
   private readonly api = inject(ApiService);
   protected readonly res = recurso<CarteiraResp>(() => `${API}/carteira?periodo=${this.periodo()}`);
+  private readonly cotacoesRes = recurso<Cotacao[]>(() => `${API}/cotacoes`);
+  /** Hora de cada cotação ('14:30', ou '17/12 18:10' se não é de hoje) e de onde veio. */
+  protected readonly cotacoes = computed(() => {
+    const hoje = hojeISO();
+    return new Map((this.cotacoesRes.value() ?? []).map((c) => {
+      const [dia, hora = ''] = String(c.atualizado_em).split(/[ T]/);
+      const hm = hora.slice(0, 5);
+      return [c.ticker, { hora: dia === hoje ? hm : `${dia.slice(8, 10)}/${dia.slice(5, 7)} ${hm}`, em: `${dia} ${hm}`, fonte: c.fonte }];
+    }));
+  });
+  protected horaCotacao(t: string) {
+    return this.cotacoes().get(t)?.hora ?? null;
+  }
+  /** A cotação mais antiga entre os ativos de renda variável em carteira: os preços da tela são "pelo menos" dessa hora. */
+  protected readonly precosDe = computed(() => {
+    const abertas = (this.res.value()?.posicoes ?? []).filter((p) => p.quantidade > 0 && !this.ehRendaFixa(p));
+    const qs = abertas.map((p) => this.cotacoes().get(p.ticker)).filter((q) => !!q).sort((a, b) => a!.em.localeCompare(b!.em));
+    return qs[0]?.hora ?? null;
+  });
   protected readonly nomeTipo = NOME_TIPO;
   protected readonly cls = sinalClasse;
 

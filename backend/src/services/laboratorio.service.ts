@@ -842,6 +842,72 @@ export async function executar(carteiraId: number, hoje = hojeISO()) {
   });
 }
 
+export interface SinalEstrategia {
+  cenarioId: number;
+  cenario: string;
+  estrategia: string;
+  tipo: 'COMPRA' | 'VENDA' | 'APORTE';
+  ticker: string | null;
+  quantidade: number;
+  valor: number | null;
+  motivo: string;
+}
+
+/**
+ * O que as estratégias mandam fazer, sem gravar nada:
+ *  - `confirmados`: ordens já decididas com o último fechamento, para executar no próximo pregão;
+ *  - `previa`: o que cada estratégia decidiria se o pregão fechasse agora, com as cotações do momento. Muda ao longo do
+ *    dia e só vira ordem de verdade com o fechamento (às 19h).
+ */
+export async function previaSinais(agora = new Date()) {
+  const hoje = hojeISO();
+  const dow = agora.getDay();
+  const pregaoAberto = dow !== 0 && dow !== 6 && ultimoPregaoFechado(agora) < hoje;
+  const [precos, cdiObs, cotacoes] = await Promise.all([carregarPrecos(hoje, false), listarCdi(), repo.idadeCotacoes()]);
+  const confirmados: SinalEstrategia[] = [];
+  const previa: SinalEstrategia[] = [];
+  const nomeDe = (cv: CarteiraVirtual, id: number) => {
+    const e = cv.estrategias.find((x) => x.id === id);
+    return e ? rotulo(e) : 'Estratégia';
+  };
+  const sinal = (cv: CarteiraVirtual, id: number, o: { tipo: SinalEstrategia['tipo']; ticker: string | null; quantidade: number; valor?: number | null; motivo: string }): SinalEstrategia => ({
+    cenarioId: cv.id, cenario: cv.nome, estrategia: nomeDe(cv, id), tipo: o.tipo, ticker: o.ticker || null, quantidade: o.quantidade, valor: o.valor ?? null, motivo: o.motivo,
+  });
+  const usados = new Set<string>();
+  for (const cv of await listarCarteiras()) {
+    const lista = ativas(cv);
+    if (!lista.length) continue;
+    // Decididas no último fechamento já processado: valem para o próximo pregão
+    if (cv.processadoAte && cv.processadoAte >= ultimoPregaoFechado(agora)) {
+      for (const e of lista) for (const o of e.memoria?.pendentes ?? []) confirmados.push(sinal(cv, e.id, o));
+    }
+    if (!pregaoAberto || (cv.processadoAte && cv.processadoAte >= hoje)) continue;
+    for (const e of lista) definicao(e.tipo).tickers(e.parametros).forEach((t) => usados.add(t));
+    try {
+      const r = executarEstrategias({
+        estrategias: lista.map((e) => ({ id: e.id, definicao: definicao(e.tipo), parametros: e.parametros, memoria: e.memoria, desde: e.desde })),
+        operacoes: await listarOps(cv.id),
+        cdi: criarIndiceCdi(cdiObs, cv.caixaPctCdi),
+        cdiReferencia: criarIndiceCdi(cdiObs, 100),
+        precos,
+        inicio: cv.dataInicio,
+        processadoAte: cv.processadoAte,
+        ate: hoje,
+        custoOperacaoPct: cv.custoOperacaoPct,
+        carenciaVendaDias: cv.carenciaVendaDias,
+        fatias: fatiasDo(cv),
+      });
+      if (r.processadoAte !== hoje) continue; // sem preço de hoje: nada a prever
+      for (const [id, mem] of r.memorias) for (const o of mem.pendentes) previa.push(sinal(cv, id, o));
+    } catch (e) {
+      console.error(`Prévia de sinais (${cv.nome}):`, (e as Error).message);
+    }
+  }
+  // Hora das cotações usadas na prévia (a mais antiga): diz quão "ao vivo" ela está
+  const horas = [...usados].map((t) => cotacoes.get(t)?.atualizadoEm).filter((x): x is string => !!x).sort();
+  return { pregaoAberto, cotacoesDe: horas[0] ?? null, confirmados, previa };
+}
+
 /**
  * Apaga o que as estratégias fizeram e roda de novo desde o início, com as estratégias ATIVAS de agora
  * (ex.: depois de buscar mais histórico ou de adicionar uma estratégia "desde o início"). Operações manuais ficam.

@@ -1,0 +1,89 @@
+import { HttpClient } from '@angular/common/http';
+import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { API } from './api.service';
+import { AtualizacaoService } from './atualizacao';
+import { fmtBRL } from './formatos';
+import { TelaService } from './tela.service';
+
+export interface SinalEstrategia {
+  cenarioId: number;
+  cenario: string;
+  estrategia: string;
+  tipo: 'COMPRA' | 'VENDA' | 'APORTE';
+  ticker: string | null;
+  quantidade: number;
+  valor: number | null;
+  motivo: string;
+}
+export interface Sinais {
+  pregaoAberto: boolean;
+  /** 'YYYY-MM-DD HH:MM:SS' (horário de Brasília) da cotação mais antiga usada na prévia. */
+  cotacoesDe: string | null;
+  /** Decididas no último fechamento: valem para o próximo pregão. */
+  confirmados: SinalEstrategia[];
+  /** O que as estratégias decidiriam se o pregão fechasse agora. */
+  previa: SinalEstrategia[];
+}
+
+const CHAVE_VISTOS = 'sinais-vistos';
+const assinatura = (s: Sinais) =>
+  JSON.stringify([s.confirmados, s.previa].map((l) => l.map((x) => [x.cenarioId, x.estrategia, x.tipo, x.ticker, x.quantidade, x.valor]).sort()));
+
+export const descreverSinal = (s: SinalEstrategia) =>
+  s.tipo === 'APORTE' ? `Aporte de ${fmtBRL(s.valor)}` : `${s.tipo === 'COMPRA' ? 'Comprar' : 'Vender'} ${s.quantidade.toLocaleString('pt-BR')} ${s.ticker}`;
+
+/**
+ * Ordens das estratégias dos cenários, conferidas a cada 30 min com o app aberto e sempre que as telas recarregam
+ * (cotações novas, operação gravada…). Quando muda alguma coisa, avisa uma vez e mostra a faixa até a pessoa dar "Ciente".
+ */
+@Injectable({ providedIn: 'root' })
+export class SinaisService {
+  private readonly http = inject(HttpClient);
+  private readonly tela = inject(TelaService);
+  readonly dados = signal<Sinais | null>(null);
+  private readonly vistos = signal(localStorage.getItem(CHAVE_VISTOS) ?? '');
+  private ultimaConferencia = 0;
+  private avisado = '';
+
+  /** Há ordens ou prévia que a pessoa ainda não viu. */
+  readonly pendentes = computed(() => {
+    const d = this.dados();
+    return !!d && (d.confirmados.length > 0 || d.previa.length > 0) && assinatura(d) !== this.vistos();
+  });
+
+  constructor() {
+    const dados = inject(AtualizacaoService);
+    setTimeout(() => this.conferir(), 3000);
+    setInterval(() => document.visibilityState === 'visible' && this.conferir(), 30 * 60_000);
+    effect(() => {
+      if (dados.versao() > 0) untracked(() => this.conferir(60_000));
+    });
+  }
+
+  conferir(intervaloMinimoMs = 0) {
+    if (Date.now() - this.ultimaConferencia < intervaloMinimoMs) return;
+    this.ultimaConferencia = Date.now();
+    this.http.get<Sinais>(`${API}/laboratorio/sinais`).subscribe({
+      next: (s) => {
+        this.dados.set(s);
+        const a = assinatura(s);
+        if (!this.pendentes() || a === this.avisado) return;
+        this.avisado = a;
+        const partes = [
+          s.confirmados.length ? `${s.confirmados.length} ordem(ns) para o próximo pregão` : '',
+          s.previa.length ? `${s.previa.length} sinal(is) na prévia de hoje` : '',
+        ].filter(Boolean);
+        this.tela.avisar(`Estratégias: ${partes.join(' e ')}.`, 'aviso-alerta');
+      },
+      error: () => undefined, // sem cenários ou servidor fora: tenta de novo na próxima conferência
+    });
+  }
+
+  ciente() {
+    const d = this.dados();
+    if (!d) return;
+    const a = assinatura(d);
+    localStorage.setItem(CHAVE_VISTOS, a);
+    this.vistos.set(a);
+  }
+}

@@ -79,6 +79,7 @@
         <a class="avatar" routerLink="/conta" [title]="auth.estado()?.usuario ?? 'Minha conta'">{{ inicial() }}</a>
       </header>
       <main class="conteudo">
+        <app-sinais-faixa />
         <router-outlet />
       </main>
     </div>

@@ -71,7 +71,7 @@ async function tickersParaCotar() {
 }
 
 /**
- * O servidor confere a cada 5 min e só busca o que passou da idade máxima (1 h no pregão; fora dele, só o fechamento).
+ * O servidor confere a cada 5 min e só busca o que passou da idade máxima (30 min no pregão; fora dele, só o fechamento).
  * Assim as cotações ficam em dia mesmo com o app fechado, e abrir ou recarregar a página não dispara busca.
  */
 export function agendarCotacoesAutomaticas() {
@@ -85,7 +85,7 @@ export function agendarCotacoesAutomaticas() {
   setInterval(rodar, 5 * 60_000).unref();
 }
 
-/** Chamado pelo app a cada hora: atualiza só as cotações velhas das posições abertas e dos cenários. */
+/** Chamado pelo app a cada 30 min: atualiza só as cotações velhas das posições abertas e dos cenários. */
 cadastrosRoutes.post('/cotacoes/atualizar-automatico', async (_req, res) => {
   const r = await atualizarCotacoesSeAntigas(await tickersParaCotar());
   // Com cotações novas, as estratégias avançam e o CDI do caixa fica em dia. Espera terminar para que a tela,

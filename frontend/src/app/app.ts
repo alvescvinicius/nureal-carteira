@@ -13,11 +13,12 @@ import { API, StatusCotacoes } from './core/api.service';
 import { recurso } from './core/atualizacao';
 import { GRUPOS_MENU, ITENS_MENU, ondeEstou } from './shell/navegacao';
 import { PaletaComponent } from './shell/paleta.component';
+import { SinaisFaixaComponent } from './shared/sinais-faixa.component';
 import { alternarValoresOcultos, valoresOcultos } from './core/privacidade';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, FolhaComponent, RecadoComponent, IconeComponent, PaletaComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, FolhaComponent, RecadoComponent, IconeComponent, PaletaComponent, SinaisFaixaComponent],
   host: { '(document:keydown)': 'atalhoTeclado($event)' },
   templateUrl: './app.html',
 })

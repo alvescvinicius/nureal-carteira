@@ -738,7 +738,7 @@ const PREGAO_FIM_MIN = 18 * 60 + 30;
 /** Depois do fechamento a brapi leva até ~30 min para refletir o preço final. */
 const FECHAMENTO_DISPONIVEL_MIN = 19 * 60;
 /** No pregão, cotação com menos que isso não é buscada de novo (recarregar a página não dispara busca). */
-const idadeMaxPregaoS = () => (env.cotacoesIntervaloMin ?? 60) * 60;
+const idadeMaxPregaoS = () => (env.cotacoesIntervaloMin ?? 30) * 60;
 const INTERVALO_MIN_TENTATIVAS_MS = 5 * 60_000;
 
 /** Relógio de São Paulo (dia da semana e minutos desde a meia-noite). */
@@ -753,7 +753,7 @@ function relogioSP(agora: Date) {
 
 /**
  * Idade máxima aceitável de uma cotação agora, em segundos.
- * Pregão (seg–sex 10h–18h30 SP): `COTACOES_INTERVALO_MIN` (1 h por padrão). Fora dele: até o último fechamento disponível (19h do último dia útil).
+ * Pregão (seg–sex 10h–18h30 SP): `COTACOES_INTERVALO_MIN` (30 min por padrão). Fora dele: até o último fechamento disponível (19h do último dia útil).
  */
 export function idadeMaximaCotacao(agora = new Date()): number {
   const { dow, minutos } = relogioSP(agora);

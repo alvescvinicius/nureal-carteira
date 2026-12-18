@@ -5,8 +5,8 @@ import { idadeMaximaCotacao } from '../src/services/cotacoes.service';
 const sp = (iso: string) => new Date(`${iso}-03:00`);
 
 describe('idade máxima de cotação', () => {
-  it('no pregão: 1 hora', () => {
-    expect(idadeMaximaCotacao(sp('2026-12-15T14:00:00'))).toBe(60 * 60);
+  it('no pregão: 30 min (padrão)', () => {
+    expect(idadeMaximaCotacao(sp('2026-12-15T14:00:00'))).toBe(30 * 60);
   });
   it('depois do fechamento disponível (19h): só o que veio depois das 19h vale', () => {
     expect(idadeMaximaCotacao(sp('2026-12-15T20:30:00'))).toBe(90 * 60);

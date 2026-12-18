@@ -17,6 +17,7 @@ select[multiple] { background-image: none; padding-right: 12px; }
 input[type='number'] { text-align: right; }
 input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; padding: 0; accent-color: var(--cor-acao); box-shadow: none; }
 input.cot { width: 96px; padding: 5px 9px; }
+.hora-cot { display: block; margin-top: 2px; font-size: 11px; color: var(--cor-texto-suave); }
 .btn {
   font: inherit; font-weight: 600; border-radius: 999px; border: 1px solid var(--cor-borda-forte); padding: 8px 18px; cursor: pointer;
   background: var(--cor-superficie); color: var(--cor-texto); transition: background 0.15s, border-color 0.15s, transform 0.08s;

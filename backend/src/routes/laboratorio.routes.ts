@@ -79,6 +79,11 @@ laboratorioRoutes.get('/carteiras', async (_req, res) => {
   res.json(await lab.resumoCarteiras());
 });
 
+/** Ordens das estratégias: as decididas no último fechamento e a prévia com as cotações de agora (não grava nada). */
+laboratorioRoutes.get('/sinais', async (_req, res) => {
+  res.json(await lab.previaSinais());
+});
+
 /** Situação da execução automática das estratégias. */
 laboratorioRoutes.get('/execucao-automatica', async (_req, res) => {
   res.json(lab.statusExecucaoAutomatica());

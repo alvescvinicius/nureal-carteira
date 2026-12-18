@@ -13,8 +13,8 @@ import { hojeISO } from './formatos';
  *  - Voltar para a aba do navegador também recarrega (dados podem ter mudado em outra aba). Se o dia virou com o app
  *    aberto, a página é recarregada inteira: "hoje" e "mês atual" mudam em todas as telas.
  *
- *  - Cotações: o servidor as mantém em dia sozinho (a cada 1 h no pregão). Abrir ou recarregar a página não busca nada;
- *    a cada 1 h com o app aberto, pede ao servidor o que estiver velho e recarrega as telas se algo mudou.
+ *  - Cotações: o servidor as mantém em dia sozinho (a cada 30 min no pregão). Abrir ou recarregar a página não busca nada;
+ *    a cada 30 min com o app aberto, pede ao servidor o que estiver velho e recarrega as telas se algo mudou.
  *    Fora isso, só quando a pessoa pede ("Atualizar cotações").
  *
  * `reload()` mantém o valor atual na tela enquanto busca o novo, então não há "piscar" nem perda de rolagem.
@@ -36,8 +36,8 @@ export class AtualizacaoService {
           this.recarregarTudo();
         }
       });
-      // A cada hora: o servidor pode já ter atualizado sozinho, então recarrega as telas mesmo se este pedido não mudou nada
-      setInterval(() => document.visibilityState === 'visible' && this.atualizarCotacoes(0, true), 60 * 60_000);
+      // A cada 30 min: o servidor pode já ter atualizado sozinho, então recarrega as telas mesmo se este pedido não mudou nada
+      setInterval(() => document.visibilityState === 'visible' && this.atualizarCotacoes(0, true), 30 * 60_000);
     }
   }
 
