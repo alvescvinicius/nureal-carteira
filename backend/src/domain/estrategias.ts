@@ -125,6 +125,12 @@ export interface DefinicaoEstrategia<P = unknown> {
   aquecimento?(p: P): number;
   decidir(ctx: ContextoDecisao, p: P, mem: Memoria): Ordem[];
   explicar(p: P): Explicacao;
+  /**
+   * Ativos que a estratégia usa como "caixa estacionado" (ex.: ETF de Tesouro Selic). As outras estratégias da mesma
+   * parte do cenário enxergam o valor deles como caixa, não os veem como posição, e o motor vende o necessário
+   * quando uma delas vai comprar e falta caixa.
+   */
+  estacionamento?(p: P): string[];
 }
 
 /* ---------- Textos ---------- */
@@ -1361,9 +1367,113 @@ const ifrCurto: DefinicaoEstrategia<ParamsIfr> = {
   },
 };
 
+/* ---------- Estacionar o caixa: renda fixa negociada em bolsa no lugar do CDI do cenário ---------- */
+
+type ParamsEstacionar = { ativo: string[]; aposta: string[]; janela: number; margem: number; reservaPct: number; minimo: number };
+const estacionarCaixa: DefinicaoEstrategia<ParamsEstacionar> = {
+  tipo: 'ESTACIONAR_CAIXA',
+  nome: 'Estacionar o caixa em renda fixa da bolsa',
+  descricao:
+    'Põe o caixa que sobra num ETF de renda fixa (ex.: LFTS11, que segue o Tesouro Selic) em vez de deixá-lo rendendo o % do CDI ' +
+    'do cenário. Quando outra estratégia do cenário vai comprar e falta caixa, vende o necessário do ETF no mesmo pregão. ' +
+    'Opcional: uma aposta de prazo (ex.: FIXA11, prefixado, ou IMAB11, IPCA+) usada enquanto ela rende mais que o CDI.',
+  schema: z
+    .object({
+      ativo: ativos.refine((l) => l.length === 1, 'Informe um ativo só.'),
+      aposta: ativosOuTodos.refine((l) => l.length <= 1, 'No máximo um ativo de aposta.').default([]),
+      janela: z.number().int().min(21).max(504).default(63),
+      margem: z.number().min(-20).max(50).default(0),
+      reservaPct: z.number().min(0).max(100).default(2),
+      minimo: z.number().min(0).default(500),
+    })
+    .refine((p) => p.aposta[0] !== p.ativo[0], { message: 'A aposta precisa ser outro ativo.', path: ['aposta'] }),
+  padrao: { ativo: ['LFTS11'], aposta: [], janela: 63, margem: 0, reservaPct: 2, minimo: 500 },
+  campos: [
+    { chave: 'ativo', rotulo: 'Onde estacionar', tipo: 'ativos', ajuda: 'Um ETF de renda fixa de liquidez diária. Ex.: LFTS11 (Tesouro Selic), LFTB11, B5P211.' },
+    {
+      chave: 'aposta', rotulo: 'Aposta de prazo (opcional)', tipo: 'ativos',
+      ajuda: 'Ex.: FIXA11 (prefixado) ou IMAB11 (IPCA+). Ganham quando os juros caem. Vazio = sem aposta.',
+    },
+    {
+      chave: 'janela', rotulo: 'Aposta: comparar nos últimos', tipo: 'numero', sufixo: 'pregões', ajuda: 'Só com aposta. 63 ≈ 3 meses, 126 ≈ 6.',
+      efeito: 'Maior = troca menos entre a aposta e o ativo principal.', sugestoes: [21, 63, 126, 252],
+    },
+    { chave: 'margem', rotulo: 'Aposta: precisa render acima do CDI', tipo: 'numero', sufixo: 'p.p.', minimo: -20, efeito: 'Maior = exige mais da aposta para ficar nela.', sugestoes: [0, 1, 2] },
+    {
+      chave: 'reservaPct', rotulo: 'Reserva sempre em caixa', tipo: 'numero', sufixo: '% do patrimônio',
+      efeito: 'Maior = mais dinheiro no CDI do cenário, menos vendas do ETF para as compras.', sugestoes: [0, 2, 5, 10],
+    },
+    { chave: 'minimo', rotulo: 'Estacionar a partir de', tipo: 'numero', sufixo: 'R$', ajuda: 'Sobras menores ficam no caixa (evita operações pequenas).', sugestoes: [100, 500, 2000] },
+  ],
+  tickers: (p) => [...p.ativo, ...p.aposta],
+  aquecimento: (p) => (p.aposta.length ? p.janela + 10 : 0),
+  estacionamento: (p) => [...p.ativo, ...p.aposta],
+  explicar(p) {
+    const [a] = p.ativo;
+    const ap = p.aposta[0];
+    return {
+      regras: [
+        `Todo pregão, o caixa acima de ${n(p.reservaPct)}% do patrimônio (se passar de ${reais(p.minimo)}) compra ${ap ? `${a} ou ${ap}` : a}.`,
+        'Quando outra estratégia do cenário vai comprar e falta caixa, vende o necessário no mesmo pregão, pelo fechamento, e a compra acontece.',
+        'As outras estratégias enxergam o valor estacionado como caixa: "% do caixa" e alocações continuam funcionando como antes.',
+        ...(ap
+          ? [`No primeiro pregão de cada mês compara quanto ${ap} rendeu nos últimos ${n(p.janela)} pregões (${pregoesEmTempo(p.janela)}) com o CDI${p.margem ? ` + ${n(p.margem)} p.p.` : ''}: se rendeu mais, o dinheiro estacionado vai para ${ap}; se rendeu menos, volta para ${a}.`]
+          : []),
+      ],
+      exemplo: [
+        `Patrimônio de R$ 100.000 com R$ 30.000 em caixa: ficam ${reais(1000 * p.reservaPct)} no caixa e o resto compra ${a}. ` +
+          'Se a "Compra em quedas" decidir comprar R$ 5.000, o motor vende R$ 5.000 do ETF no mesmo pregão.',
+      ],
+      atencao: [
+        'Cada compra e venda do ETF paga o custo por operação do cenário: com custo alto e muitas compras pequenas, pode render menos que o CDI.',
+        'A rentabilidade é só de preço: use ETFs que reinvestem (LFTS11, FIXA11, IMAB11, B5P211). FIIs de papel pagam rendimento e sairiam prejudicados.',
+        'Aposta de prazo tem risco: prefixado e IPCA+ caem quando os juros sobem.',
+        'Os resultados são antes do IR, como nas outras estratégias.',
+      ],
+    };
+  },
+  decidir(ctx, p, mem) {
+    const [principal] = p.ativo;
+    const aposta = p.aposta[0];
+    const ordens: Ordem[] = [];
+    let destino = (mem.destino as string | undefined) ?? principal;
+    let motivoDestino = (mem.motivoDestino as string | undefined) ?? 'caixa acima da reserva';
+    if (!aposta) destino = principal;
+    else if (ctx.temPregao(aposta) && viradaDoMes(ctx, mem, aposta)) {
+      const f = ctx.fechamentos(aposta, p.janela + 1);
+      if (f.length >= p.janela + 1) {
+        const ret = f[f.length - 1] / f[0] - 1;
+        const cdi = ctx.rendimentoCdi(pregoesAntes(ctx.data, p.janela));
+        destino = ret - cdi >= p.margem / 100 ? aposta : principal;
+        motivoDestino = `${aposta} rendeu ${pctTxt(ret)} em ${p.janela} pregões contra ${pctTxt(cdi)} do CDI`;
+      }
+    }
+    mem.destino = destino;
+    mem.motivoDestino = motivoDestino;
+    const precoDestino = ctx.preco(destino);
+    if (!precoDestino) return ordens;
+    // troca o que estiver no outro ativo de estacionamento
+    let troca = 0;
+    for (const t of [principal, aposta].filter((x): x is string => !!x && x !== destino)) {
+      const q = ctx.quantidade(t);
+      const preco = ctx.preco(t);
+      if (q > 0 && preco && ctx.temPregao(t)) {
+        ordens.push({ tipo: 'VENDA', ticker: t, quantidade: q, motivo: `Troca para ${destino}: ${motivoDestino}` });
+        troca += q * preco;
+      }
+    }
+    const sobra = ctx.caixa + troca - (ctx.patrimonio * p.reservaPct) / 100;
+    if (sobra >= Math.max(p.minimo, precoDestino)) {
+      const q = qtdPorValor(sobra, precoDestino);
+      if (q > 0) ordens.push({ tipo: 'COMPRA', ticker: destino, quantidade: q, motivo: troca > 0 ? `Troca para ${destino}: ${motivoDestino}` : `Estaciona o caixa acima de ${n(p.reservaPct)}% em ${destino}` });
+    }
+    return ordens;
+  },
+};
+
 export const ESTRATEGIAS: DefinicaoEstrategia<any>[] = [
   buyAndHold, rebalanceamento, compraEmQuedas, forcaDoMovimento, vendaEscalonada, realizarAcimaCdi, seguirTendencia, aportes,
-  mediaMovel, momentoAbsoluto, rotacaoMomento, volatilidadeAlvo, ifrCurto,
+  mediaMovel, momentoAbsoluto, rotacaoMomento, volatilidadeAlvo, ifrCurto, estacionarCaixa,
 ]; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export function definicao(tipo: string): DefinicaoEstrategia<unknown> {
@@ -1443,8 +1553,25 @@ export function executarEstrategias(a: {
   const fatorCusto = 1 + a.custoOperacaoPct / 100;
   const carencia = a.carenciaVendaDias ?? 0;
   const vendas: { parte: number; libera: string; valor: number }[] = [];
+  // Estratégias que estacionam o caixa num ativo: o valor estacionado conta como caixa para as outras da mesma parte
+  const estac = est
+    .filter((e) => e.definicao.estacionamento)
+    .map((e) => ({ id: e.id, tickers: new Set(e.definicao.estacionamento!(e.params)) }));
+  const idsEstac = new Set(estac.map((x) => x.id));
+  const estacDaParte = (estrategiaId: number) => {
+    const parte = carteira.dono(estrategiaId);
+    return estac.filter((x) => x.id !== estrategiaId && carteira.dono(x.id) === parte);
+  };
+  const tickersEstacionados = (estrategiaId: number) => new Set(estacDaParte(estrategiaId).flatMap((x) => [...x.tickers]));
+  const valorEstacionado = (d: string, estrategiaId: number) => {
+    const livro = carteira.livroDe(estrategiaId);
+    let v = 0;
+    for (const t of tickersEstacionados(estrategiaId)) v += livro.quantidade(t) * (a.precos.em(t, d) ?? 0);
+    return v;
+  };
   const anotarVenda = (o: OperacaoVirtual) => {
-    if (carencia > 0 && o.tipo === 'VENDA') vendas.push({ parte: carteira.dono(o.estrategiaId), libera: liberacaoDaVenda(o.data, carencia), valor: o.valor - o.taxas });
+    // o resgate do caixa estacionado não tem carência: é o próprio caixa mudando de lugar
+    if (carencia > 0 && o.tipo === 'VENDA' && !(o.estrategiaId != null && idsEstac.has(o.estrategiaId))) vendas.push({ parte: carteira.dono(o.estrategiaId), libera: liberacaoDaVenda(o.data, carencia), valor: o.valor - o.taxas });
   };
   /** Caixa que a estratégia pode usar em compras em `d`: o da parte dela menos o das vendas ainda na carência. */
   const caixaLivre = (d: string, estrategiaId: number) => {
@@ -1453,6 +1580,28 @@ export function executarEstrategias(a: {
     if (!carencia) return caixa;
     const preso = vendas.reduce((s, v) => (v.parte === parte && v.libera > d ? s + v.valor : s), 0);
     return Math.max(0, caixa - preso);
+  };
+  /** Vende do caixa estacionado (da mesma parte) o que falta para a compra de `estrategiaId` em `d`. */
+  const resgatar = (d: string, estrategiaId: number, falta: number, motivo: string) => {
+    for (const x of estacDaParte(estrategiaId)) {
+      const livro = carteira.livroDe(x.id);
+      for (const t of x.tickers) {
+        if (!(falta > 0.005)) return;
+        const tem = livro.quantidade(t);
+        const preco = a.precos.exato(t, d);
+        if (!(tem > 0) || preco === null) continue;
+        const q = Math.min(tem, Math.ceil(falta / (preco * (1 - a.custoOperacaoPct / 100))));
+        const valor = round2(q * preco);
+        const op: OperacaoVirtual = {
+          data: d, tipo: 'VENDA', ticker: t, quantidade: q, preco, valor,
+          taxas: round2((valor * a.custoOperacaoPct) / 100), origem: 'ESTRATEGIA', estrategiaId: x.id, motivo,
+        };
+        if (!carteira.aplicar(op)) {
+          novas.push(op);
+          falta -= op.valor - op.taxas;
+        }
+      }
+    }
   };
 
   for (const d of diasUteis(a.inicio, a.ate)) {
@@ -1465,7 +1614,9 @@ export function executarEstrategias(a: {
 
     // 1) execução das ordens pendentes de todas as estratégias: aportes, depois vendas, depois compras
     const fila = est.flatMap((e) => e.mem.pendentes.map((o, k) => ({ e, o, k })));
-    fila.sort((x, y) => PRIORIDADE_ORDEM[x.o.tipo] - PRIORIDADE_ORDEM[y.o.tipo] || est.indexOf(x.e) - est.indexOf(y.e) || x.k - y.k);
+    // as compras de quem estaciona o caixa vão por último: as outras estratégias têm prioridade sobre o dinheiro
+    const ultima = (x: { e: (typeof est)[number]; o: Ordem }) => (x.o.tipo === 'COMPRA' && idsEstac.has(x.e.id) ? 1 : 0);
+    fila.sort((x, y) => PRIORIDADE_ORDEM[x.o.tipo] - PRIORIDADE_ORDEM[y.o.tipo] || ultima(x) - ultima(y) || est.indexOf(x.e) - est.indexOf(y.e) || x.k - y.k);
     const aindaPendentes = new Map(est.map((e) => [e, [] as Ordem[]]));
     for (const { e, o } of fila) {
       {
@@ -1483,6 +1634,10 @@ export function executarEstrategias(a: {
         if (preco === null) {
           aindaPendentes.get(e)!.push(o);
           continue;
+        }
+        if (o.tipo === 'COMPRA' && !idsEstac.has(e.id)) {
+          const falta = Math.floor(o.quantidade) * preco * fatorCusto - caixaLivre(d, e.id);
+          if (falta > 0) resgatar(d, e.id, falta, `Resgate do caixa estacionado para a compra de ${o.ticker}`);
         }
         const q =
           o.tipo === 'VENDA'
@@ -1506,13 +1661,14 @@ export function executarEstrategias(a: {
     for (const e of est) {
       if (d < e.desde) continue;
       const livro = carteira.livroDe(e.id);
+      const escondidos = tickersEstacionados(e.id);
       const ctx: ContextoDecisao = {
         data: d,
-        caixa: caixaLivre(d, e.id),
+        caixa: caixaLivre(d, e.id) + valorEstacionado(d, e.id),
         patrimonio: livro.patrimonio((t) => a.precos.em(t, d)),
         quantidade: (t) => livro.quantidade(t),
         precoMedio: (t) => livro.precoMedio(t),
-        tickersEmCarteira: () => [...livro.posicoes.keys()],
+        tickersEmCarteira: () => [...livro.posicoes.keys()].filter((t) => !escondidos.has(t)),
         preco: (t) => a.precos.em(t, d),
         temPregao: (t) => a.precos.exato(t, d) !== null,
         precoEm: (t, x) => a.precos.em(t, x <= d ? x : d),
