@@ -106,6 +106,8 @@ export interface ResultadoCotacoes {
 
 export interface StatusCotacoes {
   tokenConfigurado: boolean;
+  /** Fontes ativas para o preço do dia, na ordem. */
+  fontes?: string[];
   tickersPorRequisicao: number;
   ultimaAtualizacaoBrapi: string | null;
   /** Erro geral da última busca (token, cota mensal da brapi, limite por minuto). */

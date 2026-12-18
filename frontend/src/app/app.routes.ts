@@ -12,7 +12,7 @@ const telas: Routes = [
   { path: 'laboratorio/:id', title: 'Cenário', loadComponent: () => import('./pages/cenario').then((m) => m.CenarioPage) },
   { path: 'comparador', title: 'Comparador', loadComponent: () => import('./pages/comparador').then((m) => m.ComparadorPage) },
   { path: 'movimentacoes', title: 'Movimentações', loadComponent: () => import('./pages/movimentacoes').then((m) => m.MovimentacoesPage) },
-  { path: 'conta', title: 'Minha conta', loadComponent: () => import('./pages/conta').then((m) => m.ContaPage) },
+  { path: 'conta', title: 'Configurações', loadComponent: () => import('./pages/conta').then((m) => m.ContaPage) },
   // Catálogo de componentes: só em desenvolvimento (ng serve)
   ...(isDevMode() ? [{ path: 'ui', title: 'Componentes', loadComponent: () => import('./ui/catalogo.page').then((m) => m.CatalogoPage) }] : []),
   { path: '**', redirectTo: 'carteira' },

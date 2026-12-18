@@ -565,6 +565,7 @@ export async function atualizarHistorico(tickers: string[], inicio: string | nul
     for (const lac of await lacunasHistorico(t, inicio, hoje)) {
       let ate = lac.ate;
       let completa = false;
+      let cortada = false;
       for (const f of fontes) {
         if (foraDoAr.has(f.id)) continue;
         try {
@@ -582,13 +583,14 @@ export async function atualizarHistorico(tickers: string[], inicio: string | nul
             completa = true;
             break;
           }
-          r.limitadoPeloPlano = true;
+          cortada = true;
           if (pontos.length) ate = dia(pontos.map((p) => p.data).sort()[0], -1); // a próxima fonte cobre só o que faltou
         } catch (e) {
           if (e instanceof ErroGeral || e instanceof ErroYahooGeral) foraDoAr.set(f.id, `${f.nome}: ${e.message}`);
           else erros.push(`${f.nome}: ${msgErro(e)}`);
         }
       }
+      if (cortada && !completa) r.limitadoPeloPlano = true; // nenhuma fonte cobriu o começo pedido
       if (completa && lac.comeco && lac.de) await repo.salvarCoberturaHistorico(t, lac.de);
       if (!lac.comeco) tentativaFim.set(t, Date.now());
     }

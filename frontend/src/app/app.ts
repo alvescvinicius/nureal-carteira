@@ -69,7 +69,8 @@ export class App {
     const d = new Date(s.ultimaAtualizacaoBrapi);
     const hoje = new Date().toDateString() === d.toDateString();
     const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    const pausa = s.ritmo?.historicoPausadoAte
+    // Com outra fonte configurada, o histórico segue por ela: a pausa da brapi não precisa aparecer
+    const pausa = s.ritmo?.historicoPausadoAte && (s.fontes?.length ?? 1) <= 1
       ? ` · Histórico em pausa até ${new Date(s.ritmo.historicoPausadoAte).toLocaleDateString('pt-BR')} (cota da brapi)`
       : '';
     return { texto: (hoje ? `Atualizadas hoje às ${hora}` : `Atualizadas em ${d.toLocaleDateString('pt-BR')} ${hora}`) + pausa, ok: hoje };

@@ -52,7 +52,8 @@ Principais endpoints (carteira real): `/api/dashboard`, `/api/carteira[/:ticker]
 2. Reinicie a API. Na tela **Carteira**, o botão "Atualizar cotações (brapi)" busca todas as posições abertas de ações/FII/ETF/BDR; na tela de cada **Ativo**, "Buscar na brapi" atualiza só aquele.
 3. Plano gratuito = 1 ticker por requisição (padrão, `BRAPI_LOTE=1`). Em plano pago, aumente `BRAPI_LOTE` para agrupar tickers.
 4. As cotações vêm da lista completa da brapi (`/api/quote/list`): uma consulta traz o preço de todos os ativos, o que é bem mais rápido e gasta pouco da cota mensal (o plano gratuito tem 1.000 consultas/mês). Ativos que não vierem na lista são buscados um a um. Para desligar, `BRAPI_LISTA=false`.
-5. Renda fixa e tesouro não são cotados: o valor vem das operações. Tickers que a brapi não conhece (ex.: JBSS32) aparecem como falha; informe o preço manualmente.
+5. **Fontes de cotações** (Configurações → Fontes de cotações): a brapi e o Yahoo Finance vêm cadastrados; a ordem define quem é tentado primeiro e, se uma falhar ou não tiver o ativo, a próxima é chamada. Dá para ligar/desligar, usar só para preço do dia ou só para histórico, trocar o token e testar. O histórico é guardado no banco e só os dias que faltam são pedidos às fontes.
+6. Renda fixa e tesouro não são cotados: o valor vem das operações. Tickers que a brapi não conhece (ex.: JBSS32) aparecem como falha; informe o preço manualmente.
 
 ## Laboratório: cenários, estratégias e comparação
 

@@ -37,7 +37,7 @@ export const GRUPOS_MENU: GrupoMenu[] = [
   },
   {
     rotulo: 'Sistema',
-    itens: [{ rota: '/conta', rotulo: 'Configurações', icone: 'configuracoes', atalho: false, busca: 'conta senha usuário' }],
+    itens: [{ rota: '/conta', rotulo: 'Configurações', icone: 'configuracoes', atalho: false, busca: 'conta senha usuário fontes cotações brapi yahoo token' }],
   },
 ];
 

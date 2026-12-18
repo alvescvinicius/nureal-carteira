@@ -1,11 +1,13 @@
 import { Component, inject, signal } from '@angular/core';
 import { msgErro } from '../core/api.service';
 import { AuthService } from '../core/auth';
+import { FontesCotacoesComponent } from '../shared/fontes-cotacoes.component';
 
 @Component({
   selector: 'app-conta',
+  imports: [FontesCotacoesComponent],
   template: `
-    <header class="page-header"><div><h1>Minha conta</h1><p class="suave">Entrou como <strong>{{ auth.estado()?.usuario }}</strong>.</p></div></header>
+    <header class="page-header"><div><h1>Configurações</h1><p class="suave">Entrou como <strong>{{ auth.estado()?.usuario }}</strong>.</p></div></header>
     <section class="card" style="max-width: 460px">
       <h2>Trocar senha</h2>
       <form (submit)="$event.preventDefault(); trocar()">
@@ -21,6 +23,7 @@ import { AuthService } from '../core/auth';
         <p class="pequeno suave" style="margin-top: 8px">Trocar a senha encerra as sessões abertas em outros aparelhos.</p>
       </form>
     </section>
+    <app-fontes-cotacoes />
   `,
   styles: `.campo input { width: 100%; }`,
 })
