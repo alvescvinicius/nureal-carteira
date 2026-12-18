@@ -9,8 +9,8 @@
  * próximo pregão do ativo (D+1 ou depois).
  */
 import { z } from 'zod';
-import { IndiceCdi, Livro, OperacaoVirtual, ordenarOps, TabelaPrecos, diasUteis } from './laboratorio';
-import { round2 } from './util';
+import { IndiceCdi, Livro, MOTIVO_AJUSTE_REAL, OperacaoVirtual, ordenarOps, TabelaPrecos, diasUteis } from './laboratorio';
+import { round2, roundQ } from './util';
 import { CarteiraFatiada, Fatia } from './fatias';
 
 export interface Ordem {
@@ -1501,6 +1501,11 @@ export interface EstrategiaEmExecucao {
 
 export interface ResultadoExecucaoMultipla {
   novas: OperacaoVirtual[];
+  /**
+   * As operações recebidas como de fato entraram no cenário: as da carteira real depois do início são acertadas ao que
+   * as estratégias já fizeram (ver `executarEstrategias`). Use esta lista, e não a recebida, para refazer o cenário.
+   */
+  operacoes: OperacaoVirtual[];
   memorias: Map<number, MemoriaExecucao>;
   processadoAte: string | null;
   diasProcessados: number;
@@ -1513,6 +1518,11 @@ export interface ResultadoExecucaoMultipla {
  *   1) cada estratégia executa, no fechamento de hoje, as ordens que decidiu antes (vendas primeiro);
  *   2) cada estratégia (a partir do seu `desde`) decide com o fechamento de hoje; as ordens vão para o próximo pregão.
  * A ordem da lista define a prioridade quando duas disputam o mesmo caixa. Cada operação leva o id da estratégia.
+ *
+ * O que a carteira real fez depois do início (cenário que acompanha a real) entra sobre a posição DO CENÁRIO, que as
+ * estratégias podem já ter mudado: uma venda da real só vende o que o cenário ainda tem (se uma estratégia já vendeu
+ * tudo, não vende de novo); o acerto de um evento da B3 (desdobramento...) vale na proporção do que sobrou, sem
+ * recriar a posição vendida; o dinheiro que saiu da real sai igual (limitado ao caixa), como em "sem estratégias".
  */
 export function executarEstrategias(a: {
   estrategias: EstrategiaEmExecucao[];
@@ -1569,6 +1579,45 @@ export function executarEstrategias(a: {
     for (const t of tickersEstacionados(estrategiaId)) v += livro.quantidade(t) * (a.precos.em(t, d) ?? 0);
     return v;
   };
+  /** Operações recebidas que mudaram (ou saíram: null) ao entrar no cenário. */
+  const ajustadas = new Map<OperacaoVirtual, OperacaoVirtual | null>();
+  const real = { dia: '', fracao: new Map<string, number>(), vendido: 0, mantido: 0 };
+  const escalar = (o: OperacaoVirtual, q: number): OperacaoVirtual | null => {
+    if (!(q > 1e-6)) return null;
+    if (Math.abs(q - o.quantidade) <= 1e-6) return o;
+    const f = q / o.quantidade;
+    return {
+      ...o, quantidade: roundQ(q), valor: Math.max(0.01, round2(o.valor * f)), taxas: round2(o.taxas * f),
+      ...(o.custo != null ? { custo: round2(o.custo * f) } : {}),
+    };
+  };
+  /** Acerta uma operação da carteira real (depois do início) à posição e ao caixa atuais do cenário. */
+  const ajustarReal = (o: OperacaoVirtual): OperacaoVirtual | null => {
+    if (o.origem !== 'CLONE' || o.data <= a.inicio) return o;
+    if (o.data !== real.dia) Object.assign(real, { dia: o.data, fracao: new Map(), vendido: 0, mantido: 0 });
+    const t = o.ticker ?? '';
+    const ajuste = o.motivo === MOTIVO_AJUSTE_REAL;
+    if (o.tipo === 'VENDA') {
+      const tem = carteira.global.quantidade(t);
+      if (!ajuste) return escalar(o, Math.min(o.quantidade, tem));
+      // evento da B3: o acerto vale para tudo o que o cenário tem do ativo (mais ou menos que a carteira real)
+      const f = o.quantidade > 0 ? tem / o.quantidade : 0;
+      real.fracao.set(t, f);
+      real.vendido += o.valor;
+      real.mantido += o.valor * f;
+      return escalar(o, tem);
+    }
+    if (o.tipo === 'COMPRA' && ajuste) {
+      // mesma proporção do acerto de venda do ativo (ou, numa conversão, dos acertos de venda do dia)
+      const f = real.fracao.get(t) ?? (real.vendido > 0 ? real.mantido / real.vendido : 1);
+      return escalar(o, o.quantidade * f);
+    }
+    if (o.tipo === 'RETIRADA') {
+      const v = Math.min(o.valor, Math.floor(carteira.global.caixa * 100 + 1e-6) / 100);
+      return v > 0.005 ? (v === o.valor ? o : { ...o, valor: round2(v) }) : null;
+    }
+    return o;
+  };
   const anotarVenda = (o: OperacaoVirtual) => {
     // o resgate do caixa estacionado não tem carência: é o próprio caixa mudando de lugar
     // vendas da carteira real (cenário que acompanha a real): o dinheiro sai do cenário no mesmo dia
@@ -1607,8 +1656,12 @@ export function executarEstrategias(a: {
 
   for (const d of diasUteis(a.inicio, a.ate)) {
     while (i < ops.length && ops[i].data <= d) {
-      anotarVenda(ops[i]);
-      carteira.aplicar(ops[i++]);
+      const original = ops[i++];
+      const op = ajustarReal(original);
+      if (op !== original) ajustadas.set(original, op);
+      if (!op) continue;
+      anotarVenda(op);
+      carteira.aplicar(op);
     }
     carteira.avancar(d);
     if (processadoAte && d <= processadoAte) continue;
@@ -1681,7 +1734,11 @@ export function executarEstrategias(a: {
     processadoAte = d;
     diasProcessados++;
   }
-  return { novas, memorias: new Map(est.map((e) => [e.id, e.mem])), processadoAte, diasProcessados, avisos: [...new Set(carteira.avisos)] };
+  const operacoes = a.operacoes.flatMap((o) => {
+    const x = ajustadas.has(o) ? ajustadas.get(o)! : o;
+    return x ? [x] : [];
+  });
+  return { novas, operacoes, memorias: new Map(est.map((e) => [e.id, e.mem])), processadoAte, diasProcessados, avisos: [...new Set(carteira.avisos)] };
 }
 
 export interface ResultadoExecucao {

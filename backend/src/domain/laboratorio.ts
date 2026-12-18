@@ -176,6 +176,9 @@ export class TabelaPrecos {
  * Ordem dentro do mesmo dia: entradas de dinheiro primeiro, depois compras e vendas NA ORDEM EM QUE FORAM FEITAS
  * (id), retiradas por último. Ex.: o clone de hoje compra KNCR11 e uma venda manual de hoje vem depois dele.
  */
+/** Motivo das operações que acertam uma posição copiada da carteira real depois de um evento da B3 (desdobramento...). */
+export const MOTIVO_AJUSTE_REAL = 'Da carteira real: ajuste de posição (evento na B3)';
+
 const ORDEM_NO_DIA: Record<TipoOpVirtual, number> = { APORTE: 0, PROVENTO: 0, COMPRA: 1, VENDA: 1, RETIRADA: 2 };
 
 export function ordenarOps<T extends OperacaoVirtual>(ops: T[]): T[] {

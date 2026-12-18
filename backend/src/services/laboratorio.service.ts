@@ -1926,7 +1926,8 @@ export async function backtest(p: PedidoBacktest) {
     operacoes: ops0, cdi, cdiReferencia: base.cdi100, precos: base.precos, inicio: p.inicio, processadoAte: null, ate, custoOperacaoPct: custoPct, carenciaVendaDias: carencia,
     fatias: fatiasSimulacao(versoes, p.inicio),
   });
-  const opsCom = [...ops0, ...r.novas.map((o, i) => ({ ...o, id: ops0.length + i + 1 }))];
+  // as operações da carteira real entram como o motor as aplicou (acertadas ao que as estratégias já tinham feito)
+  const opsCom = [...r.operacoes, ...r.novas.map((o, i) => ({ ...o, id: ops0.length + i + 1 }))];
 
   // Lucro de cada venda e resumo por estratégia
   const lucro = new Map<number, number>();
@@ -2001,7 +2002,7 @@ async function backtestResumido(p: PedidoBacktest) {
   });
   const hoje = hojeISO();
   const serie = (ops: OperacaoVirtual[]) => calcularCotas(serieVirtual(ops, cdi, base.precos, hoje));
-  const com = calcularMetricas(serie([...ops0, ...r.novas.map((o, i) => ({ ...o, id: ops0.length + i + 1 }))]), base.cdi100);
+  const com = calcularMetricas(serie([...r.operacoes, ...r.novas.map((o, i) => ({ ...o, id: ops0.length + i + 1 }))]), base.cdi100);
   const sem = versoes.length ? calcularMetricas(serie(ops0), base.cdi100) : com;
   return { inicio: p.inicio, com, sem };
 }
@@ -2372,7 +2373,7 @@ export async function otimizar(p: PedidoOtimizacao) {
         operacoes: prep.ops0, cdi, cdiReferencia: prep.base.cdi100, precos: prep.base.precos, inicio, processadoAte: null, ate, custoOperacaoPct: prep.custoPct, carenciaVendaDias: prep.carencia,
       });
       simulacoes++;
-      const com = serie([...prep.ops0, ...r.novas]);
+      const com = serie([...r.operacoes, ...r.novas]);
       const m = calcularMetricas(com, prep.base.cdi100);
       if (!m) continue;
       const h = metade(com);
@@ -2527,7 +2528,7 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
       estrategias: lista.map(([i, par], j) => ({ id: j + 1, definicao: estrategias[i].definicao, parametros: par, memoria: null, desde: inicio })),
       operacoes: prep.ops0, cdi, cdiReferencia: prep.base.cdi100, precos: prep.base.precos, inicio, processadoAte: null, ate, custoOperacaoPct: prep.custoPct, carenciaVendaDias: prep.carencia,
     });
-    const com = serie([...prep.ops0, ...r.novas]);
+    const com = serie([...r.operacoes, ...r.novas]);
     const m = calcularMetricas(com, prep.base.cdi100);
     let res: CombinacaoAvaliada | null = null;
     if (m) {
