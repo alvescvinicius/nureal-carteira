@@ -21,3 +21,21 @@
   /* Abas dentro de um cartão não ficam presas no topo (as da tela já ficam) */
   .card .abas { position: static; margin: 0 -16px 12px; padding: 0 8px; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
+
+/* Abas no rodapé (cenário): no celular ficam presas embaixo, logo acima da barra inferior,
+   perto do polegar. No computador continuam no topo, como as outras. */
+@include celular {
+  :root { --altura-abas-rodape: 45px; }
+  .abas.abas-rodape {
+    position: fixed; top: auto; left: 0; right: 0; bottom: calc(var(--barra-inferior) + env(safe-area-inset-bottom)); z-index: 29;
+    margin: 0; padding: 0 8px; border-bottom: none; border-top: 1px solid var(--cor-vidro-borda);
+    background: var(--cor-barra-vidro);
+  }
+  .abas-rodape .aba { border-bottom: none; border-top: 2px solid transparent; margin-bottom: 0; margin-top: -1px; min-height: 44px; }
+  .abas-rodape .aba.ativa { border-top-color: var(--cor-acao); }
+  /* espaço para o conteúdo não ficar escondido atrás das abas (e o que flutua sobe junto) */
+  .app:has(.abas-rodape) .conteudo { padding-bottom: calc(28px + var(--altura-abas-rodape)); }
+  .app.tem-flutuante:has(.abas-rodape) .conteudo { padding-bottom: calc(92px + var(--altura-abas-rodape)); }
+  .app:has(.abas-rodape) .flutuante { bottom: calc(var(--barra-inferior) + 14px + var(--altura-abas-rodape) + env(safe-area-inset-bottom)); }
+  body:has(.abas-rodape) .recado { bottom: calc(var(--barra-inferior) + 14px + var(--altura-abas-rodape) + env(safe-area-inset-bottom)); }
+}

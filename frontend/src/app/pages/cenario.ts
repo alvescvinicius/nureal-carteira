@@ -45,7 +45,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
         </div>
       </header>
 
-      <nav class="abas" aria-label="Seções do cenário">
+      <nav class="abas abas-rodape" aria-label="Seções do cenário">
         @for (a of abas; track a.id) {
           <button class="aba" type="button" [class.ativa]="aba() === a.id" (click)="abrirAba(a.id); $any($event.currentTarget).scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })">{{ a.rotulo }}</button>
         }
