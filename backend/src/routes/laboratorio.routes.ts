@@ -259,6 +259,7 @@ const configBacktest = z
     carenciaVendaDias: z.number().int().min(0).max(365).optional(),
     parametros: z.record(z.string(), z.unknown()).optional(),
     fatias: z.record(z.string(), fatia.nullable()).optional(),
+    ativos: z.array(z.string().trim().toUpperCase().min(2).max(20)).max(60).optional(),
   })
   .refine((c) => (c.periodo && c.periodo !== 'data') || c.inicio, { message: 'informe a data de início', path: ['inicio'] })
   .refine((c) => c.partida !== 'CAPITAL' || c.versaoIds.length > 0, { message: 'com capital só em caixa, escolha ao menos uma estratégia', path: ['versaoIds'] });

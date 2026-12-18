@@ -60,6 +60,11 @@ const ESPERA_MS = 800;
             </li>
           } @empty { <li class="sem-nada">Adicione uma estratégia para simular.</li> }
         </ul>
+        <div class="campo" style="margin-top: 10px">
+          <label for="bt-ativos">Ativos para comprar <span class="suave">(vale para todas as estratégias; separados por vírgula)</span></label>
+          <input id="bt-ativos" type="text" style="text-transform: uppercase" placeholder="Vazio = a lista de cada estratégia" [value]="ativosCompra().join(', ')" #ac (change)="setAtivosCompra(ac.value)" />
+          <div class="pequeno suave">As estratégias só compram estes ativos. Os outros da carteira continuam nas regras de venda.</div>
+        </div>
         <button class="btn-link pequeno partida" type="button" (click)="partindo.set(true)">Começa com {{ rotuloPartida[partida()] }} · mudar</button>
       </section>
 
@@ -268,6 +273,20 @@ export class BacktestComponent {
   protected readonly inicio = signal(this.dataDe(MESES_BACKTEST));
   protected readonly partida = signal<Partida>('CENARIO');
   protected readonly capital = signal(100000);
+  /** Ativos em que todas as estratégias podem comprar nesta simulação (guardado por cenário neste aparelho). */
+  protected readonly ativosCompra = signal<string[]>([]);
+  private chaveAtivos() {
+    return `backtest-ativos-${this.cenarioId()}`;
+  }
+  protected setAtivosCompra(texto: string) {
+    const l = [...new Set(texto.split(/[,;\s]+/).map((t) => t.trim().toUpperCase()).filter(Boolean))];
+    this.ativosCompra.set(l);
+    try {
+      localStorage.setItem(this.chaveAtivos(), JSON.stringify(l));
+    } catch {
+      /* sem armazenamento: vale só nesta tela */
+    }
+  }
 
   /** O que está ligado na simulação, o que foi trazido só para ela e os parâmetros alterados só nela (por versaoId). */
   private readonly ligadas = signal<number[]>([]);
@@ -344,6 +363,7 @@ export class BacktestComponent {
       inicio: this.inicio(), partida: this.partida(),
       cenarioId: this.partida() === 'CENARIO' ? this.cenarioId() : undefined,
       capital: this.partida() === 'CAPITAL' ? this.capital() : undefined,
+      ativos: this.ativosCompra().length ? this.ativosCompra() : undefined,
     };
   });
   protected readonly configSemEstrategias = computed<ConfigBacktest | null>(() => {
@@ -376,6 +396,17 @@ export class BacktestComponent {
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(relogio);
       this.pedido++;
+    });
+    effect(() => {
+      this.cenarioId();
+      untracked(() => {
+        try {
+          const l = JSON.parse(localStorage.getItem(this.chaveAtivos()) ?? '[]');
+          this.ativosCompra.set(Array.isArray(l) ? l.filter((t) => typeof t === 'string') : []);
+        } catch {
+          this.ativosCompra.set([]);
+        }
+      });
     });
     // Segue o cenário quando as estratégias ativas dele mudam, sem perder o que foi ligado, desligado ou trazido aqui
     let antes: number[] = [];

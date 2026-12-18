@@ -1733,6 +1733,11 @@ export interface ConfigBacktest {
   parametros?: Record<string, unknown>;
   /** Fatia do patrimônio de cada estratégia, por id (versaoId); sem entrada = divide a parte livre. */
   fatias?: Record<string, ConfigFatia | null>;
+  /**
+   * Ativos em que TODAS as estratégias com lista de ativos podem comprar (substitui a lista de cada uma só nesta
+   * simulação). Vazio = cada estratégia usa a sua. Os outros ativos da carteira continuam entrando nas regras de venda.
+   */
+  ativos?: string[];
 }
 
 export type PedidoBacktest = ConfigBacktest & { inicio: string };
@@ -1800,6 +1805,14 @@ async function prepararBacktest(p: PedidoBacktest, esperaMaxMs = ESPERA_BACKTEST
       const salvo = JSON.stringify(definicao(v.tipo).schema.parse(json(v.parametros)));
       v.ajustada = JSON.stringify(r.data) !== salvo;
       v.parametros = r.data;
+    }
+    const ativosSimulacao = [...new Set((p.ativos ?? []).map((t) => t.trim().toUpperCase()).filter(Boolean))];
+    if (ativosSimulacao.length) {
+      for (const v of versoes) {
+        const d = definicao(v.tipo);
+        const atual = d.schema.parse(json(v.parametros)) as Record<string, unknown>;
+        if (Array.isArray(atual.ativos)) v.parametros = d.schema.parse({ ...atual, ativos: ativosSimulacao });
+      }
     }
     const fatias = await fatiasPorVersao(p.fatias);
     for (const v of versoes) v.fatia = fatias.get(v.id) ?? null;
