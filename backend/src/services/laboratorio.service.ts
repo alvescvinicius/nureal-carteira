@@ -1973,7 +1973,7 @@ export async function backtest(p: PedidoBacktest) {
     };
   });
 
-  const serie = (ops: OperacaoVirtual[]) => calcularCotas(serieVirtual(ops, cdi, base.precos, hoje));
+  const serie = (ops: OperacaoVirtual[]) => comPontoDePartida(calcularCotas(serieVirtual(ops, cdi, base.precos, hoje)));
   const com = serie(opsCom);
   const sem = serie(ops0);
   const preco = (t: string) => base.precos.em(t, hoje);
@@ -2015,7 +2015,7 @@ async function backtestResumido(p: PedidoBacktest) {
     fatias: fatiasSimulacao(versoes, p.inicio),
   });
   const hoje = hojeISO();
-  const serie = (ops: OperacaoVirtual[]) => calcularCotas(serieVirtual(ops, cdi, base.precos, hoje));
+  const serie = (ops: OperacaoVirtual[]) => comPontoDePartida(calcularCotas(serieVirtual(ops, cdi, base.precos, hoje)));
   const com = calcularMetricas(serie([...r.operacoes, ...r.novas.map((o, i) => ({ ...o, id: ops0.length + i + 1 }))]), base.cdi100);
   const sem = versoes.length ? calcularMetricas(serie(ops0), base.cdi100) : com;
   return { inicio: p.inicio, com, sem };
@@ -2358,7 +2358,7 @@ export async function otimizar(p: PedidoOtimizacao) {
     prep.avisos.push(...g.avisos);
   }
   const cdi = criarIndiceCdi(prep.base.cdiObs, prep.caixaPct);
-  const serie = (ops: OperacaoVirtual[]) => calcularCotas(serieVirtual(ops, cdi, prep.base.precos, hoje));
+  const serie = (ops: OperacaoVirtual[]) => comPontoDePartida(calcularCotas(serieVirtual(ops, cdi, prep.base.precos, hoje)));
   const sem = serie(prep.ops0);
   if (sem.length < 10) throw erro(400, 'Período curto demais ou sem cotações para otimizar.');
   const meio = sem[Math.floor(sem.length / 2)].data;
@@ -2517,7 +2517,7 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
   }
 
   const cdi = criarIndiceCdi(prep.base.cdiObs, prep.caixaPct);
-  const serie = (ops: OperacaoVirtual[]) => calcularCotas(serieVirtual(ops, cdi, prep.base.precos, hoje));
+  const serie = (ops: OperacaoVirtual[]) => comPontoDePartida(calcularCotas(serieVirtual(ops, cdi, prep.base.precos, hoje)));
   const sem = serie(prep.ops0);
   if (sem.length < 30) throw erro(400, 'Período curto demais ou sem cotações para comparar.');
   const corte = sem[Math.floor((sem.length * 2) / 3)].data;
@@ -2716,4 +2716,72 @@ export function estadoCombinacao(id: string) {
   const b = buscas.get(id);
   if (!b) throw erro(404, 'Busca não encontrada (o servidor pode ter reiniciado). Rode de novo.');
   return { pronta: !!(b.resultado || b.erro), progresso: b.progresso, resultado: b.resultado ?? null, erro: b.erro?.mensagem ?? null };
+}
+
+/* ---------- Conferência dos cenários com os dados reais (só leitura) ---------- */
+
+export interface ConferenciaCenario {
+  id: number;
+  nome: string;
+  estrategiasAtivas: number;
+  processadoAte: string | null;
+  ultimoPregao: string;
+  emDia: boolean;
+  /** Operações gravadas que o livro recusa ao refazer o cenário (ficam fora dos números sem aviso). */
+  recusadas: string[];
+  /** Ativos com posição e cotação mais velha que o último pregão. */
+  cotacoesAtrasadas: { ticker: string; ultima: string | null }[];
+  /** Refazendo as estratégias do zero hoje: quantas operações sairiam × quantas estão gravadas. */
+  refeitoDoZero: { gravadas: number; refeitas: number; iguais: boolean } | null;
+  /** Cenário copiado da carteira real, sem estratégias × carteira real hoje. */
+  conferenciaReal: Conferencia | null;
+}
+
+/**
+ * Confere cada cenário com os dados do banco: operações recusadas, execução em dia, cotações atrasadas, se a história
+ * gravada das estratégias é a que o motor faria hoje e, nos copiados da carteira real, se batem com ela. Não grava nada.
+ */
+export async function conferirCenarios(): Promise<{ ultimoPregao: string; cdiAte: string | null; cenarios: ConferenciaCenario[] }> {
+  const hoje = hojeISO();
+  const ultimoPregao = ultimoPregaoFechado();
+  const base = await carregarBase();
+  const ctx = await carregarContexto();
+  const rf = await carregarRendaFixa();
+  const out: ConferenciaCenario[] = [];
+  for (const cv of await listarCarteiras()) {
+    const ops = await listarOps(cv.id);
+    const cdi = criarIndiceCdi(base.cdiObs, cv.caixaPctCdi);
+    const livro = new Livro(cdi);
+    const recusadas: string[] = [];
+    for (const o of ordenarOps(ops)) {
+      const e = livro.aplicar(o);
+      if (e) recusadas.push(`${e} [${o.origem}${o.motivo ? `: ${o.motivo}` : ''}]`);
+    }
+    const cotacoesAtrasadas = [...livro.posicoes.keys()]
+      .map((t) => ({ ticker: t, ultima: base.precos.dataEm(t, hoje) }))
+      .filter((x) => !x.ultima || x.ultima < ultimoPregao);
+    const lista = ativas(cv);
+    let refeitoDoZero: ConferenciaCenario['refeitoDoZero'] = null;
+    if (lista.length) {
+      const fixas = ops.filter((o) => o.origem !== 'ESTRATEGIA');
+      const r = executarEstrategias({
+        estrategias: lista.map((e) => ({ id: e.id, definicao: definicao(e.tipo), parametros: e.parametros, memoria: null, desde: e.desde })),
+        operacoes: fixas, cdi, cdiReferencia: base.cdi100, precos: base.precos, inicio: cv.dataInicio, processadoAte: null,
+        ate: cv.processadoAte ?? ultimoPregao, custoOperacaoPct: cv.custoOperacaoPct, carenciaVendaDias: cv.carenciaVendaDias, fatias: fatiasDo(cv),
+      });
+      const chave = (o: OperacaoVirtual) => [o.data, o.tipo, o.ticker ?? '', round2(o.quantidade * 1e6) / 1e6, round2(o.valor)].join('|');
+      const gravadas = ops.filter((o) => o.origem === 'ESTRATEGIA').map(chave).sort();
+      const refeitas = r.novas.map(chave).sort();
+      refeitoDoZero = { gravadas: gravadas.length, refeitas: refeitas.length, iguais: gravadas.join('\n') === refeitas.join('\n') };
+    }
+    const conferenciaReal = cv.origem === 'CLONE' && ehCloneDaReal(cv, ops)
+      ? conferirComReal(ops.filter((o) => o.origem !== 'ESTRATEGIA'), ctx, rf, base.precos, base.cdiObs, cv.caixaPctCdi, hoje)
+      : null;
+    out.push({
+      id: cv.id, nome: cv.nome, estrategiasAtivas: lista.length, processadoAte: cv.processadoAte, ultimoPregao,
+      emDia: !lista.length || (!!cv.processadoAte && cv.processadoAte >= diaUtilAnterior(ultimoPregao)),
+      recusadas, cotacoesAtrasadas, refeitoDoZero, conferenciaReal,
+    });
+  }
+  return { ultimoPregao, cdiAte: base.cdiObs.at(-1)?.data ?? null, cenarios: out };
 }

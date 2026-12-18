@@ -1613,6 +1613,11 @@ export function executarEstrategias(a: {
   };
   /** Acerta uma operação da carteira real (depois do início) à posição e ao caixa atuais do cenário. */
   const ajustarReal = (o: OperacaoVirtual): OperacaoVirtual | null => {
+    if (o.tipo === 'RETIRADA' && o.data > a.inicio) {
+      // o dinheiro sai do caixa; o que faltar vem do caixa estacionado; sem caixa nenhum, sai só o que houver
+      const v = Math.min(o.valor, Math.floor(carteira.global.caixa * 100 + 1e-6) / 100);
+      return v > 0.005 ? (v === o.valor ? o : { ...o, valor: round2(v) }) : null;
+    }
     if (o.origem !== 'CLONE' || o.data <= a.inicio) return o;
     if (o.data !== real.dia) Object.assign(real, { dia: o.data, fracao: new Map(), vendido: 0, mantido: 0 });
     const t = o.ticker ?? '';
@@ -1631,10 +1636,6 @@ export function executarEstrategias(a: {
       // mesma proporção do acerto de venda do ativo (ou, numa conversão, dos acertos de venda do dia)
       const f = real.fracao.get(t) ?? (real.vendido > 0 ? real.mantido / real.vendido : 1);
       return escalar(o, o.quantidade * f);
-    }
-    if (o.tipo === 'RETIRADA') {
-      const v = Math.min(o.valor, Math.floor(carteira.global.caixa * 100 + 1e-6) / 100);
-      return v > 0.005 ? (v === o.valor ? o : { ...o, valor: round2(v) }) : null;
     }
     return o;
   };
@@ -1677,6 +1678,10 @@ export function executarEstrategias(a: {
   for (const d of diasUteis(a.inicio, a.ate)) {
     while (i < ops.length && ops[i].data <= d) {
       const original = ops[i++];
+      if (original.tipo === 'RETIRADA' && estac.length) {
+        const falta = original.valor - carteira.global.caixa;
+        if (falta > 0.005) resgatar(d, original.estrategiaId ?? 0, falta, 'Resgate do caixa estacionado para a retirada');
+      }
       const op = ajustarReal(original);
       if (op !== original) ajustadas.set(original, op);
       if (!op) continue;
