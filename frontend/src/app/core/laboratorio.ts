@@ -351,6 +351,9 @@ export class LaboratorioService {
   otimizar(d: { config: ConfigBacktest; tipos: string[]; ativos: string[] }) {
     return firstValueFrom(this.http.post<ResultadoOtimizacao>(`${LAB}/otimizar`, d));
   }
+  combinar(d: { config: ConfigBacktest; versaoIds: number[]; aplicarAosAtivos: boolean; atuais: number[] }) {
+    return firstValueFrom(this.http.post<ResultadoCombinacao>(`${LAB}/combinar`, d));
+  }
   salvarBacktest(d: { nome: string; descricao?: string | null; config: ConfigBacktest }, id?: number) {
     return firstValueFrom(id ? this.http.put<BacktestSalvo>(`${LAB}/backtests/${id}`, d) : this.http.post<BacktestSalvo>(`${LAB}/backtests`, d));
   }
@@ -463,6 +466,38 @@ export interface ResultadoOtimizacao {
   quantasBatem: number;
   quantasRobustas: number;
   recomendada: CandidataOtimizacao | null;
+  avisos: string[];
+}
+
+/** Uma combinação (subconjunto) das estratégias salvas, simulada junta. */
+export interface CombinacaoTestada {
+  versaoIds: number[];
+  rentabilidade: number;
+  h1: number;
+  h2: number;
+  drawdown: number;
+  operacoes: number;
+  /** Bateu o "manter" nas duas metades do período. */
+  robusta: boolean;
+}
+
+export interface ResultadoCombinacao {
+  inicio: string;
+  fim: string;
+  meio: string;
+  simulacoes: number;
+  ativos: string[];
+  aplicouAosAtivos: boolean;
+  manter: { rentabilidade: number; h1: number; h2: number; drawdown: number };
+  cdi: number;
+  /** As estratégias como entraram na busca (com os ativos da carteira, se pedido). */
+  estrategias: { versaoId: number; estrategiaId: number; codigo: string; nome: string; tipo: string; nomeTipo: string; parametros: Record<string, unknown>; ajustada: boolean }[];
+  melhores: CombinacaoTestada[];
+  /** A combinação que está no cenário hoje, se entrou na busca. */
+  atual: CombinacaoTestada | null;
+  quantasBatem: number;
+  quantasRobustas: number;
+  recomendada: CombinacaoTestada | null;
   avisos: string[];
 }
 

@@ -74,7 +74,17 @@ export function pregoesAntes(data: string, n: number): string {
 
 /** Quantos pregões (seg–sex) de `de` (exclusivo) até `ate` (inclusivo). */
 export function pregoesEntre(de: string, ate: string): number {
-  return Math.max(0, diasUteis(de, ate).length - 1);
+  // Conta os dias úteis de `de` a `ate` sem montar a lista (as estratégias chamam isto a cada pregão)
+  const t0 = Date.parse(de);
+  const dias = Math.round((Date.parse(ate) - t0) / 86_400_000) + 1;
+  if (!(dias > 0)) return 0;
+  let uteis = Math.floor(dias / 7) * 5;
+  const dow0 = new Date(t0).getUTCDay();
+  for (let k = 0; k < dias % 7; k++) {
+    const dow = (dow0 + k) % 7;
+    if (dow !== 0 && dow !== 6) uteis++;
+  }
+  return Math.max(0, uteis - 1);
 }
 
 export type Memoria = Record<string, unknown>;

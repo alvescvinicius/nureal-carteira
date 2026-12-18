@@ -2206,3 +2206,99 @@ export async function otimizar(p: PedidoOtimizacao) {
   };
 }
 
+
+/* ---------- Combinador: todas as combinações das estratégias salvas ---------- */
+
+/** Até quantas estratégias entram de uma vez (2^10 − 1 = 1.023 simulações). */
+export const MAXIMO_COMBINAR = 10;
+
+export interface PedidoCombinacao {
+  config: ConfigBacktest;
+  /** Estratégias salvas (versões) que entram nas combinações. */
+  versaoIds: number[];
+  /** Troca os ativos de cada estratégia pelos ativos da carteira de partida (as que têm campo "Ativos"). */
+  aplicarAosAtivos: boolean;
+  /** Combinação que está no cenário hoje (para comparar). */
+  atuais?: number[];
+}
+
+/**
+ * Testa todas as combinações (subconjuntos) das estratégias escolhidas sobre o mesmo ponto de partida e período e
+ * ordena pelo resultado. Como no otimizador, mede as duas metades do período contra o "manter". Nada é gravado.
+ */
+export async function combinarEstrategias(p: PedidoCombinacao) {
+  const hoje = hojeISO();
+  const ate = diaUtilAnterior(hoje);
+  const inicio = resolverInicio(p.config);
+  const ids = [...new Set(p.versaoIds)];
+  if (!ids.length) throw erro(400, 'Escolha ao menos uma estratégia.');
+  if (ids.length > MAXIMO_COMBINAR) throw erro(400, `Escolha no máximo ${MAXIMO_COMBINAR} estratégias (são ${2 ** MAXIMO_COMBINAR - 1} combinações).`);
+  const prep = await prepararBacktest({ ...p.config, inicio, versaoIds: ids, parametros: {}, fatias: {} }, ESPERA_ATIVO_NOVO_MS);
+  const ativosCarteira = [...new Set(prep.ops0.filter((o) => o.tipo === 'COMPRA' && o.ticker).map((o) => o.ticker!))];
+  if (p.aplicarAosAtivos && !ativosCarteira.length) prep.avisos.push('A partida não tem ativos: as estratégias rodaram com os ativos salvos nelas.');
+
+  const estrategias = prep.versoes.map((v) => {
+    const d = definicao(v.tipo);
+    const salvos = d.schema.parse(json(v.parametros)) as Record<string, unknown>;
+    let parametros = salvos;
+    if (p.aplicarAosAtivos && ativosCarteira.length && Array.isArray(salvos.ativos)) parametros = d.schema.parse({ ...salvos, ativos: ativosCarteira }) as Record<string, unknown>;
+    return {
+      versaoId: Number(v.id), estrategiaId: Number(v.estrategia_id), codigo: codigoEstrategia(Number(v.estrategia_id)), nome: String(v.nome), tipo: String(v.tipo), nomeTipo: d.nome,
+      parametros, ajustada: JSON.stringify(parametros) !== JSON.stringify(salvos), definicao: d,
+    };
+  });
+  const faltam = ativosCarteira.filter((t) => !prep.base.precos.primeiraData(t));
+  if (faltam.length) prep.avisos.push(`Sem cotações para ${faltam.join(', ')}.`);
+
+  const cdi = criarIndiceCdi(prep.base.cdiObs, prep.caixaPct);
+  const serie = (ops: OperacaoVirtual[]) => calcularCotas(serieVirtual(ops, cdi, prep.base.precos, hoje));
+  const sem = serie(prep.ops0);
+  if (sem.length < 10) throw erro(400, 'Período curto demais ou sem cotações para comparar.');
+  const meio = sem[Math.floor(sem.length / 2)].data;
+  const metade = (c: PontoCota[]) => {
+    const iMeio = c.findIndex((x) => x.data >= meio);
+    const a = c[0].cota, m = c[iMeio].cota, f = c[c.length - 1].cota;
+    return { h1: m / a - 1, h2: f / m - 1 };
+  };
+  const mSem = calcularMetricas(sem, prep.base.cdi100)!;
+  const hSem = metade(sem);
+
+  type Combinacao = { versaoIds: number[]; rentabilidade: number; h1: number; h2: number; drawdown: number; operacoes: number; robusta: boolean };
+  const resultados: Combinacao[] = [];
+  const total = 2 ** estrategias.length - 1;
+  for (let mascara = 1; mascara <= total; mascara++) {
+    const escolhidas = estrategias.filter((_, i) => mascara & (1 << i));
+    const r = executarEstrategias({
+      estrategias: escolhidas.map((e, i) => ({ id: i + 1, definicao: e.definicao, parametros: e.parametros, memoria: null, desde: inicio })),
+      operacoes: prep.ops0, cdi, cdiReferencia: prep.base.cdi100, precos: prep.base.precos, inicio, processadoAte: null, ate, custoOperacaoPct: prep.custoPct, carenciaVendaDias: prep.carencia,
+    });
+    const com = serie([...prep.ops0, ...r.novas]);
+    const m = calcularMetricas(com, prep.base.cdi100);
+    if (m) {
+      const h = metade(com);
+      resultados.push({
+        versaoIds: escolhidas.map((e) => e.versaoId), rentabilidade: m.rentabilidade, h1: h.h1, h2: h.h2, drawdown: m.drawdownMaximo, operacoes: r.novas.length,
+        robusta: h.h1 >= hSem.h1 - 1e-9 && h.h2 >= hSem.h2 - 1e-9 && r.novas.length > 0 && m.rentabilidade > mSem.rentabilidade,
+      });
+    }
+    if (mascara % 16 === 0) await new Promise((ok) => setImmediate(ok)); // não trava o servidor nas buscas grandes
+  }
+  resultados.sort((a, b) => b.rentabilidade - a.rentabilidade || a.versaoIds.length - b.versaoIds.length);
+  const robustas = resultados.filter((x) => x.robusta);
+  const mesma = (a: number[], b: number[]) => a.length === b.length && a.every((x) => b.includes(x));
+  const atuais = (p.atuais ?? []).filter((x) => ids.includes(x));
+  const atual = atuais.length ? (resultados.find((x) => mesma(x.versaoIds, atuais)) ?? null) : null;
+  return {
+    inicio, fim: sem[sem.length - 1].data, meio, simulacoes: total, ativos: ativosCarteira, aplicouAosAtivos: p.aplicarAosAtivos && ativosCarteira.length > 0,
+    manter: { rentabilidade: mSem.rentabilidade, h1: hSem.h1, h2: hSem.h2, drawdown: mSem.drawdownMaximo },
+    cdi: mSem.cdiPeriodo,
+    estrategias: estrategias.map(({ definicao: _, ...e }) => e),
+    melhores: resultados.slice(0, 30),
+    atual,
+    quantasBatem: resultados.filter((x) => x.rentabilidade > mSem.rentabilidade).length,
+    quantasRobustas: robustas.length,
+    // Entre as que bateram o manter nas duas metades, a de melhor resultado
+    recomendada: robustas[0] ?? null,
+    avisos: [...new Set(prep.avisos)],
+  };
+}

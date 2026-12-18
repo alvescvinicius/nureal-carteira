@@ -10,6 +10,7 @@ import { ExplicacaoComponent } from './explicacao.component';
 import { FolhaComponent } from '../ui/folha.component';
 import { FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
 import { OtimizadorComponent } from './otimizador.component';
+import { CombinacaoEscolhida, CombinadorComponent, EstrategiaCombinavel } from './combinador.component';
 import { ParametrosComponent } from './parametros.component';
 import { ResultadoBacktestComponent } from './resultado-backtest.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
@@ -28,7 +29,7 @@ const ESPERA_MS = 800;
  */
 @Component({
   selector: 'app-backtest',
-  imports: [FolhaComponent, SegmentosComponent, ResultadoBacktestComponent, ParametrosComponent, ExplicacaoComponent, VariacoesComponent, OtimizadorComponent, FatiaComponent, ...FORMATOS],
+  imports: [FolhaComponent, SegmentosComponent, ResultadoBacktestComponent, ParametrosComponent, ExplicacaoComponent, VariacoesComponent, OtimizadorComponent, CombinadorComponent, FatiaComponent, ...FORMATOS],
   template: `
     <app-segmentos rotulo="Período do backtest" [opcoes]="janelas" [valor]="janela()" (valorChange)="escolherJanela($event)" />
     <div class="bt-montagem">
@@ -83,8 +84,15 @@ const ESPERA_MS = 800;
 
     <details class="card recolhivel">
       <summary><h2>Encontrar a melhor estratégia</h2></summary>
-      <p class="pequeno suave">Testa centenas de combinações no mesmo período e ponto de partida. "Usar" cria a estratégia e a coloca nesta simulação.</p>
-      <app-otimizador [config]="configSemEstrategias()" [situacao]="situacao()" [ativosSugeridos]="ativos()" [tiposEstrategia]="tipos.value() ?? []" (escolher)="usarOtimizada($event)" />
+      <app-segmentos rotulo="Como procurar" [opcoes]="modosBusca" [valor]="modoBusca()" (valorChange)="modoBusca.set($event)" />
+      @if (modoBusca() === 'combinar') {
+        <p class="pequeno suave">Roda todas as combinações possíveis das suas estratégias salvas sobre os ativos da carteira, no mesmo período e ponto de partida.
+          "Usar" coloca a combinação nesta simulação e abre "Aplicar ao cenário".</p>
+        <app-combinador [config]="configSemEstrategias()" [situacao]="situacao()" [estrategias]="combinaveis()" [atuais]="idsCenario()" (escolher)="usarCombinacao($event)" />
+      } @else {
+        <p class="pequeno suave">Testa centenas de combinações de parâmetros de cada tipo no mesmo período e ponto de partida. "Usar" cria a estratégia e a coloca nesta simulação.</p>
+        <app-otimizador [config]="configSemEstrategias()" [situacao]="situacao()" [ativosSugeridos]="ativos()" [tiposEstrategia]="tipos.value() ?? []" (escolher)="usarOtimizada($event)" />
+      }
     </details>
 
     @if (partindo()) {
@@ -281,12 +289,18 @@ export class BacktestComponent {
   /** Assinatura da configuração que gerou `r`. */
   private readonly assinaturaDoResultado = signal<string | null>(null);
 
-  private readonly idsCenario = computed(() => this.doCenario().map((e) => e.versaoId));
+  protected readonly modosBusca: Opcao<'combinar' | 'parametros'>[] = [{ id: 'combinar', rotulo: 'Combinar minhas estratégias' }, { id: 'parametros', rotulo: 'Ajustar parâmetros' }];
+  protected readonly modoBusca = signal<'combinar' | 'parametros'>('combinar');
+  protected readonly idsCenario = computed(() => this.doCenario().map((e) => e.versaoId));
   private readonly chaveCenario = computed(() => [...this.idsCenario()].sort((a, b) => a - b).join(','));
   protected readonly carregado = computed(() => !!this.estrategias.value() && !!this.tipos.value());
 
   private readonly catalogo = computed(() =>
     (this.estrategias.value() ?? []).filter((e) => e.atual).map((e) => ({ id: e.id, versaoId: e.atual!.id, nome: e.nome, tipo: e.tipo, parametros: e.atual!.parametros as Params })),
+  );
+  /** Estratégias salvas que o combinador pode juntar. */
+  protected readonly combinaveis = computed<EstrategiaCombinavel[]>(() =>
+    (this.estrategias.value() ?? []).filter((e) => e.atual).map((e) => ({ versaoId: e.atual!.id, id: e.id, nome: e.nome, nomeTipo: this.tipoDe(e.tipo)?.nome ?? e.tipo, ativa: e.ativa !== false })),
   );
   protected readonly cartoes = computed(() => {
     const noCenario = new Set(this.idsCenario());
@@ -467,6 +481,16 @@ export class BacktestComponent {
       await this.criarETrazer(o);
       return `"${o.nome}" criada e incluída na simulação.`;
     });
+  }
+  /** Põe na simulação exatamente a combinação escolhida (com os ativos da carteira, se trocados) e abre "Aplicar ao cenário". */
+  protected usarCombinacao(c: CombinacaoEscolhida) {
+    const noCenario = new Set(this.idsCenario());
+    this.trazidas.set(c.versaoIds.filter((v) => !noCenario.has(v)));
+    this.ligadas.set([...c.versaoIds]);
+    this.ajustes.set(Object.fromEntries(Object.entries(c.parametros).map(([v, p]) => [Number(v), p])));
+    this.editando.set(null);
+    if (this.temMudancas()) this.aplicando.set(true);
+    else this.tela.avisar('Essa já é a combinação do cenário.');
   }
   private async criarETrazer(d: { nome: string; tipo: string; parametros: Params }) {
     const criada = await this.lab.criarEstrategia({ nome: d.nome.trim(), tipo: d.tipo, parametros: d.parametros });
