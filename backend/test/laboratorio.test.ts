@@ -374,6 +374,18 @@ describe('estratégias', () => {
     expect(rodar(30).novas.map((o) => [o.tipo, o.quantidade])).toEqual([['COMPRA', 21]]); // só os 400 livres / 19
   });
 
+  it('valor mínimo por operação: compras menores que o mínimo não acontecem', () => {
+    const tab = precos({ Y: [['2026-01-05', 20], ['2026-01-06', 20], ['2026-01-07', 19], ['2026-01-08', 19]] });
+    const rodar = (percentualDoCaixa: number, valorMinimoOperacao: number) => executarEstrategias({
+      estrategias: [{ id: 1, definicao: definicao('COMPRA_EM_QUEDAS'), parametros: { ativos: ['Y'], queda: 3, percentualDoCaixa, caixaMinimo: 0 }, memoria: null, desde: '2026-01-02' }],
+      operacoes: [aporte('2026-01-02', 1000)],
+      cdi: semCdi, precos: tab, inicio: '2026-01-02', processadoAte: null, ate: '2026-01-08', custoOperacaoPct: 0, valorMinimoOperacao,
+    });
+    expect(rodar(10, 0).novas.map((o) => [o.tipo, o.quantidade])).toEqual([['COMPRA', 5]]); // 100 / 19 = 5 (R$ 95)
+    expect(rodar(10, 200).novas).toEqual([]); // R$ 95 < R$ 200: descartada
+    expect(rodar(30, 200).novas.map((o) => [o.tipo, o.quantidade])).toEqual([['COMPRA', 15]]); // R$ 285 ≥ R$ 200
+  });
+
   it('valida parâmetros', () => {
     expect(() => executar('REBALANCEAMENTO', { alocacao: [{ ticker: 'A', percentual: 80 }, { ticker: 'B', percentual: 30 }], periodicidade: 'BANDA', banda: 5 }, [], precos({}), '2026-01-02', '2026-01-03')).toThrow();
   });

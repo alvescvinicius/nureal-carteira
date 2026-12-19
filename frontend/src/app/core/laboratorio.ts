@@ -159,6 +159,8 @@ export interface CenarioResumo {
   custoOperacaoPct: number;
   /** Dias corridos (após D+2) que o dinheiro de uma venda fica no caixa antes de as estratégias voltarem a comprar com ele. */
   carenciaVendaDias?: number;
+  /** Valor mínimo (R$) de cada compra ou venda das estratégias; 0 = sem mínimo. */
+  valorMinimoOperacao?: number;
   processadoAte: string | null;
   arquivada: boolean;
   estrategias: EstrategiaDoCenario[];
@@ -277,6 +279,7 @@ export interface NovoCenario {
   caixaPctCdi?: number;
   custoOperacaoPct?: number;
   carenciaVendaDias?: number;
+  valorMinimoOperacao?: number;
   estrategiaVersaoIds?: number[];
   incluirRendaFixa?: boolean;
   /** Cópia da carteira: traz também o que a carteira real fez depois da data de início. */
@@ -310,7 +313,7 @@ export class LaboratorioService {
   criarCenario(d: NovoCenario) {
     return firstValueFrom(this.http.post<{ id: number; avisos: string[]; execucao: Execucao | null }>(`${LAB}/carteiras`, d));
   }
-  atualizarCenario(id: number, d: { nome?: string; descricao?: string | null; arquivada?: boolean; caixaPctCdi?: number; custoOperacaoPct?: number; carenciaVendaDias?: number; reprocessar?: boolean }) {
+  atualizarCenario(id: number, d: { nome?: string; descricao?: string | null; arquivada?: boolean; caixaPctCdi?: number; custoOperacaoPct?: number; carenciaVendaDias?: number; valorMinimoOperacao?: number; reprocessar?: boolean }) {
     return firstValueFrom(this.http.put<DetalheCenario>(`${LAB}/carteiras/${id}`, d));
   }
   duplicarCenario(id: number, nome?: string) {
@@ -447,6 +450,8 @@ export interface ConfigBacktest {
   alocacao?: { ticker: string; percentual: number }[];
   caixaPctCdi?: number;
   custoOperacaoPct?: number;
+  /** Valor mínimo (R$) de cada compra ou venda das estratégias nesta simulação. */
+  valorMinimoOperacao?: number;
   /** Parâmetros ajustados só nesta simulação, por id da estratégia. */
   parametros?: Record<string, unknown>;
   /** Fatia do patrimônio de cada estratégia, por id (versão). */

@@ -55,6 +55,8 @@ export interface CarteiraVirtual {
   custoOperacaoPct: number;
   /** Dias corridos que o dinheiro de uma venda fica no caixa (após D+2) antes de voltar a comprar; 0 = sem carência. */
   carenciaVendaDias: number;
+  /** Valor mínimo (R$) de cada compra ou venda das estratégias; 0 = sem mínimo. */
+  valorMinimoOperacao: number;
   processadoAte: string | null;
   arquivada: boolean;
   estrategias: EstrategiaDoCenario[];
@@ -71,6 +73,7 @@ const mapCarteira = (r: RowDataPacket, estrategias: EstrategiaDoCenario[]): Cart
   caixaPctCdi: Number(r.caixa_pct_cdi),
   custoOperacaoPct: Number(r.custo_operacao_pct),
   carenciaVendaDias: Number(r.carencia_venda_dias ?? 0),
+  valorMinimoOperacao: Number(r.valor_minimo_operacao ?? 0),
   processadoAte: dataStr(r.processado_ate),
   arquivada: !!r.arquivada,
   estrategias,
@@ -428,6 +431,7 @@ export interface NovaCarteira {
   caixaPctCdi?: number;
   custoOperacaoPct?: number;
   carenciaVendaDias?: number;
+  valorMinimoOperacao?: number;
   /** Uma ou mais estratégias (versões); todas valem desde a data de início. */
   estrategiaVersaoIds?: number[];
   /** Compatibilidade: uma estratégia só. */
@@ -631,7 +635,7 @@ export async function acompanharTodosClonesDaReal() {
 
 /** Grava um cenário novo com as operações iniciais e as estratégias (todas valendo desde a data de início). */
 async function gravarNovaCarteira(
-  d: { nome: string; descricao?: string | null; origem: 'ZERADA' | 'CLONE'; dataInicio: string; caixaPctCdi?: number; custoOperacaoPct?: number; carenciaVendaDias?: number },
+  d: { nome: string; descricao?: string | null; origem: 'ZERADA' | 'CLONE'; dataInicio: string; caixaPctCdi?: number; custoOperacaoPct?: number; carenciaVendaDias?: number; valorMinimoOperacao?: number },
   ops: OperacaoVirtual[], versoes: number[], fatias: Map<number, ConfigFatia> = new Map(),
 ): Promise<number> {
   const e = validarFatias(versoes.map((v) => fatias.get(v)));
@@ -640,9 +644,9 @@ async function gravarNovaCarteira(
     const [dup] = await c.query<RowDataPacket[]>('SELECT id FROM carteiras_virtuais WHERE nome = ?', [d.nome]);
     if (dup.length) throw erro(409, `Já existe um cenário chamado "${d.nome}".`);
     const [r] = await c.query<ResultSetHeader>(
-      `INSERT INTO carteiras_virtuais (nome, descricao, origem, data_inicio, caixa_pct_cdi, custo_operacao_pct, carencia_venda_dias)
-       VALUES (?,?,?,?,?,?,?)`,
-      [d.nome, d.descricao ?? null, d.origem, d.dataInicio, d.caixaPctCdi ?? 100, d.custoOperacaoPct ?? 0, d.carenciaVendaDias ?? 0],
+      `INSERT INTO carteiras_virtuais (nome, descricao, origem, data_inicio, caixa_pct_cdi, custo_operacao_pct, carencia_venda_dias, valor_minimo_operacao)
+       VALUES (?,?,?,?,?,?,?,?)`,
+      [d.nome, d.descricao ?? null, d.origem, d.dataInicio, d.caixaPctCdi ?? 100, d.custoOperacaoPct ?? 0, d.carenciaVendaDias ?? 0, d.valorMinimoOperacao ?? 0],
     );
     await inserirOps(c, r.insertId, ops);
     for (const [ordem, v] of versoes.entries()) {
@@ -674,9 +678,9 @@ export async function duplicarCarteira(id: number, nome?: string) {
       if (dup.length) throw erro(409, `Já existe um cenário chamado "${novoNome}".`);
     }
     const [r] = await c.query<ResultSetHeader>(
-      `INSERT INTO carteiras_virtuais (nome, descricao, origem, data_inicio, caixa_pct_cdi, custo_operacao_pct, carencia_venda_dias, processado_ate)
-       VALUES (?,?,?,?,?,?,?,?)`,
-      [novoNome, cv.descricao, cv.origem, cv.dataInicio, cv.caixaPctCdi, cv.custoOperacaoPct, cv.carenciaVendaDias, cv.processadoAte],
+      `INSERT INTO carteiras_virtuais (nome, descricao, origem, data_inicio, caixa_pct_cdi, custo_operacao_pct, carencia_venda_dias, valor_minimo_operacao, processado_ate)
+       VALUES (?,?,?,?,?,?,?,?,?)`,
+      [novoNome, cv.descricao, cv.origem, cv.dataInicio, cv.caixaPctCdi, cv.custoOperacaoPct, cv.carenciaVendaDias, cv.valorMinimoOperacao, cv.processadoAte],
     );
     const novoId = r.insertId;
     // As operações das estratégias apontam para a estratégia do cenário: mapeia os ids antigos para os novos
@@ -701,6 +705,7 @@ export interface EdicaoCarteira {
   caixaPctCdi?: number;
   custoOperacaoPct?: number;
   carenciaVendaDias?: number;
+  valorMinimoOperacao?: number;
   /** Refaz as operações das estratégias desde o início com as novas configurações. */
   reprocessar?: boolean;
 }
@@ -719,9 +724,10 @@ export async function atualizarCarteira(id: number, d: EdicaoCarteira) {
   await pool.query(
     `UPDATE carteiras_virtuais SET nome = COALESCE(?, nome), descricao = IF(?, ?, descricao), arquivada = COALESCE(?, arquivada),
        caixa_pct_cdi = COALESCE(?, caixa_pct_cdi), custo_operacao_pct = COALESCE(?, custo_operacao_pct),
-       carencia_venda_dias = COALESCE(?, carencia_venda_dias) WHERE id = ?`,
+       carencia_venda_dias = COALESCE(?, carencia_venda_dias),
+       valor_minimo_operacao = COALESCE(?, valor_minimo_operacao) WHERE id = ?`,
     [d.nome ?? null, d.descricao !== undefined, d.descricao ?? null, d.arquivada === undefined ? null : d.arquivada ? 1 : 0,
-      d.caixaPctCdi ?? null, d.custoOperacaoPct ?? null, d.carenciaVendaDias ?? null, id],
+      d.caixaPctCdi ?? null, d.custoOperacaoPct ?? null, d.carenciaVendaDias ?? null, d.valorMinimoOperacao ?? null, id],
   );
   return d.reprocessar ? reprocessar(id) : null;
 }
@@ -963,7 +969,7 @@ export async function executar(carteiraId: number, hoje = hojeISO()) {
       processadoAte: cv.processadoAte,
       ate,
       custoOperacaoPct: cv.custoOperacaoPct,
-      carenciaVendaDias: cv.carenciaVendaDias,
+      carenciaVendaDias: cv.carenciaVendaDias, valorMinimoOperacao: cv.valorMinimoOperacao,
       fatias: fatiasDo(cv),
     });
     await inserirOps(c, carteiraId, r.novas);
@@ -1025,7 +1031,7 @@ export async function previaSinais(agora = new Date()) {
         processadoAte: cv.processadoAte,
         ate: hoje,
         custoOperacaoPct: cv.custoOperacaoPct,
-        carenciaVendaDias: cv.carenciaVendaDias,
+        carenciaVendaDias: cv.carenciaVendaDias, valorMinimoOperacao: cv.valorMinimoOperacao,
         fatias: fatiasDo(cv),
       });
       if (r.processadoAte !== hoje) continue; // sem preço de hoje: nada a prever
@@ -1733,6 +1739,8 @@ export interface ConfigBacktest {
   custoOperacaoPct?: number;
   /** Carência do dinheiro das vendas (dias após D+2). Com partida em cenário, padrão = a do cenário. */
   carenciaVendaDias?: number;
+  /** Valor mínimo (R$) de cada compra ou venda das estratégias. Com partida em cenário, padrão = o do cenário. */
+  valorMinimoOperacao?: number;
   /** Parâmetros ajustados só nesta simulação, por id (versaoId) da estratégia; a estratégia salva não muda. */
   parametros?: Record<string, unknown>;
   /** Fatia do patrimônio de cada estratégia, por id (versaoId); sem entrada = divide a parte livre. */
@@ -1765,6 +1773,7 @@ interface Preparacao {
   caixaPct: number;
   custoPct: number;
   carencia: number;
+  valorMinimo: number;
   ops0: OperacaoVirtual[];
   base: Base;
   avisos: string[];
@@ -1828,6 +1837,7 @@ async function prepararBacktest(p: PedidoBacktest, esperaMaxMs = ESPERA_BACKTEST
   let caixaPct = p.caixaPctCdi ?? 100;
   let custoPct = p.custoOperacaoPct ?? 0;
   let carencia = p.carenciaVendaDias ?? 0;
+  let valorMinimo = p.valorMinimoOperacao ?? 0;
   let posicoesCenario: { ticker: string; quantidade: number }[] = [];
   let caixaCenario = 0;
   const partidaReal = p.partida === 'REAL';
@@ -1838,6 +1848,7 @@ async function prepararBacktest(p: PedidoBacktest, esperaMaxMs = ESPERA_BACKTEST
     caixaPct = p.caixaPctCdi ?? cv.caixaPctCdi;
     custoPct = p.custoOperacaoPct ?? cv.custoOperacaoPct;
     carencia = p.carenciaVendaDias ?? cv.carenciaVendaDias;
+    valorMinimo = p.valorMinimoOperacao ?? cv.valorMinimoOperacao;
     const { livro } = reproduzir(await listarOps(cv.id), criarIndiceCdi(base.cdiObs, cv.caixaPctCdi), base.hoje);
     posicoesCenario = [...livro.posicoes.entries()].map(([ticker, x]) => ({ ticker, quantidade: x.quantidade }));
     caixaCenario = livro.caixa;
@@ -1925,7 +1936,7 @@ async function prepararBacktest(p: PedidoBacktest, esperaMaxMs = ESPERA_BACKTEST
     ops0 = [{ data: p.inicio, tipo: 'APORTE', ticker: null, quantidade: 0, preco: null, valor: p.capital, taxas: 0, origem: 'MANUAL' }];
   }
   ops0 = ops0.map((o, i) => ({ ...o, id: i + 1 }));
-  return { versoes, caixaPct, custoPct, carencia, ops0, base, avisos, todos };
+  return { versoes, caixaPct, custoPct, carencia, valorMinimo, ops0, base, avisos, todos };
 }
 
 /**
@@ -1936,12 +1947,12 @@ async function prepararBacktest(p: PedidoBacktest, esperaMaxMs = ESPERA_BACKTEST
 export async function backtest(p: PedidoBacktest) {
   const hoje = hojeISO();
   const ate = diaUtilAnterior(hoje);
-  const { versoes, caixaPct, custoPct, carencia, ops0, base, avisos, todos } = await prepararBacktest(p);
+  const { versoes, caixaPct, custoPct, carencia, valorMinimo, ops0, base, avisos, todos } = await prepararBacktest(p);
 
   const cdi = criarIndiceCdi(base.cdiObs, caixaPct);
   const r = executarEstrategias({
     estrategias: versoes.map((v, i) => ({ id: i + 1, definicao: definicao(v.tipo), parametros: json(v.parametros), memoria: null, desde: p.inicio })),
-    operacoes: ops0, cdi, cdiReferencia: base.cdi100, precos: base.precos, inicio: p.inicio, processadoAte: null, ate, custoOperacaoPct: custoPct, carenciaVendaDias: carencia,
+    operacoes: ops0, cdi, cdiReferencia: base.cdi100, precos: base.precos, inicio: p.inicio, processadoAte: null, ate, custoOperacaoPct: custoPct, carenciaVendaDias: carencia, valorMinimoOperacao: valorMinimo,
     fatias: fatiasSimulacao(versoes, p.inicio),
   });
   // as operações da carteira real entram como o motor as aplicou (acertadas ao que as estratégias já tinham feito)
@@ -2010,12 +2021,12 @@ export async function backtest(p: PedidoBacktest) {
 /** Só as métricas do backtest (com e sem estratégias), sem auditoria, gráficos e operações: barato para muitos cenários. */
 async function backtestResumido(p: PedidoBacktest) {
   const ate = diaUtilAnterior(hojeISO());
-  const { versoes, caixaPct, custoPct, carencia, ops0, base } = await prepararBacktest(p, ESPERA_TELA_MS); // cartões: nunca esperam a brapi
+  const { versoes, caixaPct, custoPct, carencia, valorMinimo, ops0, base } = await prepararBacktest(p, ESPERA_TELA_MS); // cartões: nunca esperam a brapi
   await new Promise((ok) => setImmediate(ok));
   const cdi = criarIndiceCdi(base.cdiObs, caixaPct);
   const r = executarEstrategias({
     estrategias: versoes.map((v, i) => ({ id: i + 1, definicao: definicao(v.tipo), parametros: json(v.parametros), memoria: null, desde: p.inicio })),
-    operacoes: ops0, cdi, cdiReferencia: base.cdi100, precos: base.precos, inicio: p.inicio, processadoAte: null, ate, custoOperacaoPct: custoPct, carenciaVendaDias: carencia,
+    operacoes: ops0, cdi, cdiReferencia: base.cdi100, precos: base.precos, inicio: p.inicio, processadoAte: null, ate, custoOperacaoPct: custoPct, carenciaVendaDias: carencia, valorMinimoOperacao: valorMinimo,
     fatias: fatiasSimulacao(versoes, p.inicio),
   });
   const hoje = hojeISO();
@@ -2058,7 +2069,7 @@ export function backtestAnual(): Promise<BacktestAnual[]> {
       const buscados = [...buscasHistorico.values()].filter((b) => b.ate >= pregao).length;
       const lista = ativas(cv);
       const ops = await listarOps(cv.id);
-      const chave = JSON.stringify([pregao, buscados, cv.configBacktest, lista.map((e) => [e.versaoId, e.parametros, e.fatia]), ops.map((o) => [o.id, o.data, o.tipo, o.ticker, o.quantidade, o.preco, o.valor]), cv.caixaPctCdi, cv.custoOperacaoPct, cv.carenciaVendaDias]);
+      const chave = JSON.stringify([pregao, buscados, cv.configBacktest, lista.map((e) => [e.versaoId, e.parametros, e.fatia]), ops.map((o) => [o.id, o.data, o.tipo, o.ticker, o.quantidade, o.preco, o.valor]), cv.caixaPctCdi, cv.custoOperacaoPct, cv.carenciaVendaDias, cv.valorMinimoOperacao]);
       const salvo = cacheBacktestAnual.get(cv.id);
       if (salvo?.chave === chave) {
         out.push(salvo.r);
@@ -2075,7 +2086,8 @@ export function backtestAnual(): Promise<BacktestAnual[]> {
             fatias: Object.fromEntries(lista.filter((e) => e.fatia).map((e) => [String(e.versaoId), e.fatia])),
           };
         periodo = config.periodo ?? 'data';
-        const b = await backtestResumido({ ...config, inicio: resolverInicio(config) });
+        // o valor mínimo por operação é sempre o do cenário (mesmo partindo da carteira real ou de capital)
+        const b = await backtestResumido({ ...config, valorMinimoOperacao: cv.valorMinimoOperacao, inicio: resolverInicio(config) });
         const m = b.com;
         r = {
           id: cv.id, inicio: b.inicio, fim: m?.fim ?? null, periodo, rentabilidade: m?.rentabilidade ?? null, semEstrategias: b.sem?.rentabilidade ?? null,
@@ -2252,7 +2264,7 @@ export async function cenarioDeBacktest(d: { config: ConfigBacktest; nome: strin
   const id = await gravarNovaCarteira(
     {
       nome: d.nome, descricao: d.descricao ?? null, origem: ['REAL', 'CENARIO'].includes(d.config.partida) ? 'CLONE' : 'ZERADA',
-      dataInicio: inicio, caixaPctCdi: prep.caixaPct, custoOperacaoPct: prep.custoPct, carenciaVendaDias: prep.carencia,
+      dataInicio: inicio, caixaPctCdi: prep.caixaPct, custoOperacaoPct: prep.custoPct, carenciaVendaDias: prep.carencia, valorMinimoOperacao: prep.valorMinimo,
     },
     ops, prep.versoes.map((v) => v.id as number),
     new Map(prep.versoes.filter((v) => v.fatia).map((v) => [v.id as number, v.fatia as ConfigFatia])),
@@ -2395,7 +2407,7 @@ export async function otimizar(p: PedidoOtimizacao) {
     for (const k of gerarCombinacoes(d, base, p.maximoPorTipo ?? 400)) {
       const r = executarEstrategias({
         estrategias: [{ id: 1, definicao: d, parametros: k.parametros, memoria: null, desde: inicio }],
-        operacoes: prep.ops0, cdi, cdiReferencia: prep.base.cdi100, precos: prep.base.precos, inicio, processadoAte: null, ate, custoOperacaoPct: prep.custoPct, carenciaVendaDias: prep.carencia,
+        operacoes: prep.ops0, cdi, cdiReferencia: prep.base.cdi100, precos: prep.base.precos, inicio, processadoAte: null, ate, custoOperacaoPct: prep.custoPct, carenciaVendaDias: prep.carencia, valorMinimoOperacao: prep.valorMinimo,
       });
       simulacoes++;
       const com = serie([...r.operacoes, ...r.novas]);
@@ -2551,7 +2563,7 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
     const lista = [...x.entries()].sort((a, b) => a[0] - b[0]);
     const r = executarEstrategias({
       estrategias: lista.map(([i, par], j) => ({ id: j + 1, definicao: estrategias[i].definicao, parametros: par, memoria: null, desde: inicio })),
-      operacoes: prep.ops0, cdi, cdiReferencia: prep.base.cdi100, precos: prep.base.precos, inicio, processadoAte: null, ate, custoOperacaoPct: prep.custoPct, carenciaVendaDias: prep.carencia,
+      operacoes: prep.ops0, cdi, cdiReferencia: prep.base.cdi100, precos: prep.base.precos, inicio, processadoAte: null, ate, custoOperacaoPct: prep.custoPct, carenciaVendaDias: prep.carencia, valorMinimoOperacao: prep.valorMinimo,
     });
     const com = serie([...r.operacoes, ...r.novas]);
     const m = calcularMetricas(com, prep.base.cdi100);
@@ -2778,7 +2790,7 @@ export async function conferirCenarios(): Promise<{ ultimoPregao: string; cdiAte
       const r = executarEstrategias({
         estrategias: lista.map((e) => ({ id: e.id, definicao: definicao(e.tipo), parametros: e.parametros, memoria: null, desde: e.desde })),
         operacoes: fixas, cdi, cdiReferencia: base.cdi100, precos: base.precos, inicio: cv.dataInicio, processadoAte: null,
-        ate: cv.processadoAte ?? ultimoPregao, custoOperacaoPct: cv.custoOperacaoPct, carenciaVendaDias: cv.carenciaVendaDias, fatias: fatiasDo(cv),
+        ate: cv.processadoAte ?? ultimoPregao, custoOperacaoPct: cv.custoOperacaoPct, carenciaVendaDias: cv.carenciaVendaDias, valorMinimoOperacao: cv.valorMinimoOperacao, fatias: fatiasDo(cv),
       });
       const chave = (o: OperacaoVirtual) => [o.data, o.tipo, o.ticker ?? '', round2(o.quantidade * 1e6) / 1e6, round2(o.valor)].join('|');
       const gravadas = ops.filter((o) => o.origem === 'ESTRATEGIA').map(chave).sort();
@@ -2845,13 +2857,13 @@ export async function conferirBacktests(): Promise<ConferenciaBacktest[]> {
       maiorDiferencaDia: 0, problemas: [], operacoes: [], ativos: [], saltos: [],
     };
     try {
-      const p = { ...config, inicio: resolverInicio(config) };
+      const p = { ...config, valorMinimoOperacao: cv.valorMinimoOperacao, inicio: resolverInicio(config) };
       linha.inicio = p.inicio;
-      const { versoes, caixaPct, custoPct, carencia, ops0, base, todos } = await prepararBacktest(p, ESPERA_TELA_MS);
+      const { versoes, caixaPct, custoPct, carencia, valorMinimo, ops0, base, todos } = await prepararBacktest(p, ESPERA_TELA_MS);
       const cdi = criarIndiceCdi(base.cdiObs, caixaPct);
       const r = executarEstrategias({
         estrategias: versoes.map((v, i) => ({ id: i + 1, definicao: definicao(v.tipo), parametros: json(v.parametros), memoria: null, desde: p.inicio })),
-        operacoes: ops0, cdi, cdiReferencia: base.cdi100, precos: base.precos, inicio: p.inicio, processadoAte: null, ate, custoOperacaoPct: custoPct, carenciaVendaDias: carencia,
+        operacoes: ops0, cdi, cdiReferencia: base.cdi100, precos: base.precos, inicio: p.inicio, processadoAte: null, ate, custoOperacaoPct: custoPct, carenciaVendaDias: carencia, valorMinimoOperacao: valorMinimo,
         fatias: fatiasSimulacao(versoes, p.inicio),
       });
       const opsCom = [...r.operacoes, ...r.novas.map((o, i) => ({ ...o, id: ops0.length + i + 1 }))];
