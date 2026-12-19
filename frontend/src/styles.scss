@@ -23,3 +23,12 @@
 @use 'styles/telas/importacao';
 @use 'styles/movimento';
 @use 'styles/utilidades';
+
+/* O que os estudos dizem de cada tipo de estratégia */
+.selo-evidencia { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 18px; vertical-align: 1px; }
+.caixa-evidencia { margin: 8px 0; padding: 8px 10px; border-radius: 8px; font-size: 13px; border-left: 3px solid currentColor; }
+.ev-FORTE { color: #1b7f3b; background: rgba(27, 127, 59, 0.1); }
+.ev-MODERADA { color: #8a6d00; background: rgba(200, 160, 0, 0.12); }
+.ev-FRACA { color: #9a4b00; background: rgba(230, 120, 0, 0.12); }
+.ev-CONTRA { color: #b3261e; background: rgba(179, 38, 30, 0.1); }
+.caixa-evidencia b, .caixa-evidencia { color: inherit; }

@@ -94,6 +94,16 @@ Telas **Laboratório** e **Comparador** no menu. Nada aqui mexe na carteira real
   pode aportar dinheiro novo a cada compra. Aportes não contam como rentabilidade. **Sem versões**: editar muda a estratégia em todos os cenários e simulações
   que a usam; por padrão os cenários são refeitos desde o começo (ou, se preferir, só daqui para frente). A adição de
   uma estratégia a um cenário também vale desde o começo por padrão.
+- **Estratégias com evidência publicada** (alocadores mensais: investem o caixa e decidem os pesos de todos os ativos
+  delas, como nos estudos): **Alocação com tendência de 10 meses** (Faber, 2007/2013), **Momento duplo** (Antonacci,
+  2012/2014) e **Carteira com volatilidade-alvo** (Moreira e Muir, 2017; Harvey et al., 2018). Fora do risco, o dinheiro
+  fica no caixa (CDI) ou num ETF de renda fixa. A migração 023 cria quatro estratégias prontas com BOVA11, IVVB11, GOLD11
+  e IMAB11 (e um rebalanceamento de referência). Cada tipo mostra na tela o que os estudos dizem dele (forte, moderada,
+  fraca ou contra) e as fontes.
+- **Dados das cotações**: desdobramentos e grupamentos são detectados na série (salto de um dia quase igual a 1/k ou k):
+  as estratégias olham a série na base de preço do dia e o cenário recebe o acerto das cotas (valor igual), salvo se a
+  carteira real já trouxe o acerto. Uma cotação antiga (ex.: preço manual de semanas atrás) não é mais tratada como o
+  preço de hoje.
 - **Backtest e acompanhamento são o mesmo laço**: cenário com data de início no passado + estratégia = backtest; depois
   ele segue sendo avaliado a cada pregão. A estratégia decide com o fechamento do dia e executa no fechamento do pregão
   seguinte (sem olhar o futuro). Dias já processados nunca são recalculados ("Reprocessar" refaz do início).

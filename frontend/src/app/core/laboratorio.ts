@@ -32,13 +32,28 @@ export interface Explicacao {
   erro?: string;
 }
 
+export interface Evidencia {
+  nivel: 'FORTE' | 'MODERADA' | 'FRACA' | 'CONTRA';
+  resumo: string;
+  fontes: string[];
+}
+
 export interface TipoEstrategia {
   tipo: string;
   nome: string;
   descricao: string;
   padrao: Record<string, unknown>;
   campos: Campo[];
+  /** O que os estudos publicados dizem da regra (null nas que só movem dinheiro: aportes, caixa). */
+  evidencia?: Evidencia | null;
 }
+
+export const ROTULO_EVIDENCIA: Record<Evidencia['nivel'], string> = {
+  FORTE: 'Evidência forte',
+  MODERADA: 'Evidência moderada',
+  FRACA: 'Evidência fraca',
+  CONTRA: 'Estudos contra',
+};
 
 export interface VersaoEstrategia {
   id: number;
