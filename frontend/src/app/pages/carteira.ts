@@ -9,6 +9,7 @@ import { EstadoComponent } from '../ui/estado.component';
 import { FolhaComponent } from '../ui/folha.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
 import { RentabilidadeComponent } from '../shared/rentabilidade.component';
+import { pregao } from '../core/pregao';
 import { FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
 import { IconeComponent } from '../ui/icone.component';
 import { AlocacaoComponent, FatiaAlocacao } from '../features/carteira/alocacao.component';
@@ -22,7 +23,7 @@ type Coluna = keyof PosicaoPeriodo;
   host: { '(document:click)': 'popAberto.set(null)', '(document:keydown.escape)': 'popAberto.set(null)' },
   template: `
     <header class="page-header cabecalho-tela so-desktop">
-      <div><h1>Carteira</h1><p class="suave">Visão consolidada do patrimônio@if (res.value(); as r) { · {{ r.periodo.rotulo }}@if (r.periodo.inicio) { ({{ r.periodo.inicio | dataBr }} a {{ r.periodo.fim ? (r.periodo.fim | dataBr) : 'hoje' }}) } }@if (precosDe(); as h) { · <span title="Hora da cotação mais antiga entre os ativos abertos (o servidor busca a cada 30 min no pregão)">preços das {{ h }}</span> }</p></div>
+      <div><h1>Carteira</h1><p class="suave">Visão consolidada do patrimônio@if (res.value(); as r) { · {{ r.periodo.rotulo }}@if (r.periodo.inicio) { ({{ r.periodo.inicio | dataBr }} a {{ r.periodo.fim ? (r.periodo.fim | dataBr) : 'hoje' }}) } }@if (precosDe(); as h) { · <span title="Hora da cotação mais antiga entre os ativos abertos (o servidor busca a cada 30 min no pregão)">preços das {{ h }}</span> } · <span class="selo-pregao" [class.aberto]="pregao().aberto" [title]="pregao().detalhe">{{ pregao().rotulo }}</span></p></div>
       <div class="acoes so-desktop">
         <button class="btn btn-primario" type="button" (click)="atualizarCotacoes()" [disabled]="atualizando()">
           <svg appIcone="atualizar" class="ico" [class.girando]="atualizando()"></svg>{{ atualizando() ? 'Atualizando…' : 'Atualizar cotações' }}
@@ -48,7 +49,8 @@ type Coluna = keyof PosicaoPeriodo;
       @if (resumo(); as s) {
         <!-- Celular: um número grande e a faixa de apoio -->
         <section class="destaque so-movel">
-          <div class="rotulo">Patrimônio{{ rotuloClasse() }}</div>
+          <div class="rotulo topo-destaque">Patrimônio{{ rotuloClasse() }}<button type="button" class="selo-pregao" [class.aberto]="pregao().aberto" (click)="detalhePregao.set(!detalhePregao())" [attr.aria-expanded]="detalhePregao()">{{ pregao().rotulo }}</button></div>
+          @if (detalhePregao()) { <p class="detalhe-pregao">{{ pregao().detalhe }}</p> }
           <div class="valor">{{ s.mercado | brl }}</div>
           <div class="variacao"><span [class]="cls(doPeriodo(s))">{{ doPeriodo(s) | brl: true }}@if (s.rent !== null) { · {{ s.rent | pct: true }} }</span> <span class="suave">{{ periodo() === 'total' ? 'sobre o custo' : r.periodo.rotulo.toLowerCase() }}</span></div>
           <div class="faixa">
@@ -348,6 +350,9 @@ export class CarteiraPage {
     const qs = abertas.map((p) => this.cotacoes().get(p.ticker)).filter((q) => !!q).sort((a, b) => a!.em.localeCompare(b!.em));
     return qs[0]?.hora ?? null;
   });
+  /** B3 aberta ou fechada (fim de semana, feriado, fora do horário): avisa quando os preços estão parados. */
+  protected readonly pregao = pregao;
+  protected readonly detalhePregao = signal(false);
   protected readonly nomeTipo = NOME_TIPO;
   protected readonly cls = sinalClasse;
 
