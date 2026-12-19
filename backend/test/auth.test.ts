@@ -29,7 +29,8 @@ describe('senha e sessão', () => {
     const [corpo, ass] = token.split('.');
     const falso = Buffer.from(JSON.stringify({ id: 1, usuario: 'admin', v: 1, exp: 9e9 })).toString('base64url');
     expect(lerToken(`${falso}.${ass}`)).toBeNull();
-    expect(lerToken(`${corpo}.x${ass.slice(1)}`)).toBeNull();
+    const trocada = ass[0] === 'x' ? 'y' : 'x'; // trocar por ela mesma não adulteraria nada (falhava 1 vez em 64)
+    expect(lerToken(`${corpo}.${trocada}${ass.slice(1)}`)).toBeNull();
     const vencido = Buffer.from(JSON.stringify({ id: 7, usuario: 'ana', v: 1, exp: 1 })).toString('base64url');
     expect(lerToken(vencido + '.' + ass)).toBeNull();
   });
