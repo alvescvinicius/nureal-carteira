@@ -13,6 +13,7 @@ import {
 import { RegistroRF, TituloRF } from '../domain/rendaFixa';
 import { movimentosReaisDepois, planoClone, prepararRendaFixa, RendaFixaManual, serieReal } from '../domain/serieReal';
 import { hojeISO, round2 } from '../domain/util';
+import { conferirIndependente } from '../domain/verificacao';
 import { env } from '../config/env';
 import { carregarContexto } from './carteira.service';
 import { atualizarCdi, atualizarHistorico } from './cotacoes.service';
@@ -2801,4 +2802,108 @@ export async function salvarConfigBacktest(carteiraId: number, c: ConfigBacktest
   await buscarCarteira(carteiraId);
   await pool.query('UPDATE carteiras_virtuais SET config_backtest = ? WHERE id = ?', [JSON.stringify(c), carteiraId]);
   cacheBacktestAnual.delete(carteiraId);
+}
+
+/* ---------- Conferência independente dos backtests dos cenários (só leitura) ---------- */
+
+export interface ConferenciaBacktest {
+  id: number;
+  nome: string;
+  inicio: string | null;
+  fim: string | null;
+  partida: string | null;
+  erro?: string;
+  /** O número do cartão (motor) e o refeito pela conta independente, que não usa o motor. */
+  rentabilidade: { motor: number | null; independente: number | null; semEstrategias: number | null; cdi: number | null };
+  patrimonioFinal: { motor: number | null; independente: number | null };
+  /** Maior diferença de patrimônio num dia entre o motor e a conta independente (R$). */
+  maiorDiferencaDia: number;
+  problemas: string[];
+  operacoes: { ticker: string; compras: number; vendas: number; qtdComprada: number; qtdVendida: number; precoMedioCompra: number | null; precoMedioVenda: number | null; resultado: number }[];
+  /** Quanto cada ativo usado variou no período só pela cotação (para comparar com um gráfico externo). */
+  ativos: { ticker: string; primeira: string | null; precoInicio: number | null; precoFim: number | null; variacao: number | null; pregoesSemCotacao: number }[];
+  saltos: { ticker: string; data: string; de: number; para: number; variacao: number }[];
+}
+
+/**
+ * Refaz o backtest do cartão de cada cenário (a mesma configuração da aba Backtest; sem ela, 12 meses) e confere cada
+ * número com uma conta independente: preços = fechamento do dia, caixa nunca negativo, nunca vende sem ter, patrimônio
+ * de cada dia e rentabilidade. Mostra também quanto cada ativo variou só pela cotação e os saltos nas cotações.
+ */
+export async function conferirBacktests(): Promise<ConferenciaBacktest[]> {
+  const out: ConferenciaBacktest[] = [];
+  const hoje = hojeISO();
+  const ate = diaUtilAnterior(hoje);
+  for (const cv of await listarCarteiras()) {
+    const lista = ativas(cv);
+    const config: ConfigBacktest = cv.configBacktest
+      ? { ...cv.configBacktest, cenarioId: cv.configBacktest.partida === 'CENARIO' ? cv.id : cv.configBacktest.cenarioId }
+      : { periodo: '1a', partida: 'CENARIO', cenarioId: cv.id, versaoIds: lista.map((e) => e.versaoId), fatias: Object.fromEntries(lista.filter((e) => e.fatia).map((e) => [String(e.versaoId), e.fatia])) };
+    const linha: ConferenciaBacktest = {
+      id: cv.id, nome: cv.nome, inicio: null, fim: null, partida: config.partida,
+      rentabilidade: { motor: null, independente: null, semEstrategias: null, cdi: null }, patrimonioFinal: { motor: null, independente: null },
+      maiorDiferencaDia: 0, problemas: [], operacoes: [], ativos: [], saltos: [],
+    };
+    try {
+      const p = { ...config, inicio: resolverInicio(config) };
+      linha.inicio = p.inicio;
+      const { versoes, caixaPct, custoPct, carencia, ops0, base, todos } = await prepararBacktest(p, ESPERA_TELA_MS);
+      const cdi = criarIndiceCdi(base.cdiObs, caixaPct);
+      const r = executarEstrategias({
+        estrategias: versoes.map((v, i) => ({ id: i + 1, definicao: definicao(v.tipo), parametros: json(v.parametros), memoria: null, desde: p.inicio })),
+        operacoes: ops0, cdi, cdiReferencia: base.cdi100, precos: base.precos, inicio: p.inicio, processadoAte: null, ate, custoOperacaoPct: custoPct, carenciaVendaDias: carencia,
+        fatias: fatiasSimulacao(versoes, p.inicio),
+      });
+      const opsCom = [...r.operacoes, ...r.novas.map((o, i) => ({ ...o, id: ops0.length + i + 1 }))];
+      const serieMotor = serieVirtual(opsCom, cdi, base.precos, hoje);
+      const com = calcularMetricas(comPontoDePartida(calcularCotas(serieMotor)), base.cdi100);
+      const sem = calcularMetricas(comPontoDePartida(calcularCotas(serieVirtual(ops0, cdi, base.precos, hoje))), base.cdi100);
+      const ind = conferirIndependente(opsCom, base.cdiObs, caixaPct, base.precos, hoje, custoPct);
+      const erroLivro = reproduzir(opsCom, cdi).erro;
+      linha.problemas = [...(erroLivro ? [`Livro recusou: ${erroLivro}`] : []), ...ind.problemas];
+      serieMotor.forEach((x, k) => {
+        const d = Math.abs(x.valor - (ind.serie[k]?.valor ?? 0));
+        if (d > linha.maiorDiferencaDia) linha.maiorDiferencaDia = round2(d);
+      });
+      // rentabilidade independente com o mesmo ponto de partida (capital do 1º dia)
+      const p0 = ind.serie[0];
+      const fator = p0 && p0.fluxo > 1e-7 && p0.valor > 1e-7 ? p0.valor / p0.fluxo : 1;
+      linha.rentabilidade = {
+        motor: com?.rentabilidade ?? null,
+        independente: ind.cotas.length ? (ind.cotas.at(-1)! / ind.cotas[0]) * fator - 1 : null,
+        semEstrategias: sem?.rentabilidade ?? null, cdi: com?.cdiPeriodo ?? null,
+      };
+      linha.fim = com?.fim ?? null;
+      linha.patrimonioFinal = { motor: round2(serieMotor.at(-1)?.valor ?? 0), independente: round2(ind.serie.at(-1)?.valor ?? 0) };
+      const dec = decomporResultado(opsCom, cdi, base.precos, hoje);
+      const porTicker = new Map<string, ConferenciaBacktest['operacoes'][number]>();
+      for (const o of r.novas) {
+        if (!o.ticker || (o.tipo !== 'COMPRA' && o.tipo !== 'VENDA')) continue;
+        const x = porTicker.get(o.ticker) ?? { ticker: o.ticker, compras: 0, vendas: 0, qtdComprada: 0, qtdVendida: 0, precoMedioCompra: null, precoMedioVenda: null, resultado: 0 };
+        if (o.tipo === 'COMPRA') {
+          x.precoMedioCompra = ((x.precoMedioCompra ?? 0) * x.qtdComprada + o.valor) / (x.qtdComprada + o.quantidade);
+          x.compras++;
+          x.qtdComprada += o.quantidade;
+        } else {
+          x.precoMedioVenda = ((x.precoMedioVenda ?? 0) * x.qtdVendida + o.valor) / (x.qtdVendida + o.quantidade);
+          x.vendas++;
+          x.qtdVendida += o.quantidade;
+        }
+        porTicker.set(o.ticker, x);
+      }
+      for (const x of porTicker.values()) x.resultado = round2(dec.porAtivo.find((a) => a.ticker === x.ticker)?.resultado ?? 0);
+      linha.operacoes = [...porTicker.values()].map((x) => ({ ...x, precoMedioCompra: x.precoMedioCompra && round2(x.precoMedioCompra), precoMedioVenda: x.precoMedioVenda && round2(x.precoMedioVenda) }));
+      linha.ativos = todos.map((t) => {
+        const ini = base.precos.em(t, p.inicio);
+        const fim = base.precos.em(t, ate);
+        const semCot = diasUteis(p.inicio, ate).filter((d) => base.precos.exato(t, d) === null).length;
+        return { ticker: t, primeira: base.precos.primeiraData(t), precoInicio: ini, precoFim: fim, variacao: ini && fim ? fim / ini - 1 : null, pregoesSemCotacao: semCot };
+      });
+      linha.saltos = auditarSimulacao(opsCom, cdi, base.precos, hoje, { tickers: todos }).saltos.map((s) => ({ ticker: s.ticker, data: s.data, de: s.de, para: s.para, variacao: s.variacao }));
+    } catch (e) {
+      linha.erro = (e as Error).message;
+    }
+    out.push(linha);
+  }
+  return out;
 }
