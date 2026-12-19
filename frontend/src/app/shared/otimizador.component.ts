@@ -146,10 +146,14 @@ export class OtimizadorComponent {
   }
 
   private pedido = 0;
+  /**
+   * O que define a busca, comparado pelo conteúdo: recarregar a tela (depois de uma gravação, cotação nova ou voltar à aba)
+   * cria objetos novos com os mesmos valores, e isso não pode cancelar uma busca em andamento.
+   */
+  private readonly chaveBusca = computed(() => JSON.stringify([this.config(), this.situacao()]));
   constructor() {
     effect(() => {
-      JSON.stringify(this.config());
-      this.situacao();
+      this.chaveBusca();
       untracked(() => {
         this.pedido++;
         this.res.set(null);

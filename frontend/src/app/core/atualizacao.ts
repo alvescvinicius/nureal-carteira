@@ -147,7 +147,8 @@ export const recarregarAposGravacao: HttpInterceptorFn = (req, next) => {
     !req.url.includes('/cotacoes/atualizar-automatico') && // esse recarrega sozinho só quando algo mudou
     !req.url.endsWith('/laboratorio/backtest') && // simulação: não grava nada
     !req.url.endsWith('/estrategias/explicar') && // só texto
-    !req.url.endsWith('/laboratorio/otimizar'); // simulações em memória
+    !req.url.endsWith('/laboratorio/otimizar') && // simulações em memória
+    !req.url.endsWith('/laboratorio/combinar'); // idem: recarregar aqui cancelava a busca que acabou de começar
   if (!grava) return next(req);
   const svc = inject(AtualizacaoService);
   return next(req).pipe(
