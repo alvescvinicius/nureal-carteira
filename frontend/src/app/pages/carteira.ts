@@ -14,12 +14,13 @@ import { FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
 import { IconeComponent } from '../ui/icone.component';
 import { AlocacaoComponent, FatiaAlocacao } from '../features/carteira/alocacao.component';
 import { EvolucaoPatrimonioComponent } from '../features/carteira/evolucao-patrimonio.component';
+import { OrdensPregaoComponent } from '../features/carteira/ordens-pregao.component';
 
 type Coluna = keyof PosicaoPeriodo;
 
 @Component({
   selector: 'app-carteira',
-  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, RentabilidadeComponent, IconeComponent, AlocacaoComponent, EvolucaoPatrimonioComponent, ...FORMATOS],
+  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, RentabilidadeComponent, IconeComponent, AlocacaoComponent, EvolucaoPatrimonioComponent, OrdensPregaoComponent, ...FORMATOS],
   host: { '(document:click)': 'popAberto.set(null)', '(document:keydown.escape)': 'popAberto.set(null)' },
   template: `
     <header class="page-header cabecalho-tela so-desktop">
@@ -233,6 +234,10 @@ type Coluna = keyof PosicaoPeriodo;
           <div class="sem-nada">{{ filtrando() ? 'Nenhum ativo com esse filtro.' : 'Nenhum ativo na carteira.' }}<br />
             @if (filtrando()) { <button class="btn" type="button" (click)="limparFiltro()">Limpar filtro</button> } @else { <a class="btn btn-primario" routerLink="/importar">Importar da B3</a> }</div>
         }
+      </section>
+
+      <section class="card painel ordens-pregao" [class.oculto-movel]="visao() !== 'ativos'" [class.oculto-desktop]="aba() !== 'resumo' && aba() !== 'posicoes'">
+        <app-ordens-pregao />
       </section>
 
       @if (porClasse().length) {

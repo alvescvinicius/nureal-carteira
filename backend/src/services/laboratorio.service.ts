@@ -1038,6 +1038,38 @@ export async function previaSinais(agora = new Date()) {
   return { pregaoAberto, cotacoesDe: horas[0] ?? null, confirmados, previa };
 }
 
+/** Histórico das ordens que as estratégias executaram nos cenários (não arquivados), da mais recente para a mais antiga. */
+export async function ordensExecutadas(desde: string, limite = 500) {
+  await pendentesSemTravar();
+  const [rows] = await pool.query<RowDataPacket[]>(
+    `SELECT o.id, o.carteira_id, o.data, o.tipo, o.ticker, o.quantidade, o.preco, o.valor, o.taxas, o.motivo,
+            cv.nome AS cenario, e.id AS estrategia_id, e.nome AS estrategia_nome
+     FROM operacoes_virtuais o
+     JOIN carteiras_virtuais cv ON cv.id = o.carteira_id AND cv.arquivada = 0
+     LEFT JOIN cenario_estrategias ce ON ce.id = o.cenario_estrategia_id
+     LEFT JOIN estrategia_versoes v ON v.id = ce.estrategia_versao_id
+     LEFT JOIN estrategias e ON e.id = v.estrategia_id
+     WHERE o.origem = 'ESTRATEGIA' AND o.data >= ?
+     ORDER BY o.data DESC, o.id DESC
+     LIMIT ?`,
+    [desde, limite],
+  );
+  return rows.map((r) => ({
+    id: Number(r.id),
+    cenarioId: Number(r.carteira_id),
+    cenario: String(r.cenario),
+    estrategia: r.estrategia_id ? rotulo({ estrategiaId: Number(r.estrategia_id), nome: String(r.estrategia_nome) }) : 'Estratégia',
+    data: dataStr(r.data)!,
+    tipo: r.tipo as 'APORTE' | 'RETIRADA' | 'COMPRA' | 'VENDA' | 'PROVENTO',
+    ticker: r.ticker ? String(r.ticker) : null,
+    quantidade: Number(r.quantidade),
+    preco: r.preco === null ? null : Number(r.preco),
+    valor: Number(r.valor),
+    taxas: Number(r.taxas),
+    motivo: r.motivo ? String(r.motivo) : null,
+  }));
+}
+
 /**
  * Apaga o que as estratégias fizeram e roda de novo desde o início, com as estratégias ATIVAS de agora
  * (ex.: depois de buscar mais histórico ou de adicionar uma estratégia "desde o início"). Operações manuais ficam.
