@@ -3,6 +3,7 @@ import multer from 'multer';
 import { registrarSnapshotHoje } from '../services/carteira.service';
 import { importarArquivo } from '../services/importacao.service';
 import { importarCotahist } from '../services/cotahist.service';
+import { sincronizarB3, statusB3 } from '../services/b3Automatico.service';
 import * as repo from '../services/repositorio';
 import { acompanharTodosClonesDaReal } from '../services/laboratorio.service';
 import { HttpError } from './http';
@@ -56,6 +57,19 @@ importacaoRoutes.post('/b3-historico', uploadB3.single('arquivo'), async (req, r
     if ((e as { code?: string }).code || /ECONNREFUSED|ER_/.test(msg)) throw e;
     throw new HttpError(400, msg);
   }
+});
+
+/** GET /api/importacoes/b3-automatico: situação do download automático do histórico da B3. */
+importacaoRoutes.get('/b3-automatico', async (_req, res) => {
+  res.json(await statusB3());
+});
+
+/** POST /api/importacoes/b3-automatico: busca agora o que falta (espera até 50 s; o resto continua em segundo plano). */
+importacaoRoutes.post('/b3-automatico', async (_req, res) => {
+  const p = sincronizarB3({ forcar: true });
+  p.catch((e) => console.error('Histórico da B3:', (e as Error).message));
+  await Promise.race([p.catch(() => undefined), new Promise((ok) => setTimeout(ok, 50_000))]);
+  res.json(await statusB3());
 });
 
 importacaoRoutes.get('/', async (_req, res) => {

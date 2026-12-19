@@ -76,6 +76,12 @@ export class App {
       : '';
     return { texto: (hoje ? `Atualizadas hoje às ${hora}` : `Atualizadas em ${d.toLocaleDateString('pt-BR')} ${hora}`) + pausa, ok: hoje };
   });
+  /** Rodapé do menu: aviso quando o download automático do histórico da B3 parou (endereço mudou, site fora). */
+  private readonly statusB3 = recurso<{ ativo: boolean; erro: { mensagem: string } | null }>(() => (this.semMoldura() ? undefined : `${API}/importacoes/b3-automatico`));
+  protected readonly avisoB3 = computed(() => {
+    const s = this.statusB3.value();
+    return s?.ativo && s.erro ? s.erro.mensagem : null;
+  });
   /** Trilha do topo (computador): grupo › tela › detalhe. */
   protected readonly trilha = computed(() => {
     const u = this.url().split('?')[0];

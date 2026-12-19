@@ -52,6 +52,9 @@
         @if (cotacoesEm(); as c) {
           <div class="status-cotacoes" [class.ok]="c.ok"><i></i><span><b>Cotações</b>{{ c.texto }}</span></div>
         }
+        @if (avisoB3(); as a) {
+          <a class="status-cotacoes" routerLink="/importar" (click)="menuAberto.set(false)" [title]="a"><i></i><span><b>Histórico da B3</b>Download automático parou</span></a>
+        }
         @if (auth.estado()?.usuario; as u) {
           <div class="usuario">
             <a routerLink="/conta" routerLinkActive="ativo" (click)="menuAberto.set(false)"><span class="avatar">{{ inicial() }}</span>{{ u }}</a>

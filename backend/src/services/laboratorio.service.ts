@@ -1,3 +1,4 @@
+import { pedirHistoricoB3Desde } from './b3Automatico.service';
 import type { PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { randomUUID } from 'node:crypto';
 import { pool } from '../db/pool';
@@ -389,6 +390,8 @@ export async function atualizarDadosMercado(tickers: string[], inicio: string, h
   let historico = null;
   let cdi = null;
   const lista = [...new Set(tickers)].filter(Boolean);
+  // A série oficial da B3 cobre todos os ativos: se o período começa antes do que já foi baixado, busca os anos que faltam
+  void pedirHistoricoB3Desde(desdeCotacoes).catch((e) => console.error('Histórico da B3:', (e as Error).message));
   if (!temFonte('historico')) avisos.push('Nenhuma fonte de histórico ativa (Configurações → Fontes de cotações): usando apenas as cotações que já estão no banco.');
   else if (lista.length) {
     try {

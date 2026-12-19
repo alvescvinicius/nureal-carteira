@@ -6,6 +6,7 @@ import { garantirPrimeiroUsuario } from './services/auth.service';
 import { agendarCotacoesAutomaticas } from './routes/cadastros.routes';
 import { carregarPausasBrapi } from './services/cotacoes.service';
 import { carregarFontes } from './services/fontes.service';
+import { agendarHistoricoB3 } from './services/b3Automatico.service';
 
 async function main() {
   await migrate(); // garante o schema na subida
@@ -27,6 +28,7 @@ async function main() {
   criarApp().listen(env.port, () => console.log(`API da carteira em http://localhost:${env.port}/api`));
   agendarExecucaoAutomatica(); // estratégias dos cenários rodam sozinhas a cada pregão fechado
   agendarCotacoesAutomaticas(); // cotações em dia (1 h no pregão) mesmo com o app fechado
+  agendarHistoricoB3(); // série histórica oficial da B3 (COTAHIST) baixada sozinha toda noite
 }
 
 main().catch((e) => {

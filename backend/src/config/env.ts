@@ -26,6 +26,15 @@ export const env = {
   brapiLista: process.env.BRAPI_LISTA !== 'false',
   // De quanto em quanto tempo (min) o servidor atualiza sozinho as cotações durante o pregão.
   cotacoesIntervaloMin: Math.max(5, num(process.env.COTACOES_INTERVALO_MIN, 30)),
+  /** Série histórica oficial da B3 (COTAHIST) baixada sozinha. */
+  b3: {
+    /** B3_AUTOMATICO=false desliga o download automático (o envio manual do arquivo continua). */
+    automatico: process.env.B3_AUTOMATICO !== 'false',
+    /** Onde ficam os arquivos COTAHIST_*.ZIP. Mude aqui se a B3 trocar o endereço. */
+    url: process.env.B3_URL || 'https://bvmf.bmfbovespa.com.br/InstDados/SerHist',
+    /** Desde quando baixar (AAAA ou AAAA-MM-DD). Vazio: desde o que a carteira e os cenários usam, com 1 ano de folga. */
+    desde: ((v) => (/^\d{4}$/.test(v) ? `${v}-01-01` : /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''))((process.env.B3_HISTORICO_DESDE ?? '').trim()),
+  },
   auth: {
     /** Exige login em toda a API (ligue ao publicar na internet). */
     obrigatorio: process.env.LOGIN_OBRIGATORIO === 'true',

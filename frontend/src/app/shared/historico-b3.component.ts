@@ -1,9 +1,16 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { API, msgErro } from '../core/api.service';
+import { recurso } from '../core/atualizacao';
 
 interface ResultadoCotahist { arquivo: string; dias: number; ativos: number; pontosNovos: number; corrigidos: number; jaExistiam: number; desde: string | null; ate: string | null }
+
+interface StatusB3 { ativo: boolean; url: string; desde: string | null; ultimoDia: string | null; ultimaVerificacao: string | null; executando: boolean; pendentes: string[]; arquivosImportados: number; erro: { mensagem: string; em: string } | null }
+
+/** "A2024" → "ano de 2024", "M112026" → "11/2026", "D18122026" → "18/12/2026". */
+const nomeArquivo = (c: string) =>
+  c.startsWith('A') ? `ano de ${c.slice(1)}` : c.startsWith('M') ? `${c.slice(1, 3)}/${c.slice(3)}` : `${c.slice(1, 3)}/${c.slice(3, 5)}/${c.slice(5)}`;
 
 const br = (iso: string | null) => (iso ? iso.split('-').reverse().join('/') : '—');
 
@@ -14,9 +21,25 @@ const br = (iso: string | null) => (iso ? iso.split('-').reverse().join('/') : '
     <section class="card">
       <h2>Histórico de cotações da B3</h2>
       <p class="pequeno suave">Arquivo oficial e gratuito com o fechamento de todos os ativos. Completa o histórico usado nos backtests sem gastar consultas das fontes. O fechamento oficial substitui o de outras fontes; preço informado à mão é mantido.</p>
+      @if (status.value(); as s) {
+        @if (s.ativo) {
+          <div class="aviso" [class.aviso-erro]="s.erro" [class.aviso-ok]="!s.erro" style="margin-bottom: 10px">
+            <b>Download automático ligado.</b>
+            @if (s.ultimoDia) { Último pregão oficial gravado: {{ br(s.ultimoDia) }}. } @else { Nenhum arquivo baixado ainda. }
+            Histórico desde {{ br(s.desde) }}.
+            @if (pendentes(); as p) { Faltam {{ p }}. }
+            @if (s.erro; as e) { <br />{{ e.mensagem }} Enquanto isso, dá para enviar o arquivo à mão abaixo. }
+            <div style="margin-top: 8px">
+              <button type="button" class="btn" (click)="buscarAgora()" [disabled]="buscando() || s.executando">{{ buscando() || s.executando ? 'Buscando na B3…' : 'Buscar agora' }}</button>
+            </div>
+          </div>
+        } @else {
+          <p class="pequeno suave">Download automático desligado no servidor (B3_AUTOMATICO=false): envie o arquivo à mão.</p>
+        }
+      }
       <label class="dropzone">
         <input type="file" accept=".zip,.txt" (change)="enviar(entrada.files?.[0]); entrada.value = ''" #entrada [disabled]="enviando()" />
-        <strong>{{ enviando() ? 'Importando… (o arquivo anual leva até 1 minuto)' : 'Escolher arquivo COTAHIST (.zip)' }}</strong>
+        <strong>{{ enviando() ? 'Importando… (o arquivo anual leva até 1 minuto)' : 'Enviar arquivo COTAHIST à mão (.zip)' }}</strong>
         <span class="suave">Anual, mensal ou diário</span>
       </label>
       <details style="margin-top: 10px">
@@ -44,6 +67,27 @@ export class HistoricoB3Component {
   protected readonly erro = signal<string | null>(null);
   protected readonly resultado = signal<ResultadoCotahist | null>(null);
   protected readonly br = br;
+  protected readonly status = recurso<StatusB3>(() => `${API}/importacoes/b3-automatico`);
+  protected readonly buscando = signal(false);
+  /** Resumo do que falta: até 3 arquivos pelo nome, depois só a contagem. */
+  protected readonly pendentes = computed(() => {
+    const p = this.status.value()?.pendentes ?? [];
+    if (!p.length) return null;
+    const nomes = p.slice(0, 3).map(nomeArquivo).join(', ');
+    return p.length > 3 ? `${p.length} arquivos (${nomes}…)` : nomes;
+  });
+
+  protected async buscarAgora() {
+    this.buscando.set(true);
+    try {
+      await firstValueFrom(this.http.post<StatusB3>(`${API}/importacoes/b3-automatico`, {}));
+    } catch (e) {
+      this.erro.set(msgErro(e));
+    } finally {
+      this.buscando.set(false);
+      this.status.reload();
+    }
+  }
 
   protected async enviar(f: File | undefined) {
     if (!f) return;
