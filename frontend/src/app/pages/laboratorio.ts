@@ -12,9 +12,10 @@ import { FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
 import { ParametrosComponent } from '../shared/parametros.component';
 import { ExplicacaoComponent } from '../shared/explicacao.component';
 
+import { OrdensPregaoComponent } from '../features/carteira/ordens-pregao.component';
 @Component({
   selector: 'app-laboratorio',
-  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, ParametrosComponent, ExplicacaoComponent, ...FORMATOS],
+  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, ParametrosComponent, ExplicacaoComponent, OrdensPregaoComponent, ...FORMATOS],
   template: `
     <header class="page-header so-desktop">
       <div><h1>Laboratório</h1><p class="suave">Carteiras virtuais com cotações reais. Nada aqui mexe na sua carteira.</p></div>
@@ -64,6 +65,7 @@ import { ExplicacaoComponent } from '../shared/explicacao.component';
               </a>
             }
           </section>
+          <section class="card painel ordens-lab"><app-ordens-pregao /></section>
         } @else {
           <section class="card sem-nada">Crie uma carteira virtual para testar estratégias sem mexer na sua.<br /><button class="btn btn-primario" type="button" (click)="abrirCenario()">Criar cenário</button></section>
         }
@@ -191,6 +193,7 @@ import { ExplicacaoComponent } from '../shared/explicacao.component';
     }
   `,
   styles: `
+    .ordens-lab { margin-top: 16px; }
     .cartoes { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
     .cenario { display: block; margin: 0; color: inherit; text-decoration: none; font-weight: 400; }
     .cenario:active { opacity: 0.7; }
