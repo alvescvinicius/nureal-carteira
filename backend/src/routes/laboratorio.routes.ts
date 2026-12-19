@@ -84,6 +84,13 @@ laboratorioRoutes.get('/sinais', async (_req, res) => {
   res.json(await lab.previaSinais());
 });
 
+/** Histórico das ordens já executadas pelas estratégias (padrão: últimos 90 dias). */
+laboratorioRoutes.get('/ordens-executadas', async (req, res) => {
+  const q = validar(z.object({ desde: data.optional(), limite: z.coerce.number().int().min(1).max(2000).optional() }), req.query);
+  const desde = q.desde ?? new Date(Date.now() - 90 * 86_400_000).toISOString().slice(0, 10);
+  res.json(await lab.ordensExecutadas(desde, q.limite));
+});
+
 /** Situação da execução automática das estratégias. */
 laboratorioRoutes.get('/execucao-automatica', async (_req, res) => {
   res.json(lab.statusExecucaoAutomatica());
