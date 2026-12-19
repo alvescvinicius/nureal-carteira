@@ -5,9 +5,12 @@ import { ExplicacaoComponent } from './explicacao.component';
 import { FORMATOS, sinalClasse } from '../core/formatos';
 
 const TIPOS = [
+  { tipo: 'TENDENCIA_MESES', rotulo: 'Tendência de 10 meses (Faber)', padrao: true },
+  { tipo: 'MOMENTO_DUPLO', rotulo: 'Momento duplo (Antonacci)', padrao: true },
+  { tipo: 'VOL_ALVO_CARTEIRA', rotulo: 'Carteira com volatilidade-alvo', padrao: true },
   { tipo: 'SEGUIR_TENDENCIA', rotulo: 'Sair na queda do pico / voltar na subida', padrao: true },
-  { tipo: 'VENDA_ESCALONADA', rotulo: 'Venda escalonada (com recompra)', padrao: true },
-  { tipo: 'REALIZAR_ACIMA_CDI', rotulo: 'Realizar o que passar do CDI', padrao: true },
+  { tipo: 'VENDA_ESCALONADA', rotulo: 'Venda escalonada (com recompra)', padrao: false },
+  { tipo: 'REALIZAR_ACIMA_CDI', rotulo: 'Realizar o que passar do CDI', padrao: false },
   { tipo: 'FORCA_MOVIMENTO', rotulo: 'Força da queda e da alta', padrao: true },
   { tipo: 'COMPRA_EM_QUEDAS', rotulo: 'Compra em quedas (precisa de caixa)', padrao: false },
   { tipo: 'MEDIA_MOVEL', rotulo: 'Média móvel', padrao: true },
