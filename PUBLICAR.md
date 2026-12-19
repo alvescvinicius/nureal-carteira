@@ -117,3 +117,20 @@ cabeçalhos de segurança (HSTS, `X-Frame-Options`, `nosniff`); segredos só no 
 
 Recomendado no VPS: `ufw allow 22,80,443/tcp && ufw enable`; atualizações automáticas (`apt install unattended-upgrades`);
 entrar no SSH com chave em vez de senha.
+
+## Publicar pelo GitHub (automático a cada merge no main)
+
+O workflow `.github/workflows/publicar.yml` roda os testes e, se passarem, envia o projeto ao servidor e roda
+`deploy/publicar.sh` (o mesmo que `deploy/enviar.sh` faz do seu computador). Também dá para rodar à mão em
+Actions › "Publicar no servidor" › Run workflow. Configuração, uma vez só:
+
+1. No seu computador, crie uma chave só para o deploy:
+   `ssh-keygen -t ed25519 -N '' -C deploy-github -f ~/.ssh/deploy_carteira`
+2. Autorize-a no servidor: `ssh-copy-id -i ~/.ssh/deploy_carteira.pub root@77.37.68.46`
+3. No GitHub, em Settings › Secrets and variables › Actions › New repository secret, crie:
+   - `DEPLOY_SSH_KEY`: o conteúdo de `~/.ssh/deploy_carteira` (a chave **privada**, inteira);
+   - `DEPLOY_HOST`: `root@77.37.68.46`;
+   - (opcional) `DEPLOY_KNOWN_HOSTS`: a saída de `ssh-keyscan 77.37.68.46`.
+
+O `.env.producao` do servidor nunca é enviado nem alterado. Para trocar ou revogar o acesso, apague a linha da chave
+em `~/.ssh/authorized_keys` no servidor.

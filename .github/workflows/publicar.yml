@@ -1,0 +1,67 @@
+# Publica no servidor a cada push no main (e pelo botão "Run workflow").
+# Precisa de dois segredos no repositório (Settings › Secrets and variables › Actions):
+#   DEPLOY_SSH_KEY   chave privada SSH com acesso ao servidor (a pública vai em ~/.ssh/authorized_keys lá)
+#   DEPLOY_HOST      usuario@servidor, ex.: root@77.37.68.46
+# Opcional: DEPLOY_KNOWN_HOSTS (saída de `ssh-keyscan servidor`), para não confiar na primeira conexão.
+name: Publicar no servidor
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Backend (tipos e testes)
+        working-directory: backend
+        run: npm ci && npm run typecheck && npm test
+      - name: Frontend (build)
+        working-directory: frontend
+        run: npm ci && npx ng build
+
+  publicar:
+    needs: testes
+    runs-on: ubuntu-latest
+    environment: producao
+    steps:
+      - uses: actions/checkout@v4
+      - name: Chave SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          test -n "$DEPLOY_SSH_KEY" && test -n "$DEPLOY_HOST" || { echo "Cadastre os segredos DEPLOY_SSH_KEY e DEPLOY_HOST."; exit 1; }
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          if [ -n "$DEPLOY_KNOWN_HOSTS" ]; then printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts; else ssh-keyscan -H "${DEPLOY_HOST#*@}" > ~/.ssh/known_hosts; fi
+          printf 'Host *\n  IdentityFile ~/.ssh/id_deploy\n  IdentitiesOnly yes\n' > ~/.ssh/config
+      - name: Enviar e publicar
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          PASTA=/opt/carteira
+          ssh "$DEPLOY_HOST" "mkdir -p '$PASTA'"
+          rsync -az --no-owner --no-group --chmod=D755,F644 --delete \
+            --exclude node_modules --exclude dist --exclude .angular --exclude .git --exclude .github \
+            --exclude '.env' --exclude '.env.producao' --exclude backups --exclude '*.log' \
+            --exclude '/*.xlsx' --exclude '/*.csv' \
+            ./ "$DEPLOY_HOST:$PASTA/"
+          ssh "$DEPLOY_HOST" "cd '$PASTA' && test -f .env.producao && bash deploy/publicar.sh < /dev/null"
+      - name: Conferir
+        run: |
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' https://nureal.com.br/carteira/api/health || true)
+            echo "health: $code"; [ "$code" = 200 ] && exit 0; sleep 10
+          done
+          exit 1
