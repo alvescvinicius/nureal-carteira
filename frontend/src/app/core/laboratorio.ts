@@ -380,7 +380,7 @@ export class LaboratorioService {
   otimizar(d: { config: ConfigBacktest; tipos: string[]; ativos: string[] }) {
     return firstValueFrom(this.http.post<ResultadoOtimizacao>(`${LAB}/otimizar`, d));
   }
-  iniciarCombinacao(d: { config: ConfigBacktest; versaoIds: number[]; aplicarAosAtivos: boolean; ajustarParametros: boolean; atuais: number[] }) {
+  iniciarCombinacao(d: { config: ConfigBacktest; versaoIds: number[]; aplicarAosAtivos: boolean; ajustarParametros: boolean; ajustarCenario: boolean; atuais: number[] }) {
     return firstValueFrom(this.http.post<{ id: string }>(`${LAB}/combinar`, d));
   }
   estadoCombinacao(id: string) {
@@ -510,6 +510,9 @@ export interface CombinacaoTestada {
   versaoIds: number[];
   /** Parâmetros usados, das estratégias em que diferem dos salvos (por versaoId). */
   parametros: Record<number, Record<string, unknown>>;
+  /** Valor mínimo por operação (R$) e carência das vendas (dias) usados nesta simulação. */
+  valorMinimo: number;
+  carencia: number;
   rentabilidade: number;
   /** Rendimento nos 2/3 iniciais (onde a busca escolhe) e no 1/3 final (prova). */
   escolha: number;
@@ -528,6 +531,9 @@ export interface ResultadoCombinacao {
   corte: string;
   simulacoes: number;
   ajustouParametros: boolean;
+  ajustouCenario: boolean;
+  /** Configuração do cenário como está hoje. */
+  cenario: { valorMinimo: number; carencia: number };
   ativos: string[];
   aplicouAosAtivos: boolean;
   manter: { rentabilidade: number; escolha: number; prova: number; drawdown: number };

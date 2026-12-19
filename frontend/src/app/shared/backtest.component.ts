@@ -202,6 +202,10 @@ const ESPERA_MS = 800;
           @for (x of mudancas().alteradas; track x.versaoId) { <li>Alterar parâmetros de {{ x.nome }}</li> }
           @for (x of mudancas().novas; track x.versaoId) { <li>Adicionar {{ x.nome }}{{ x.ajustada ? ' com os parâmetros novos' : '' }}</li> }
           @for (x of mudancas().removidas; track x.versaoId) { <li>Desativar {{ x.nome }}</li> }
+          @if (mudaCenario() && ajusteCenario(); as a) {
+            <li>Valor mínimo por operação: R$ {{ a.valorMinimoOperacao }} · dinheiro das vendas volta a comprar {{ a.carenciaVendaDias }} dias após liquidar
+              <button class="btn-link pequeno" type="button" (click)="ajusteCenario.set(null)">não mudar</button></li>
+          }
         </ul>
         @if (outrosAfetados().length) { <p class="pequeno" style="color: var(--cor-alerta); margin-top: 10px">A alteração de parâmetros também vale em {{ outrosAfetados().join(', ') }}.</p> }
         <div class="campo" style="margin-top: 14px"><label for="bt-desde">Valer</label>
@@ -345,6 +349,19 @@ export class BacktestComponent {
     return this.catalogo().filter((e) => !ja.has(e.versaoId));
   });
 
+  /** Valor mínimo por operação e carência das vendas que a busca encontrou ("Usar"), até aplicar ou desfazer. */
+  protected readonly ajusteCenario = signal<{ valorMinimoOperacao: number; carenciaVendaDias: number } | null>(null);
+  private readonly cenarioAtual = computed(() => {
+    const c = this.cenarios.value()?.find((x) => x.id === this.cenarioId());
+    return { valorMinimoOperacao: c?.valorMinimoOperacao ?? 0, carenciaVendaDias: c?.carenciaVendaDias ?? 0 };
+  });
+  protected readonly configCenario = computed(() => this.ajusteCenario() ?? this.cenarioAtual());
+  protected readonly mudaCenario = computed(() => {
+    const a = this.ajusteCenario();
+    const c = this.cenarioAtual();
+    return !!a && (a.valorMinimoOperacao !== c.valorMinimoOperacao || a.carenciaVendaDias !== c.carenciaVendaDias);
+  });
+
   protected readonly mudancas = computed(() => {
     const c = this.cartoes();
     return {
@@ -353,7 +370,7 @@ export class BacktestComponent {
       removidas: c.filter((e) => e.noCenario && !e.ligada),
     };
   });
-  protected readonly temMudancas = computed(() => Object.values(this.mudancas()).some((l) => l.length > 0));
+  protected readonly temMudancas = computed(() => this.mudaCenario() || Object.values(this.mudancas()).some((l) => l.length > 0));
   /** Outros cenários que usam as estratégias cujos parâmetros seriam alterados. */
   protected readonly outrosAfetados = computed(() => {
     const m = this.mudancas();
@@ -367,8 +384,9 @@ export class BacktestComponent {
       cenarioId: this.partida() === 'CENARIO' ? this.cenarioId() : undefined,
       capital: this.partida() === 'CAPITAL' ? this.capital() : undefined,
       ativos: this.ativosCompra().length ? this.ativosCompra() : undefined,
-      // o valor mínimo por operação é sempre o do cenário, qualquer que seja a partida
-      valorMinimoOperacao: this.cenarios.value()?.find((c) => c.id === this.cenarioId())?.valorMinimoOperacao ?? 0,
+      // valor mínimo por operação e carência das vendas: os do cenário (qualquer que seja a partida), ou os que a busca encontrou
+      valorMinimoOperacao: this.configCenario().valorMinimoOperacao,
+      carenciaVendaDias: this.configCenario().carenciaVendaDias,
     };
   });
   protected readonly configSemEstrategias = computed<ConfigBacktest | null>(() => {
@@ -543,6 +561,7 @@ export class BacktestComponent {
     this.trazidas.set(c.versaoIds.filter((v) => !noCenario.has(v)));
     this.ligadas.set([...c.versaoIds]);
     this.ajustes.set(Object.fromEntries(Object.entries(c.parametros).map(([v, p]) => [Number(v), p])));
+    this.ajusteCenario.set(c.cenario ?? null);
     this.editando.set(null);
     if (this.temMudancas()) this.aplicando.set(true);
     else this.tela.avisar('Essa já é a combinação do cenário.');
@@ -573,7 +592,14 @@ export class BacktestComponent {
     const id = this.cenarioId();
     const ativas = this.doCenario();
     const ceId = (v: number) => ativas.find((e) => e.versaoId === v)!.id;
+    const cenario = this.mudaCenario() ? this.ajusteCenario() : null;
     return this.gravar(async () => {
+      // a configuração do cenário vai antes: o que vier depois já é refeito com ela
+      if (cenario) {
+        const soCenario = !removidas.length && !alteradas.length && !novas.length;
+        await this.lab.atualizarCenario(id, { ...cenario, reprocessar: desde === 'inicio' && soCenario });
+        this.ajusteCenario.set(null);
+      }
       for (const e of removidas) await this.lab.desativarEstrategia(id, ceId(e.versaoId));
       for (const e of alteradas) {
         await this.lab.trocarParametros(id, ceId(e.versaoId), e.parametros, desde);

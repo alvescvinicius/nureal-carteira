@@ -299,6 +299,7 @@ laboratorioRoutes.post('/combinar', async (req, res) => {
       versaoIds: z.array(z.number().int().positive()).min(1).max(lab.MAXIMO_COMBINAR),
       aplicarAosAtivos: z.boolean().default(true),
       ajustarParametros: z.boolean().default(false),
+      ajustarCenario: z.boolean().default(false),
       atuais: z.array(z.number().int().positive()).max(50).optional(),
     }),
     req.body,

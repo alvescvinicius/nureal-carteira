@@ -2466,6 +2466,8 @@ export interface PedidoCombinacao {
   aplicarAosAtivos: boolean;
   /** Também testa variações dos parâmetros de cada estratégia. */
   ajustarParametros?: boolean;
+  /** Também testa a configuração do cenário que é escolha (valor mínimo por operação e carência das vendas). */
+  ajustarCenario?: boolean;
   /** Combinação que está no cenário hoje (para comparar). */
   atuais?: number[];
 }
@@ -2473,10 +2475,21 @@ export interface PedidoCombinacao {
 export interface ProgressoBusca { fase: string; feitas: number; total: number }
 
 type Params = Record<string, unknown>;
+/** Configuração do cenário que a busca pode variar: são escolhas, não fatos (o custo e o % do CDI ficam como estão). */
+interface ConfigBusca { valorMinimo: number; carencia: number }
+/** Valores testados com "ajustar o cenário" (R$ por operação e dias corridos de carência depois do D+2). */
+export const VALORES_MINIMOS_BUSCA = [0, 100, 250, 500, 1000, 2000];
+export const CARENCIAS_BUSCA = [0, 7, 15, 30];
+/** Quantas das melhores combinações têm a configuração do cenário variada. */
+const COMBINACOES_AJUSTE_CENARIO = 6;
+
 interface CombinacaoAvaliada {
   /** Estratégias da combinação e, das que tiveram os parâmetros trocados na busca, os parâmetros usados. */
   versaoIds: number[];
   parametros: Record<number, Params>;
+  /** Valor mínimo por operação e carência das vendas usados nesta simulação. */
+  valorMinimo: number;
+  carencia: number;
   rentabilidade: number;
   /** Rendimento no período de escolha (2/3 iniciais) e no de prova (1/3 final). */
   escolha: number;
@@ -2550,14 +2563,15 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
   type Escolha = Map<number, Params>; // índice da estratégia → parâmetros
   const cache = new Map<string, CombinacaoAvaliada | null>();
   let simulacoes = 0;
-  const chaveDe = (x: Escolha) => JSON.stringify([...x.entries()].sort((a, b) => a[0] - b[0]));
-  async function avaliar(x: Escolha): Promise<CombinacaoAvaliada | null> {
-    const k = chaveDe(x);
+  const cfgCenario: ConfigBusca = { valorMinimo: prep.valorMinimo, carencia: prep.carencia };
+  const chaveDe = (x: Escolha, cfg: ConfigBusca = cfgCenario) => JSON.stringify([[...x.entries()].sort((a, b) => a[0] - b[0]), cfg.valorMinimo, cfg.carencia]);
+  async function avaliar(x: Escolha, cfg: ConfigBusca = cfgCenario): Promise<CombinacaoAvaliada | null> {
+    const k = chaveDe(x, cfg);
     if (cache.has(k)) return cache.get(k)!;
     const lista = [...x.entries()].sort((a, b) => a[0] - b[0]);
     const r = executarEstrategias({
       estrategias: lista.map(([i, par], j) => ({ id: j + 1, definicao: estrategias[i].definicao, parametros: par, memoria: null, desde: inicio })),
-      operacoes: prep.ops0, cdi, cdiReferencia: prep.base.cdi100, precos: prep.base.precos, inicio, processadoAte: null, ate, custoOperacaoPct: prep.custoPct, carenciaVendaDias: prep.carencia, valorMinimoOperacao: prep.valorMinimo,
+      operacoes: prep.ops0, cdi, cdiReferencia: prep.base.cdi100, precos: prep.base.precos, inicio, processadoAte: null, ate, custoOperacaoPct: prep.custoPct, carenciaVendaDias: cfg.carencia, valorMinimoOperacao: cfg.valorMinimo,
     });
     const com = serie([...r.operacoes, ...r.novas]);
     const m = calcularMetricas(com, prep.base.cdi100);
@@ -2567,6 +2581,7 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
       res = {
         versaoIds: lista.map(([i]) => estrategias[i].versaoId),
         parametros: Object.fromEntries(lista.filter(([i, par]) => JSON.stringify(par) !== JSON.stringify(estrategias[i].salvos)).map(([i, par]) => [estrategias[i].versaoId, par])),
+        valorMinimo: cfg.valorMinimo, carencia: cfg.carencia,
         rentabilidade: m.rentabilidade, escolha: pt.escolha, prova: pt.prova, drawdown: m.drawdownMaximo, operacoes: r.novas.length, vizinhos: null,
         robusta: pt.escolha >= pSem.escolha - 1e-9 && pt.prova >= pSem.prova - 1e-9 && r.novas.length > 0 && m.rentabilidade > mSem.rentabilidade,
       };
@@ -2654,6 +2669,26 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
     }
   }
 
+  // Configuração do cenário: as melhores combinações com cada valor mínimo por operação e carência das vendas.
+  // A escolha é feita, como o resto, olhando só o período de escolha.
+  const escolhaDaCombinacao = (c: CombinacaoAvaliada): Escolha =>
+    new Map(c.versaoIds.map((v) => { const i = estrategias.findIndex((e) => e.versaoId === v); return [i, c.parametros[v] ?? estrategias[i].base] as const; }));
+  if (p.ajustarCenario && !interrompida) {
+    const porEscolha = (a: CombinacaoAvaliada, b: CombinacaoAvaliada) => b.escolha - a.escolha;
+    const topo = [...cache.values()].filter((x): x is CombinacaoAvaliada => !!x && x.operacoes > 0).sort(porEscolha).slice(0, COMBINACOES_AJUSTE_CENARIO);
+    const grade = VALORES_MINIMOS_BUSCA.flatMap((valorMinimo) => CARENCIAS_BUSCA.map((carencia) => ({ valorMinimo, carencia })));
+    const total = topo.length * grade.length;
+    let feitas = 0;
+    for (const c of topo) {
+      for (const cfg of grade) {
+        if (tempoAcabou()) { interrompida = true; break; }
+        await avaliar(escolhaDaCombinacao(c), cfg);
+        if (++feitas % 4 === 0) progresso({ fase: 'Testando valor mínimo por operação e carência das vendas', feitas, total });
+      }
+      if (interrompida) break;
+    }
+  }
+
   const todas = [...cache.values()].filter((x): x is CombinacaoAvaliada => !!x);
   // Com parâmetros ajustados a ordem é pelo período de escolha (o de prova é a checagem honesta); sem ajuste, pelo total
   const ordem = p.ajustarParametros ? (a: CombinacaoAvaliada, b: CombinacaoAvaliada) => b.escolha - a.escolha : (a: CombinacaoAvaliada, b: CombinacaoAvaliada) => b.rentabilidade - a.rentabilidade;
@@ -2670,7 +2705,8 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
     for (const [n0, c] of medir.entries()) {
       if (!Object.keys(c.parametros).length || tempoAcabou()) continue;
       progresso({ fase: 'Medindo a sensibilidade das melhores', feitas: n0, total: medir.length });
-      const escolha: Escolha = new Map(c.versaoIds.map((v) => { const i = estrategias.findIndex((e) => e.versaoId === v); return [i, c.parametros[v] ?? estrategias[i].base]; }));
+      const escolha = escolhaDaCombinacao(c);
+      const cfg: ConfigBusca = { valorMinimo: c.valorMinimo, carencia: c.carencia };
       const vals: number[] = [];
       for (const [i, par] of escolha) {
         for (const campo of estrategias[i].definicao.campos.filter((f) => f.tipo === 'numero' && (f.sugestoes?.length ?? 0) > 1)) {
@@ -2680,7 +2716,7 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
           for (const dl of [-1, 1]) {
             const v = s[atual + dl];
             if (v === undefined || !estrategias[i].definicao.schema.safeParse({ ...par, [campo.chave]: v }).success) continue;
-            const r = await avaliar(new Map([...escolha, [i, estrategias[i].definicao.schema.parse({ ...par, [campo.chave]: v }) as Params]]));
+            const r = await avaliar(new Map([...escolha, [i, estrategias[i].definicao.schema.parse({ ...par, [campo.chave]: v }) as Params]]), cfg);
             if (r) vals.push(r.rentabilidade);
           }
         }
@@ -2693,7 +2729,8 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
   const atual = atuais.length ? (cache.get(chaveDe(new Map(atuais))) ?? null) : null;
   if (interrompida) prep.avisos.push(`A busca parou depois de ${Math.round(LIMITE_BUSCA_MS / 60000)} minutos; os resultados são das ${simulacoes} simulações feitas até ali. Escolha menos estratégias para testar tudo.`);
   return {
-    inicio, fim: sem[sem.length - 1].data, corte, simulacoes, ajustouParametros: !!p.ajustarParametros, ativos: ativosCarteira, aplicouAosAtivos: p.aplicarAosAtivos && ativosCarteira.length > 0,
+    inicio, fim: sem[sem.length - 1].data, corte, simulacoes, ajustouParametros: !!p.ajustarParametros, ajustouCenario: !!p.ajustarCenario,
+    cenario: cfgCenario, ativos: ativosCarteira, aplicouAosAtivos: p.aplicarAosAtivos && ativosCarteira.length > 0,
     manter: { rentabilidade: mSem.rentabilidade, escolha: pSem.escolha, prova: pSem.prova, drawdown: mSem.drawdownMaximo },
     cdi: mSem.cdiPeriodo,
     estrategias: estrategias.map((e) => ({
