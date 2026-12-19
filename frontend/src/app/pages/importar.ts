@@ -7,7 +7,11 @@ import { Importacao, ResultadoImportacao } from '../core/models';
 import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../ui/estado.component';
 import { FolhaComponent } from '../ui/folha.component';
-import { FORMATOS, NOME_FORMATO } from '../core/formatos';
+import { FORMATOS, NOME_FORMATO, hojeISO } from '../core/formatos';
+
+interface ItemLote { nome: string; formato: 'movimentacao' | 'negociacao' | null; estado: 'aguardando' | 'ok' | 'erro'; texto: string }
+
+const somaDias = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 @Component({
   selector: 'app-importar',
@@ -17,13 +21,26 @@ import { FORMATOS, NOME_FORMATO } from '../core/formatos';
       <div><h1>Importar da B3</h1><p class="suave">Reenviar arquivos ou períodos repetidos é seguro: nada é duplicado.</p></div>
     </header>
 
+    @if (pendencias().length) {
+      <section class="card">
+        <h2>O que baixar agora</h2>
+        <p class="pequeno suave">Na Área do Investidor › Extratos, escolha estes períodos e envie os dois arquivos juntos aqui embaixo.</p>
+        <ul class="lista-simples">
+          @for (x of pendencias(); track x.formato) {
+            <li [class.neg]="x.atrasado"><strong>{{ x.nome }}</strong>: de {{ x.de | dataBr }} até hoje
+              <span class="suave pequeno">(o último enviado vai até {{ x.ate | dataBr }})</span></li>
+          }
+        </ul>
+      </section>
+    }
+
     <section class="card">
       <h2>Extrato da B3</h2>
       <label class="dropzone" [class.sobre]="arrastando()"
         (dragover)="$event.preventDefault(); arrastando.set(true)" (dragleave)="arrastando.set(false)" (drop)="soltar($event)">
-        <input type="file" accept=".xlsx,.csv" (change)="escolher(entrada.files?.[0]); entrada.value = ''" #entrada />
-        <strong>{{ arquivo()?.name ?? 'Escolher arquivo' }}</strong>
-        <span class="suave">Excel ou CSV, de Negociação ou Movimentação</span>
+        <input type="file" accept=".xlsx,.csv" multiple (change)="escolher(entrada.files); entrada.value = ''" #entrada [disabled]="carregando()" />
+        <strong>{{ arquivo()?.name ?? 'Escolher arquivos' }}</strong>
+        <span class="suave">Excel ou CSV, de Negociação e Movimentação. Pode enviar vários de uma vez.</span>
       </label>
       <details style="margin-top: 10px">
         <summary>Como exportar na B3?</summary>
@@ -38,7 +55,28 @@ import { FORMATOS, NOME_FORMATO } from '../core/formatos';
 
     <app-historico-b3 />
 
-    @if (carregando()) { <p class="carregando">Analisando o arquivo…</p> }
+    @if (lote().length) {
+      <section class="card">
+        <h2>Importação de {{ lote().length }} arquivos</h2>
+        <ul class="lista-simples">
+          @for (l of lote(); track l.nome) {
+            <li>
+              <strong style="overflow-wrap: anywhere">{{ l.nome }}</strong>
+              @if (l.formato) { <span class="badge">{{ nomeFormato(l.formato) }}</span> }
+              <span [class.neg]="l.estado === 'erro'" [class.pos]="l.estado === 'ok'" [class.suave]="l.estado !== 'erro' && l.estado !== 'ok'"> · {{ l.texto }}</span>
+            </li>
+          }
+        </ul>
+        @if (!carregando()) {
+          <div class="acoes" style="margin-top: 10px">
+            <a class="btn btn-primario" routerLink="/carteira">Ver carteira</a>
+            <button class="btn" type="button" (click)="lote.set([])">Fechar</button>
+          </div>
+        }
+      </section>
+    }
+
+    @if (carregando() && !lote().length) { <p class="carregando">Analisando o arquivo…</p> }
     @if (erro()) { <div class="aviso aviso-erro">{{ erro() }}</div> }
 
     @if (previa(); as p) {
@@ -162,6 +200,21 @@ export class ImportarPage {
   protected readonly carregando = signal(false);
   protected readonly erro = signal<string | null>(null);
   protected readonly arrastando = signal(false);
+  /** Vários arquivos enviados juntos: gravados direto, Negociação antes da Movimentação. */
+  protected readonly lote = signal<ItemLote[]>([]);
+
+  /** Período a baixar de cada extrato: do dia seguinte ao fim do último enviado até hoje. */
+  protected readonly pendencias = computed(() => {
+    const lista = this.historico.value() ?? [];
+    const hoje = hojeISO();
+    return (['negociacao', 'movimentacao'] as const).flatMap((formato) => {
+      const fim = lista.filter((i) => i.formato === formato && i.periodo_fim).map((i) => String(i.periodo_fim).slice(0, 10)).sort().pop();
+      if (!fim) return [];
+      const de = somaDias(fim, 1);
+      if (de >= hoje) return [];
+      return [{ formato, nome: NOME_FORMATO[formato], ate: fim, de, atrasado: somaDias(fim, 30) < hoje }];
+    });
+  });
 
   protected readonly nomeFormato = (f: string | null) => (f ? NOME_FORMATO[f] : '—');
   protected readonly categorias = computed(() => Object.entries(this.previa()?.porCategoria ?? {}));
@@ -173,11 +226,66 @@ export class ImportarPage {
   protected soltar(ev: DragEvent) {
     ev.preventDefault();
     this.arrastando.set(false);
-    this.escolher(ev.dataTransfer?.files?.[0]);
+    this.escolher(ev.dataTransfer?.files);
   }
 
-  protected async escolher(f: File | undefined) {
+  protected escolher(arquivos: FileList | null | undefined) {
+    const lista = [...(arquivos ?? [])];
+    if (lista.length > 1) return void this.importarVarios(lista);
+    return this.escolherUm(lista[0]);
+  }
+
+  private async importarVarios(arquivos: File[]) {
+    this.resultado.set(null);
+    this.previa.set(null);
+    this.arquivo.set(null);
+    this.erro.set(null);
+    const itens: (ItemLote & { f: File; inicio: string })[] = arquivos.map((f) => ({ f, nome: f.name, formato: null, estado: 'aguardando', texto: 'aguardando', inicio: '' }));
+    const mostrar = () => this.lote.set(itens.map(({ f: _f, inicio: _i, ...x }) => ({ ...x })));
+    mostrar();
+    this.carregando.set(true);
+    try {
+      // 1) Lê cada arquivo sem gravar, para saber o tipo e o período
+      for (const it of itens) {
+        if (!/\.(xlsx|csv)$/i.test(it.nome)) {
+          Object.assign(it, { estado: 'erro', texto: 'formato não suportado (use .xlsx ou .csv da B3)' });
+          mostrar();
+          continue;
+        }
+        it.texto = 'analisando…';
+        mostrar();
+        try {
+          const p = await this.api.importar(it.f, true);
+          Object.assign(it, { formato: p.formato, inicio: p.periodo?.inicio ?? '', texto: 'na fila' });
+        } catch (e) {
+          Object.assign(it, { estado: 'erro', texto: msgErro(e) });
+        }
+        mostrar();
+      }
+      // 2) Grava: Negociação primeiro (a Movimentação reconhece o que ela já cobre), períodos mais antigos antes
+      const ordem = itens.filter((i) => i.estado !== 'erro').sort((a, b) =>
+        (a.formato === 'negociacao' ? 0 : 1) - (b.formato === 'negociacao' ? 0 : 1) || a.inicio.localeCompare(b.inicio));
+      for (const it of ordem) {
+        it.texto = 'gravando…';
+        mostrar();
+        try {
+          const r = await this.api.importar(it.f, false);
+          if (r.status === 'ARQUIVO_JA_IMPORTADO') Object.assign(it, { estado: 'ok', texto: 'já tinha sido importado' });
+          else if (r.status === 'SEM_NOVIDADES') Object.assign(it, { estado: 'ok', texto: 'nada novo' });
+          else Object.assign(it, { estado: 'ok', texto: `${r.novas} linha(s) gravada(s)${r.coberturaOutroExtrato ? `, ${r.coberturaOutroExtrato} coberta(s) pelo outro extrato` : ''}${r.jaExistentes ? `, ${r.jaExistentes} já existiam` : ''}` });
+        } catch (e) {
+          Object.assign(it, { estado: 'erro', texto: msgErro(e) });
+        }
+        mostrar();
+      }
+    } finally {
+      this.carregando.set(false);
+    }
+  }
+
+  protected async escolherUm(f: File | undefined) {
     if (!f) return;
+    this.lote.set([]);
     this.resultado.set(null);
     this.previa.set(null);
     this.erro.set(null);
@@ -226,7 +334,7 @@ export class ImportarPage {
       // O resultado e a prévia mostrados foram calculados antes da exclusão: descarta e refaz a prévia
       this.resultado.set(null);
       const f = this.arquivo();
-      if (f) await this.escolher(f);
+      if (f) await this.escolherUm(f);
     } catch (e) {
       this.erro.set(msgErro(e));
     }
