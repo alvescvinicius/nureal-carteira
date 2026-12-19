@@ -57,6 +57,8 @@ export interface CarteiraVirtual {
   processadoAte: string | null;
   arquivada: boolean;
   estrategias: EstrategiaDoCenario[];
+  /** Última configuração usada na tela de backtest do cenário (o cartão mostra o mesmo backtest). */
+  configBacktest: ConfigBacktest | null;
 }
 
 const mapCarteira = (r: RowDataPacket, estrategias: EstrategiaDoCenario[]): CarteiraVirtual => ({
@@ -71,6 +73,7 @@ const mapCarteira = (r: RowDataPacket, estrategias: EstrategiaDoCenario[]): Cart
   processadoAte: dataStr(r.processado_ate),
   arquivada: !!r.arquivada,
   estrategias,
+  configBacktest: json<ConfigBacktest>(r.config_backtest),
 });
 
 const mapOp = (r: RowDataPacket): OperacaoVirtual & { criadoEm: string } => ({
@@ -2025,6 +2028,8 @@ export interface BacktestAnual {
   id: number;
   inicio: string | null;
   fim: string | null;
+  /** Período usado (o mesmo da tela de backtest do cenário; padrão 12 meses). */
+  periodo: PeriodoBacktest;
   /** Com as estratégias ativas do cenário, partindo das posições e do caixa de hoje há 12 meses. */
   rentabilidade: number | null;
   /** As mesmas posições paradas (sem estratégia). */
@@ -2052,26 +2057,31 @@ export function backtestAnual(): Promise<BacktestAnual[]> {
       const buscados = [...buscasHistorico.values()].filter((b) => b.ate >= pregao).length;
       const lista = ativas(cv);
       const ops = await listarOps(cv.id);
-      const chave = JSON.stringify([pregao, buscados, lista.map((e) => [e.versaoId, e.parametros, e.fatia]), ops.map((o) => [o.id, o.data, o.tipo, o.ticker, o.quantidade, o.preco, o.valor]), cv.caixaPctCdi, cv.custoOperacaoPct, cv.carenciaVendaDias]);
+      const chave = JSON.stringify([pregao, buscados, cv.configBacktest, lista.map((e) => [e.versaoId, e.parametros, e.fatia]), ops.map((o) => [o.id, o.data, o.tipo, o.ticker, o.quantidade, o.preco, o.valor]), cv.caixaPctCdi, cv.custoOperacaoPct, cv.carenciaVendaDias]);
       const salvo = cacheBacktestAnual.get(cv.id);
       if (salvo?.chave === chave) {
         out.push(salvo.r);
         continue;
       }
       let r: BacktestAnual;
+      let periodo: PeriodoBacktest = cv.configBacktest?.periodo ?? '1a';
       try {
-        const config: ConfigBacktest = {
-          periodo: '1a', partida: 'CENARIO', cenarioId: cv.id, versaoIds: lista.map((e) => e.versaoId),
-          fatias: Object.fromEntries(lista.filter((e) => e.fatia).map((e) => [String(e.versaoId), e.fatia])),
-        };
+        // A mesma configuração da tela de backtest do cenário; sem ela, 12 meses com as estratégias ativas
+        const config: ConfigBacktest = cv.configBacktest
+          ? { ...cv.configBacktest, cenarioId: cv.configBacktest.partida === 'CENARIO' ? cv.id : cv.configBacktest.cenarioId }
+          : {
+            periodo: '1a', partida: 'CENARIO', cenarioId: cv.id, versaoIds: lista.map((e) => e.versaoId),
+            fatias: Object.fromEntries(lista.filter((e) => e.fatia).map((e) => [String(e.versaoId), e.fatia])),
+          };
+        periodo = config.periodo ?? 'data';
         const b = await backtestResumido({ ...config, inicio: resolverInicio(config) });
         const m = b.com;
         r = {
-          id: cv.id, inicio: b.inicio, fim: m?.fim ?? null, rentabilidade: m?.rentabilidade ?? null, semEstrategias: b.sem?.rentabilidade ?? null,
+          id: cv.id, inicio: b.inicio, fim: m?.fim ?? null, periodo, rentabilidade: m?.rentabilidade ?? null, semEstrategias: b.sem?.rentabilidade ?? null,
           cdi: m?.cdiPeriodo ?? null, percentualCdi: m?.percentualCdi ?? null, drawdownMaximo: m?.drawdownMaximo ?? null,
         };
       } catch (e) {
-        r = { id: cv.id, inicio: null, fim: null, rentabilidade: null, semEstrategias: null, cdi: null, percentualCdi: null, drawdownMaximo: null, erro: (e as Error).message };
+        r = { id: cv.id, inicio: null, fim: null, periodo, rentabilidade: null, semEstrategias: null, cdi: null, percentualCdi: null, drawdownMaximo: null, erro: (e as Error).message };
       }
       cacheBacktestAnual.set(cv.id, { chave, r });
       out.push(r);
@@ -2784,4 +2794,11 @@ export async function conferirCenarios(): Promise<{ ultimoPregao: string; cdiAte
     });
   }
   return { ultimoPregao, cdiAte: base.cdiObs.at(-1)?.data ?? null, cenarios: out };
+}
+
+/** Guarda a configuração da tela de backtest do cenário (o cartão passa a mostrar o mesmo backtest). */
+export async function salvarConfigBacktest(carteiraId: number, c: ConfigBacktest) {
+  await buscarCarteira(carteiraId);
+  await pool.query('UPDATE carteiras_virtuais SET config_backtest = ? WHERE id = ?', [JSON.stringify(c), carteiraId]);
+  cacheBacktestAnual.delete(carteiraId);
 }

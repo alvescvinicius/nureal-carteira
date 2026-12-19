@@ -270,6 +270,13 @@ laboratorioRoutes.post('/backtest', async (req, res) => {
   res.json(await lab.backtest({ ...c, inicio: lab.resolverInicio(c) }));
 });
 
+/** Guarda a configuração da tela de backtest do cenário (usada no backtest do cartão). */
+laboratorioRoutes.put('/carteiras/:id/config-backtest', async (req, res) => {
+  const c = validar(configBacktest, req.body);
+  await lab.salvarConfigBacktest(validar(id, req.params.id), c);
+  res.status(204).end();
+});
+
 /** Procura a combinação de estratégia e parâmetros que mais rendeu no período (nada é gravado). */
 laboratorioRoutes.post('/otimizar', async (req, res) => {
   const b = validar(

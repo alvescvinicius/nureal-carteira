@@ -61,11 +61,12 @@ export interface Estrategia {
   cenarios?: { id: number; nome: string; arquivado: boolean; ativa: boolean }[];
 }
 
-/** Backtest dos últimos 12 meses do cenário (carteira de hoje + estratégias ativas). */
+/** Backtest do cartão do cenário: a mesma configuração da tela de backtest dele (sem ela, 12 meses). */
 export interface BacktestAnual {
   id: number;
   inicio: string | null;
   fim: string | null;
+  periodo?: PeriodoBacktest;
   rentabilidade: number | null;
   semEstrategias: number | null;
   cdi: number | null;
@@ -166,6 +167,8 @@ export interface CenarioResumo {
   operacoes: number;
   pendentes: number;
   metricas: Metricas | null;
+  /** Última configuração usada na tela de backtest do cenário. */
+  configBacktest?: ConfigBacktest | null;
 }
 
 export interface OperacaoVirtual {
@@ -349,6 +352,9 @@ export class LaboratorioService {
     return firstValueFrom(
       this.http.post<{ reprocessado: boolean; execucao: Execucao; outrosCenarios: number }>(`${LAB}/carteiras/${id}/estrategias/${ceId}/parametros`, { parametros, desde }),
     );
+  }
+  salvarConfigBacktest(id: number, c: ConfigBacktest) {
+    return firstValueFrom(this.http.put<void>(`${LAB}/carteiras/${id}/config-backtest`, c));
   }
   backtest(d: ConfigBacktest) {
     return firstValueFrom(this.http.post<ResultadoBacktest>(`${LAB}/backtest`, d));

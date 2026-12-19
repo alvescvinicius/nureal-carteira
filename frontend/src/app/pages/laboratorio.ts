@@ -52,7 +52,7 @@ import { ExplicacaoComponent } from '../shared/explicacao.component';
                   <div><span>Maior queda</span><b>{{ noPeriodo(c)?.drawdownMaximo | pct }}</b></div>
                 </div>
                 <div class="bt" [title]="tituloBacktest(c.id)">
-                  <span>Backtest 12m</span>
+                  <span>Backtest {{ rotuloBacktest(c.id) }}</span>
                   @if (bt(c.id); as b) {
                     @if (b.rentabilidade !== null) {
                       <b [class]="cls(b.rentabilidade)">{{ b.rentabilidade | pct: true }}</b>
@@ -242,12 +242,18 @@ export class LaboratorioPage {
   protected bt(id: number) {
     return this.backtests.value()?.find((b) => b.id === id) ?? null;
   }
+  protected rotuloBacktest(id: number) {
+    const b = this.bt(id);
+    const rotulos: Record<string, string> = { '1m': '1m', '3m': '3m', '6m': '6m', ano: 'no ano', '1a': '12m', '2a': '2 anos', '3a': '3 anos', '5a': '5 anos' };
+    if (!b?.periodo || b.periodo === '1a') return '12m';
+    return rotulos[b.periodo] ?? (b.inicio ? `desde ${b.inicio.split('-').reverse().join('/')}` : '');
+  }
   protected tituloBacktest(id: number) {
     const b = this.bt(id);
     if (!b) return '';
     if (b.erro) return b.erro;
     const d = (x: string | null) => (x ? x.split('-').reverse().join('/') : '');
-    return `A carteira de hoje deste cenário com as estratégias ativas dele, simulada de ${d(b.inicio)} a ${d(b.fim)}. "Parado" = as mesmas posições sem estratégia.`;
+    return `O mesmo backtest da aba Backtest do cenário, simulado de ${d(b.inicio)} a ${d(b.fim)}. "Parado" = a mesma partida sem estratégia.`;
   }
   protected readonly melhorBacktest = computed(() => {
     const l = (this.backtests.value() ?? []).filter((b) => b.rentabilidade !== null && this.lista().some((c) => c.id === b.id && !c.arquivada));
