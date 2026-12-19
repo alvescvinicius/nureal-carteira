@@ -18,6 +18,9 @@ import { VariacoesComponent } from './variacoes.component';
 import { FatiaComponent, FatiaForm, fatiaDoForm, formDaFatia } from './fatia.component';
 
 type Partida = 'CENARIO' | 'REAL' | 'CAPITAL';
+/** Janela da tela → período salvo (o cartão do cenário refaz o mesmo backtest). */
+const PERIODO_DA_JANELA: Record<string, NonNullable<ConfigBacktest['periodo']>> = { '1': '1m', '3': '3m', '6': '6m', '12': '1a' };
+const MESES_DO_PERIODO: Record<string, number> = { '1m': 1, '3m': 3, '6m': 6, '1a': 12, '2a': 24, '3a': 36, '5a': 60 };
 type Params = Record<string, unknown>;
 
 /** Espera depois da última mudança antes de simular de novo. */
@@ -408,6 +411,25 @@ export class BacktestComponent {
         }
       });
     });
+    // Volta com a última configuração usada neste cenário (período, partida, ativos e ajustes), de qualquer aparelho
+    let restaurado = false;
+    effect(() => {
+      const lista = this.cenarios.value();
+      if (restaurado || !lista) return;
+      restaurado = true;
+      const cfg = lista.find((c) => c.id === this.cenarioId())?.configBacktest;
+      if (!cfg) return;
+      untracked(() => {
+        this.configGuardada = JSON.stringify(cfg);
+        if (cfg.partida === 'CENARIO' || cfg.partida === 'REAL' || cfg.partida === 'CAPITAL') this.partida.set(cfg.partida);
+        if (cfg.capital) this.capital.set(cfg.capital);
+        const meses = cfg.periodo ? MESES_DO_PERIODO[cfg.periodo] : undefined;
+        if (meses) this.inicio.set(this.dataDe(meses));
+        else if (cfg.inicio) this.inicio.set(cfg.inicio);
+        if (cfg.ativos) this.ativosCompra.set(cfg.ativos);
+        if (cfg.parametros) this.ajustes.set(Object.fromEntries(Object.entries(cfg.parametros).map(([k, v]) => [Number(k), v as Params])));
+      });
+    });
     // Segue o cenário quando as estratégias ativas dele mudam, sem perder o que foi ligado, desligado ou trazido aqui
     let antes: number[] = [];
     effect(() => {
@@ -589,6 +611,17 @@ export class BacktestComponent {
     this.r.set(null);
   }
 
+  /** O cartão do cenário mostra o mesmo backtest que esta tela: guarda a configuração da última simulação. */
+  private configGuardada: string | null = null;
+  private guardarConfig(c: ConfigBacktest) {
+    const periodo = PERIODO_DA_JANELA[this.janela()] ?? 'data';
+    const salvar: ConfigBacktest = { ...c, periodo, inicio: periodo === 'data' ? c.inicio : undefined };
+    const texto = JSON.stringify(salvar);
+    if (texto === this.configGuardada) return;
+    this.configGuardada = texto;
+    this.lab.salvarConfigBacktest(this.cenarioId(), salvar).catch(() => (this.configGuardada = null));
+  }
+
   protected async simular() {
     const c = this.config();
     if (!c) return;
@@ -601,6 +634,7 @@ export class BacktestComponent {
       this.erro.set(null);
       this.r.set(r);
       this.assinaturaDoResultado.set(assinatura);
+      this.guardarConfig(c);
     } catch (e) {
       if (n !== this.pedido) return;
       this.erro.set(msgErro(e));
