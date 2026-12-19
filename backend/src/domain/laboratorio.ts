@@ -105,13 +105,79 @@ export function criarIndiceCdi(obs: ObsCdi[], percentual: number): IndiceCdi {
 
 /* ---------- Tabela de preços (fechamentos diários) ---------- */
 
+/**
+ * Junta a cotação atual (tabela `cotacoes`) ao histórico de fechamentos.
+ *  - A cotação só vira o ponto de HOJE se foi gravada hoje. Uma cotação antiga (ex.: preço informado à mão semanas
+ *    atrás) entra no dia em que foi gravada, e só se o histórico não tiver nada mais novo: antes ela era tratada como
+ *    o preço de hoje e derrubava (ou subia) o ativo de uma vez no fim de todo backtest.
+ *  - `preferirFechamento` (execução das estratégias): com fonte de histórico, só fechamentos.
+ */
+export function juntarCotacaoAtual(
+  hist: Map<string, { data: string; preco: number }[]>,
+  atuais: Map<string, { preco: number; data: string }>,
+  hoje: string,
+  preferirFechamento: boolean,
+  temFonteHistorico: boolean,
+): Map<string, { data: string; preco: number }[]> {
+  for (const [t, c] of atuais) {
+    if (!(c.preco > 0)) continue;
+    const l = hist.get(t) ?? [];
+    if (preferirFechamento && (temFonteHistorico || l.some((x) => x.data === hoje))) continue;
+    const dia = c.data && /^\d{4}-\d{2}-\d{2}$/.test(c.data) && c.data < hoje ? c.data : hoje;
+    const ultima = l.reduce((m, x) => (x.data > m ? x.data : m), '');
+    if (dia < hoje && ultima >= dia) continue; // o histórico já tem fechamento igual ou mais novo
+    // a cotação atual é mais nova que qualquer "fechamento" desse dia gravado no meio do pregão
+    hist.set(t, [...l.filter((x) => x.data !== dia), { data: dia, preco: c.preco }]);
+  }
+  return hist;
+}
+
+/** Desdobramento (fator > 1) ou grupamento (fator < 1) visto na série: no dia `data` o preço já está na base nova. */
+export interface EventoSerie {
+  data: string;
+  /** Cotas novas por cota antiga: 2 = desdobramento 1→2; 0,1 = grupamento 10→1. */
+  fator: number;
+}
+
+const FATORES_EVENTO = [2, 3, 4, 5, 6, 8, 10, 20, 25, 50, 100];
+/** Distância máxima entre o salto do dia e um fator exato para contar como evento (3%). */
+const FOLGA_EVENTO = 0.03;
+
+/**
+ * Procura desdobramentos e grupamentos numa série SEM ajuste (fechamentos da B3, bolsai, ou histórico acumulado dia a
+ * dia): um salto de um pregão para o outro que é quase exatamente 1/k ou k (k = 2, 3, 4, 5, 10...). Um ETF ou ação
+ * líquida praticamente nunca cai 50% ou sobe 100% num dia; quando isso aparece com razão exata, é evento de B3.
+ */
+export function detectarEventos(datas: string[], precos: number[]): EventoSerie[] {
+  const out: EventoSerie[] = [];
+  for (let i = 1; i < precos.length; i++) {
+    const r = precos[i] / precos[i - 1];
+    if (!(r > 0) || (r > 0.6 && r < 1.65)) continue;
+    for (const k of FATORES_EVENTO) {
+      if (Math.abs(r * k - 1) <= FOLGA_EVENTO) {
+        out.push({ data: datas[i], fator: k });
+        break;
+      }
+      if (Math.abs(r / k - 1) <= FOLGA_EVENTO) {
+        out.push({ data: datas[i], fator: 1 / k });
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 export class TabelaPrecos {
   private series = new Map<string, { datas: string[]; precos: number[] }>();
+  private eventosPorAtivo = new Map<string, EventoSerie[]>();
 
   constructor(historico: Map<string, { data: string; preco: number }[]>) {
     for (const [t, pts] of historico) {
-      const ord = [...pts].sort((a, b) => a.data.localeCompare(b.data));
-      this.series.set(t, { datas: ord.map((p) => p.data), precos: ord.map((p) => p.preco) });
+      const ord = [...pts].filter((p) => p.preco > 0).sort((a, b) => a.data.localeCompare(b.data));
+      const s = { datas: ord.map((p) => p.data), precos: ord.map((p) => p.preco) };
+      this.series.set(t, s);
+      const ev = detectarEventos(s.datas, s.precos);
+      if (ev.length) this.eventosPorAtivo.set(t, ev);
     }
   }
 
@@ -129,6 +195,48 @@ export class TabelaPrecos {
       } else hi = m - 1;
     }
     return r;
+  }
+
+  /** Desdobramentos e grupamentos vistos na série do ativo (ver `detectarEventos`). */
+  eventos(t: string): EventoSerie[] {
+    return this.eventosPorAtivo.get(t) ?? [];
+  }
+
+  /** Ativos com evento exatamente em `d`. */
+  eventosEm(d: string): { ticker: string; fator: number }[] {
+    const out: { ticker: string; fator: number }[] = [];
+    for (const [t, l] of this.eventosPorAtivo) for (const e of l) if (e.data === d) out.push({ ticker: t, fator: e.fator });
+    return out;
+  }
+
+  /** Quantas cotas de hoje (`d`) vale uma cota de `x`: produto dos fatores dos eventos depois de `x` até `d`. */
+  private fatorEntre(t: string, x: string, d: string): number {
+    let f = 1;
+    for (const e of this.eventosPorAtivo.get(t) ?? []) if (e.data > x && e.data <= d) f *= e.fator;
+    return f;
+  }
+
+  /**
+   * Como `ultimos`, mas na base de preço de `d`: fechamentos de antes de um desdobramento são divididos pelo fator.
+   * É o que as estratégias devem olhar (médias, momento, volatilidade), senão um desdobramento parece uma queda.
+   */
+  ultimosAjustados(t: string, d: string, n: number): number[] {
+    const i = this.indice(t, d);
+    if (i < 0) return [];
+    const s = this.series.get(t)!;
+    const i0 = Math.max(0, i - n + 1);
+    if (!this.eventosPorAtivo.has(t)) return s.precos.slice(i0, i + 1);
+    const out: number[] = [];
+    for (let k = i0; k <= i; k++) out.push(s.precos[k] / this.fatorEntre(t, s.datas[k], d));
+    return out;
+  }
+
+  /** Último fechamento até `x`, na base de preço de `d` (x ≤ d). */
+  emAjustado(t: string, x: string, d: string): number | null {
+    const i = this.indice(t, x);
+    if (i < 0) return null;
+    const s = this.series.get(t)!;
+    return s.precos[i] / this.fatorEntre(t, s.datas[i], d);
   }
 
   /** Último fechamento até `d` (inclusive). */

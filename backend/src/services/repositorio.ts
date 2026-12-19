@@ -157,6 +157,12 @@ export async function listarCotacoes(): Promise<Map<string, number>> {
   return new Map(rows.map((r) => [r.ticker, Number(r.preco)]));
 }
 
+/** Preço atual e o dia (no relógio do banco) em que ele foi gravado. */
+export async function listarCotacoesComData(): Promise<Map<string, { preco: number; data: string }>> {
+  const [rows] = await pool.query<RowDataPacket[]>("SELECT ticker, preco, DATE_FORMAT(atualizado_em, '%Y-%m-%d') AS dia FROM cotacoes");
+  return new Map(rows.map((r) => [r.ticker, { preco: Number(r.preco), data: String(r.dia) }]));
+}
+
 export async function listarCotacoesDetalhe() {
   const [rows] = await pool.query<RowDataPacket[]>('SELECT * FROM cotacoes ORDER BY ticker');
   return rows;

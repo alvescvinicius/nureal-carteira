@@ -43,6 +43,8 @@ export interface ContextoDecisao {
   fechamentos(t: string, n: number): number[];
   /** Rendimento do CDI (100%) entre `de` (exclusivo) e hoje: 0,031 = 3,1%. */
   rendimentoCdi(de: string): number;
+  /** Rendimento do CDI (100%) entre `de` (exclusivo) e `ate` (inclusivo, no máximo hoje). */
+  rendimentoCdiEntre(de: string, ate: string): number;
 }
 
 /**
@@ -1185,8 +1187,12 @@ const rotacaoMomento: DefinicaoEstrategia<ParamsRotacao> = {
     if (!notas.length || !notas.some((x) => ctx.temPregao(x.t))) return []; // espera um pregão com preço
     mem.mes = m;
     mem.universo = [...universo];
-    const cdi = ctx.rendimentoCdi(pregoesAntes(ctx.data, p.janela));
+    // CDI do mesmo trecho medido nos ativos (com "ignorar os últimos", o trecho termina antes de hoje)
+    const cdi = ctx.rendimentoCdiEntre(pregoesAntes(ctx.data, p.janela + p.pular), pregoesAntes(ctx.data, p.pular));
     notas.sort((a, b) => b.ret - a.ret);
+    // Na primeira vez, o caixa disponível é da rotação (antes ela só usava o que ela mesma tinha vendido, e uma
+    // carteira que começava em caixa nunca investia)
+    if (mem.caixa === undefined) mem.caixa = ctx.caixa;
     const escolhidos = notas.slice(0, p.quantos).filter((x) => p.filtroCdi === 'NAO' || x.ret > cdi);
     const investido = notas.reduce((s, x) => s + ctx.quantidade(x.t) * x.preco, 0);
     const pote = investido + Math.min(Number(mem.caixa ?? 0), ctx.caixa);
@@ -1471,9 +1477,302 @@ const estacionarCaixa: DefinicaoEstrategia<ParamsEstacionar> = {
   },
 };
 
+/* ---------- Estratégias com evidência publicada: alocadores mensais (pesos-alvo) ---------- */
+
+/**
+ * Estas três decidem a CARTEIRA INTEIRA dos ativos delas (pesos-alvo), uma vez por mês, como nos estudos. Diferente
+ * das regras acima, que só agem sobre posições que já existem, elas também investem o caixa: funcionam sozinhas,
+ * partindo de caixa, da carteira real ou de um cenário. O capital delas é o caixa disponível + o valor dos ativos da
+ * lista (use uma fatia para separar o dinheiro delas do das outras estratégias do cenário).
+ */
+
+/** Último dia do mês `mes` (1–12, pode passar de 12 ou ficar abaixo de 1) de `ano`. */
+function fimDoMes(ano: number, mes: number): string {
+  return new Date(Date.UTC(ano, mes, 0)).toISOString().slice(0, 10);
+}
+
+/** Fins de mês dos `k` meses completos antes do mês de `data`, do mais antigo ao mais novo. */
+export function finsDeMes(data: string, k: number): string[] {
+  const ano = Number(data.slice(0, 4));
+  const mes = Number(data.slice(5, 7));
+  return Array.from({ length: k }, (_, i) => fimDoMes(ano, mes - k + i));
+}
+
+/** Fechamentos de fim de mês (os dos `k` meses completos antes de hoje). Null se o histórico não chega lá. */
+function fechamentosMensais(ctx: ContextoDecisao, t: string, k: number): number[] | null {
+  const out: number[] = [];
+  for (const d of finsDeMes(ctx.data, k)) {
+    const p = ctx.precoEm(t, d);
+    if (!p) return null;
+    out.push(p);
+  }
+  return out;
+}
+
+/** Primeiro pregão do mês (para a lista toda): decide uma vez por mês. */
+function primeiroPregaoDoMes(ctx: ContextoDecisao, mem: Memoria, universo: string[]): boolean {
+  const m = ctx.data.slice(0, 7);
+  if (mem.mes === m || !universo.some((t) => ctx.temPregao(t))) return false;
+  mem.mes = m;
+  return true;
+}
+
+/**
+ * Ordens para levar os ativos de `universo` aos pesos `alvo` (fração do capital), com o resto no ativo seguro (se
+ * houver) ou no caixa. Só mexe no que se afastou mais que `tolerancia` p.p. do capital (ou que deve ser zerado).
+ * As compras cabem no caixa + o que as vendas liberam.
+ */
+export function ordensPesos(
+  ctx: ContextoDecisao,
+  universo: string[],
+  alvo: Map<string, number>,
+  seguro: string | undefined,
+  tolerancia: number,
+  motivo: (t: string, peso: number) => string,
+): Ordem[] {
+  const todos = [...new Set([...universo, ...(seguro ? [seguro] : [])])];
+  const precos = new Map(todos.map((t) => [t, ctx.preco(t)]));
+  let capital = ctx.caixa;
+  for (const t of todos) capital += ctx.quantidade(t) * (precos.get(t) ?? 0);
+  if (!(capital > 0)) return [];
+  const pesos = new Map(alvo);
+  if (seguro && precos.get(seguro)) {
+    const usado = [...pesos.values()].reduce((s, x) => s + x, 0);
+    pesos.set(seguro, (pesos.get(seguro) ?? 0) + Math.max(0, 1 - usado));
+  }
+  const folga = (capital * tolerancia) / 100;
+  const vendas: Ordem[] = [];
+  const compras: { t: string; valor: number; preco: number; peso: number }[] = [];
+  let caixa = ctx.caixa;
+  for (const t of todos) {
+    const preco = precos.get(t);
+    if (!preco) continue;
+    const peso = pesos.get(t) ?? 0;
+    const q = ctx.quantidade(t);
+    const dif = capital * peso - q * preco;
+    if (peso <= 0 && q > 0) {
+      vendas.push({ tipo: 'VENDA', ticker: t, quantidade: q, motivo: motivo(t, 0) });
+      caixa += q * preco;
+    } else if (dif < -folga) {
+      const quantidade = Math.min(q, Math.floor(-dif / preco));
+      if (quantidade >= 1) {
+        vendas.push({ tipo: 'VENDA', ticker: t, quantidade, motivo: motivo(t, peso) });
+        caixa += quantidade * preco;
+      }
+    } else if (dif > folga && ctx.temPregao(t)) compras.push({ t, valor: dif, preco, peso });
+  }
+  // se não couber tudo, as compras diminuem na mesma proporção
+  const total = compras.reduce((s, c) => s + c.valor, 0);
+  const escala = total > caixa ? Math.max(0, caixa) / total : 1;
+  const ordens = [...vendas];
+  for (const c of compras) {
+    const quantidade = qtdPorValor(c.valor * escala, c.preco);
+    if (quantidade >= 1) ordens.push({ tipo: 'COMPRA', ticker: c.t, quantidade, motivo: motivo(c.t, c.peso) });
+  }
+  return ordens;
+}
+
+const seguroSchema = ativosOuTodos.refine((l) => l.length <= 1, 'No máximo um ativo seguro.').default([]);
+const CAMPO_SEGURO: Campo = {
+  chave: 'seguro', rotulo: 'Fora do risco, onde ficar', tipo: 'ativos',
+  ajuda: 'Vazio = no caixa do cenário, rendendo o % do CDI. Ou um ETF de renda fixa (LFTS11, Tesouro Selic; IMAB11, IPCA+).',
+};
+const CAMPO_TOLERANCIA: Campo = {
+  chave: 'tolerancia', rotulo: 'Só ajusta o que se afastar mais de', tipo: 'numero', sufixo: 'p.p. do capital',
+  efeito: 'Maior = menos operações pequenas (menos custo), a carteira fica um pouco mais longe do alvo.', sugestoes: [1, 2, 5],
+};
+const ondeFica = (seguro: string[]) => (seguro.length ? `em ${seguro[0]}` : 'no caixa, rendendo o % do CDI do cenário');
+const pesoTxt = (x: number) => `${n(x * 100, 1)}%`;
+
+/* Tendência de 10 meses (Faber, 2007/2013) */
+type ParamsTendMeses = { alocacao: { ticker: string; percentual: number }[]; meses: number; seguro: string[]; tolerancia: number };
+const tendenciaMeses: DefinicaoEstrategia<ParamsTendMeses> = {
+  tipo: 'TENDENCIA_MESES',
+  nome: 'Alocação com tendência de 10 meses (Faber)',
+  descricao:
+    'Alocação tática de Mebane Faber ("A Quantitative Approach to Tactical Asset Allocation", 2007, revisto em 2013): no fim ' +
+    'de cada mês, cada ativo fica com o seu peso se o fechamento do mês estiver acima da média dos últimos 10 fechamentos ' +
+    'mensais; abaixo, o peso dele vai para a renda fixa. Nos estudos (1900–2012, vários países e classes), o retorno ficou ' +
+    'parecido com o de manter, com cerca de metade da volatilidade e quedas máximas bem menores (2008: ~-10% contra ~-45%).',
+  schema: z.object({ alocacao, meses: z.number().int().min(3).max(24), seguro: seguroSchema, tolerancia: z.number().min(0).max(20).default(2) }),
+  padrao: { alocacao: [{ ticker: 'BOVA11', percentual: 34 }, { ticker: 'IVVB11', percentual: 33 }, { ticker: 'GOLD11', percentual: 33 }], meses: 10, seguro: [], tolerancia: 2 },
+  campos: [
+    { chave: 'alocacao', rotulo: 'Ativos e pesos', tipo: 'alocacao', ajuda: 'Peso de cada ativo quando está em tendência de alta. Use ativos diferentes entre si (Brasil, exterior, ouro, IPCA+).' },
+    { chave: 'meses', rotulo: 'Média de', tipo: 'numero', sufixo: 'meses', ajuda: '10 meses é a regra do estudo (≈ média de 200 dias).', efeito: 'Maior = troca menos de lado; menor = reage antes, com mais idas e vindas.', sugestoes: [6, 8, 10, 12] },
+    CAMPO_SEGURO,
+    CAMPO_TOLERANCIA,
+  ],
+  tickers: (p) => [...p.alocacao.map((a) => a.ticker), ...p.seguro],
+  aquecimento: (p) => p.meses * 23 + 25,
+  explicar(p) {
+    return {
+      regras: [
+        `No primeiro pregão de cada mês, para ${descreverAlocacao(p.alocacao)}: compara o fechamento do mês anterior com a média dos últimos ${n(p.meses)} fechamentos mensais.`,
+        'Acima da média: o ativo fica com o peso dele. Abaixo: o peso vai para fora do risco.',
+        `Fora do risco o dinheiro fica ${ondeFica(p.seguro)}.`,
+        `Só compra ou vende o que estiver mais de ${n(p.tolerancia)} p.p. longe do alvo. As ordens executam no pregão seguinte.`,
+      ],
+      exemplo: [`Com R$ 100.000 e ${p.alocacao[0]?.ticker ?? 'um ativo'} abaixo da média: ${reais(1000 * (p.alocacao[0]?.percentual ?? 0))} vão para fora do risco; o resto segue nos outros ativos que estão acima.`],
+      atencao: [
+        'Em mercado de lado perde um pouco com entradas e saídas atrasadas; o ganho aparece nas quedas longas (2008, 2015, 2020).',
+        `Precisa de ${n(p.meses)} meses de histórico antes do início para decidir desde o primeiro mês.`,
+        'Use ETFs que reinvestem os proventos (BOVA11, IVVB11, SMAL11): a rentabilidade do app é só de preço.',
+      ],
+    };
+  },
+  decidir(ctx, p, mem) {
+    const lista = p.alocacao.map((a) => a.ticker);
+    if (!primeiroPregaoDoMes(ctx, mem, lista)) return [];
+    const alvo = new Map<string, number>();
+    const notas = new Map<string, string>();
+    for (const a of p.alocacao) {
+      const f = fechamentosMensais(ctx, a.ticker, p.meses);
+      if (!f) {
+        notas.set(a.ticker, 'sem histórico para a média');
+        continue;
+      }
+      const media = mediaDe(f);
+      const ultimo = f[f.length - 1];
+      const acima = ultimo > media;
+      notas.set(a.ticker, `fechou o mês ${acima ? 'acima' : 'abaixo'} da média de ${p.meses} meses (${pctTxt(ultimo / media - 1)})`);
+      if (acima) alvo.set(a.ticker, a.percentual / 100);
+    }
+    return ordensPesos(ctx, lista, alvo, p.seguro[0], p.tolerancia, (t, peso) =>
+      notas.has(t) ? `${t} ${notas.get(t)}: peso ${pesoTxt(peso)}` : `Fora do risco: ${t} com ${pesoTxt(peso)}`);
+  },
+};
+
+/* Momento duplo (Antonacci, 2012/2014) */
+type ParamsMomDuplo = { ativos: string[]; meses: number; quantos: number; seguro: string[]; tolerancia: number };
+const momentoDuplo: DefinicaoEstrategia<ParamsMomDuplo> = {
+  tipo: 'MOMENTO_DUPLO',
+  nome: 'Momento duplo (Antonacci)',
+  descricao:
+    'Gary Antonacci ("Risk Premia Harvesting Through Dual Momentum", 2012; livro "Dual Momentum Investing", 2014): no fim de ' +
+    'cada mês fica 100% no ativo que mais subiu nos últimos 12 meses (momento relativo), mas só se ele rendeu mais que a ' +
+    'renda fixa no mesmo período (momento absoluto); senão, tudo vai para a renda fixa. Base: momento de série temporal ' +
+    '(Moskowitz, Ooi e Pedersen, 2012) e relativo (Jegadeesh e Titman, 1993), testados em mais de um século de dados.',
+  schema: z.object({
+    ativos: ativos.refine((l) => l.length >= 1 && l.length <= 10, 'De 1 a 10 ativos.'), meses: z.number().int().min(1).max(24),
+    quantos: z.number().int().min(1).max(5).default(1), seguro: seguroSchema, tolerancia: z.number().min(0).max(20).default(2),
+  }).refine((p) => p.quantos <= p.ativos.length, { message: 'Ficar com mais ativos do que a lista tem.', path: ['quantos'] }),
+  padrao: { ativos: ['BOVA11', 'IVVB11'], meses: 12, quantos: 1, seguro: [], tolerancia: 2 },
+  campos: [
+    { chave: 'ativos', rotulo: 'Ativos que concorrem', tipo: 'ativos', ajuda: 'O original usa ações dos EUA × ações do resto do mundo. Aqui: Brasil (BOVA11) × EUA em reais (IVVB11); dá para incluir SMAL11, GOLD11...' },
+    { chave: 'meses', rotulo: 'Medir o rendimento em', tipo: 'numero', sufixo: 'meses', ajuda: '12 meses é o do estudo.', efeito: 'Menor = troca mais e reage antes; maior = menos trocas.', sugestoes: [6, 9, 12] },
+    { chave: 'quantos', rotulo: 'Ficar com os', tipo: 'numero', sufixo: 'melhores', efeito: 'Maior = mais diversificado, menos concentrado no vencedor.', sugestoes: [1, 2] },
+    CAMPO_SEGURO,
+    CAMPO_TOLERANCIA,
+  ],
+  tickers: (p) => [...p.ativos, ...p.seguro],
+  aquecimento: (p) => p.meses * 23 + 25,
+  explicar(p) {
+    return {
+      regras: [
+        `No primeiro pregão de cada mês: mede quanto ${listaAtivos(p.ativos)} renderam nos últimos ${n(p.meses)} meses (até o fim do mês anterior) e quanto o CDI rendeu no mesmo período.`,
+        `Fica com ${p.quantos === 1 ? 'o melhor' : `os ${p.quantos} melhores`}, em partes iguais, desde que ${p.quantos === 1 ? 'ele tenha' : 'cada um tenha'} rendido mais que o CDI.`,
+        `O que não passar no filtro do CDI fica ${ondeFica(p.seguro)}.`,
+      ],
+      exemplo: [`BOVA11 +8% e IVVB11 +20% em 12 meses, CDI +11%: fica 100% em IVVB11. Se fosse BOVA11 +8% e IVVB11 +5%: tudo ${ondeFica(p.seguro)}.`],
+      atencao: [
+        'Concentra: na maior parte do tempo fica num ativo só. Troca poucas vezes por ano.',
+        'Nas viradas rápidas (ex.: março de 2020) entra e sai atrasado; o ganho do estudo vem de evitar as quedas longas.',
+        'Use ETFs que reinvestem os proventos: a rentabilidade do app é só de preço.',
+      ],
+    };
+  },
+  decidir(ctx, p, mem) {
+    if (!primeiroPregaoDoMes(ctx, mem, p.ativos)) return [];
+    const fins = finsDeMes(ctx.data, p.meses + 1);
+    const cdi = ctx.rendimentoCdiEntre(fins[0], fins[fins.length - 1]);
+    const notas: { t: string; ret: number }[] = [];
+    for (const t of p.ativos) {
+      const a = ctx.precoEm(t, fins[0]);
+      const b = ctx.precoEm(t, fins[fins.length - 1]);
+      if (a && b) notas.push({ t, ret: b / a - 1 });
+    }
+    if (!notas.length) return [];
+    notas.sort((x, y) => y.ret - x.ret);
+    const escolhidos = notas.slice(0, p.quantos).filter((x) => x.ret > cdi);
+    const alvo = new Map(escolhidos.map((x) => [x.t, 1 / p.quantos]));
+    const ret = new Map(notas.map((x) => [x.t, x.ret]));
+    return ordensPesos(ctx, p.ativos, alvo, p.seguro[0], p.tolerancia, (t, peso) =>
+      ret.has(t) ? `${t} ${pctTxt(ret.get(t)!)} em ${p.meses} meses contra ${pctTxt(cdi)} do CDI: peso ${pesoTxt(peso)}` : `Fora do risco: ${t} com ${pesoTxt(peso)}`);
+  },
+};
+
+/* Volatilidade-alvo da carteira (Moreira e Muir, 2017; Harvey et al., 2018) */
+type ParamsVolCarteira = { alocacao: { ticker: string; percentual: number }[]; alvo: number; janela: number; maximo: number; seguro: string[]; tolerancia: number };
+/** Volatilidade anualizada da carteira com os pesos `w` nos últimos `janela` retornos diários (null sem dados). */
+export function volatilidadeCarteira(series: number[][], w: number[], janela: number): number | null {
+  const L = Math.min(...series.map((f) => f.length)) - 1;
+  if (!(L >= Math.min(20, janela))) return null;
+  const k = Math.min(L, janela);
+  const r: number[] = [];
+  for (let j = 0; j < k; j++) {
+    let x = 0;
+    series.forEach((f, i) => {
+      const a = f[f.length - 1 - k + j];
+      const b = f[f.length - k + j];
+      x += w[i] * (b / a - 1);
+    });
+    r.push(x);
+  }
+  const m = mediaDe(r);
+  return Math.sqrt(r.reduce((s, x) => s + (x - m) ** 2, 0) / (r.length - 1)) * Math.sqrt(252);
+}
+const volCarteira: DefinicaoEstrategia<ParamsVolCarteira> = {
+  tipo: 'VOL_ALVO_CARTEIRA',
+  nome: 'Carteira com volatilidade-alvo',
+  descricao:
+    'Mantém uma alocação, mas ajusta o tamanho dela todo mês para a oscilação da carteira ficar perto de um alvo: quando o ' +
+    'mercado fica nervoso, reduz e guarda na renda fixa; quando acalma, volta. Moreira e Muir ("Volatility-Managed ' +
+    'Portfolios", Journal of Finance, 2017) e Harvey et al. ("The Impact of Volatility Targeting", 2018) mostram que, em ações, ' +
+    'isso melhora o retorno por unidade de risco e reduz as piores quedas, porque a oscilação alta tende a continuar e vem junto com quedas.',
+  schema: z.object({
+    alocacao, alvo: z.number().gt(0).max(60), janela: z.number().int().min(21).max(252), maximo: z.number().gt(0).max(100).default(100),
+    seguro: seguroSchema, tolerancia: z.number().min(0).max(20).default(2),
+  }),
+  padrao: { alocacao: [{ ticker: 'BOVA11', percentual: 50 }, { ticker: 'IVVB11', percentual: 50 }], alvo: 12, janela: 63, maximo: 100, seguro: [], tolerancia: 2 },
+  campos: [
+    { chave: 'alocacao', rotulo: 'Alocação de referência', tipo: 'alocacao', ajuda: 'Os pesos quando a oscilação está no alvo ou abaixo.' },
+    { chave: 'alvo', rotulo: 'Volatilidade-alvo', tipo: 'numero', sufixo: '% ao ano', ajuda: 'Ibovespa oscila ~22% ao ano; 50% Brasil + 50% EUA em reais, ~13%.', efeito: 'Maior = fica mais tempo com a alocação cheia; menor = reduz com mais facilidade.', sugestoes: [8, 10, 12, 15, 20] },
+    { chave: 'janela', rotulo: 'Medir a oscilação em', tipo: 'numero', sufixo: 'pregões', ajuda: '21 ≈ 1 mês, 63 ≈ 3 meses.', efeito: 'Menor = reage antes; maior = régua mais estável, menos trocas.', sugestoes: [21, 42, 63, 126] },
+    { chave: 'maximo', rotulo: 'Exposição máxima', tipo: 'numero', sufixo: '% da alocação', ajuda: 'Sem alavancagem: 100% é a alocação cheia.' },
+    CAMPO_SEGURO,
+    CAMPO_TOLERANCIA,
+  ],
+  tickers: (p) => [...p.alocacao.map((a) => a.ticker), ...p.seguro],
+  aquecimento: (p) => p.janela + 10,
+  explicar(p) {
+    return {
+      regras: [
+        `No primeiro pregão de cada mês: mede a oscilação anualizada de ${descreverAlocacao(p.alocacao)} nos últimos ${n(p.janela)} pregões.`,
+        `Exposição = ${n(p.alvo)}% ÷ oscilação, no máximo ${n(p.maximo)}%: cada ativo fica com o peso dele × a exposição.`,
+        `O que sobra fica ${ondeFica(p.seguro)}. Só ajusta o que se afastar mais de ${n(p.tolerancia)} p.p.`,
+      ],
+      exemplo: [`Oscilação de ${n(p.alvo * 2)}% ao ano: fica com metade da alocação. Oscilação de ${n(p.alvo)}% ou menos: alocação cheia.`],
+      atencao: ['Reduz as piores quedas, mas numa recuperação em V volta atrasado.', 'Não alavanca: abaixo do alvo, fica só com a alocação cheia.'],
+    };
+  },
+  decidir(ctx, p, mem) {
+    const lista = p.alocacao.map((a) => a.ticker);
+    if (!primeiroPregaoDoMes(ctx, mem, lista)) return [];
+    const series = lista.map((t) => ctx.fechamentos(t, p.janela + 1));
+    const soma = p.alocacao.reduce((s, a) => s + a.percentual, 0);
+    const vol = volatilidadeCarteira(series, p.alocacao.map((a) => a.percentual / soma), p.janela);
+    if (vol === null) return [];
+    const exp = Math.min(p.maximo / 100, vol > 0 ? p.alvo / 100 / vol : 1);
+    const alvo = new Map(p.alocacao.map((a) => [a.ticker, (a.percentual / 100) * exp]));
+    return ordensPesos(ctx, lista, alvo, p.seguro[0], p.tolerancia, (t, peso) =>
+      `Oscilação da carteira ${pctTxt(vol)} ao ano → exposição ${n(exp * 100, 0)}%: ${t} com ${pesoTxt(peso)}`);
+  },
+};
+
 export const ESTRATEGIAS: DefinicaoEstrategia<any>[] = [
   buyAndHold, rebalanceamento, compraEmQuedas, forcaDoMovimento, vendaEscalonada, realizarAcimaCdi, seguirTendencia, aportes,
   mediaMovel, momentoAbsoluto, rotacaoMomento, volatilidadeAlvo, ifrCurto, estacionarCaixa,
+  tendenciaMeses, momentoDuplo, volCarteira,
 ]; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export function definicao(tipo: string): DefinicaoEstrategia<unknown> {
@@ -1682,6 +1981,14 @@ export function executarEstrategias(a: {
     }
   };
 
+  /** A carteira real trouxe o acerto de um evento da B3 para o ativo perto de `d` (até 10 dias corridos). */
+  const ajustesReais = a.operacoes.filter((o) => o.motivo === MOTIVO_AJUSTE_REAL && o.ticker);
+  const temAjusteReal = (t: string, d: string) => {
+    const t0 = Date.parse(d);
+    return ajustesReais.some((o) => o.ticker === t && Math.abs(Date.parse(o.data) - t0) <= 10 * 86_400_000);
+  };
+  const diaAnterior = (d: string) => new Date(Date.parse(d) - 86_400_000).toISOString().slice(0, 10);
+
   for (const d of diasUteis(a.inicio, a.ate)) {
     while (i < ops.length && ops[i].data <= d) {
       const original = ops[i++];
@@ -1697,6 +2004,33 @@ export function executarEstrategias(a: {
     }
     carteira.avancar(d);
     if (processadoAte && d <= processadoAte) continue;
+
+    // 0) desdobramento/grupamento visto na série de preços: ajusta as cotas do cenário (o valor não muda) e as ordens
+    //    pendentes. Se a carteira real já trouxe o acerto do evento (cenário que acompanha a real), não faz de novo.
+    for (const ev of a.precos.eventosEm(d)) {
+      const t = ev.ticker;
+      if (temAjusteReal(t, d)) continue;
+      const antes = a.precos.em(t, diaAnterior(d));
+      if (!antes) continue;
+      const rotulo = ev.fator >= 1 ? `desdobramento 1→${n(ev.fator)}` : `grupamento ${n(1 / ev.fator)}→1`;
+      const motivo = `${t}: ${rotulo} visto na cotação (ajuste de posição, valor igual)`;
+      for (const [parte, livro] of carteira.partes) {
+        const q = livro.quantidade(t);
+        if (!(q > 1e-6)) continue;
+        const valor = round2(q * antes);
+        if (!(valor > 0)) continue;
+        const custo = round2(livro.precoMedio(t) * q);
+        const qNova = roundQ(q * ev.fator);
+        const estrategiaId = parte === 0 ? null : parte;
+        const venda: OperacaoVirtual = { data: d, tipo: 'VENDA', ticker: t, quantidade: q, preco: antes, valor, taxas: 0, origem: 'ESTRATEGIA', estrategiaId, motivo };
+        const compra: OperacaoVirtual = { data: d, tipo: 'COMPRA', ticker: t, quantidade: qNova, preco: valor / qNova, valor, taxas: 0, custo, origem: 'ESTRATEGIA', estrategiaId, motivo };
+        if (!carteira.aplicar(venda)) {
+          novas.push(venda);
+          if (!carteira.aplicar(compra)) novas.push(compra);
+        }
+      }
+      for (const e of est) for (const o of e.mem.pendentes) if (o.ticker === t && o.tipo !== 'APORTE') o.quantidade = Math.max(1, Math.floor(o.quantidade * ev.fator));
+    }
 
     // 1) execução das ordens pendentes de todas as estratégias: aportes, depois vendas, depois compras
     const fila = est.flatMap((e) => e.mem.pendentes.map((o, k) => ({ e, o, k })));
@@ -1760,9 +2094,11 @@ export function executarEstrategias(a: {
         tickersEmCarteira: () => [...livro.posicoes.keys()].filter((t) => !escondidos.has(t)),
         preco: (t) => a.precos.em(t, d),
         temPregao: (t) => a.precos.exato(t, d) !== null,
-        precoEm: (t, x) => a.precos.em(t, x <= d ? x : d),
-        fechamentos: (t, k) => a.precos.ultimos(t, d, k),
+        // séries na base de preço de hoje: um desdobramento não parece queda para as médias, o momento e a volatilidade
+        precoEm: (t, x) => a.precos.emAjustado(t, x <= d ? x : d, d),
+        fechamentos: (t, k) => a.precos.ultimosAjustados(t, d, k),
         rendimentoCdi: (de) => cdiRef.fator(de, d) - 1,
+        rendimentoCdiEntre: (de, ate) => cdiRef.fator(de, ate <= d ? ate : d) - 1,
       };
       e.mem.pendentes.push(...decidirComVendas(e.definicao, ctx, e.params, e.mem.estado));
     }
@@ -1839,3 +2175,102 @@ export function gerarCombinacoes(d: DefinicaoEstrategia<unknown>, base: Record<s
   return Array.from({ length: maximo }, (_, i) => validas[Math.floor(i * passo + passo / 2)]);
 }
 
+
+/**
+ * As operações de partida mais os acertos de desdobramento/grupamento vistos na série de preços: é a carteira "sem
+ * estratégias" (manter a partida). Sem isso, um desdobramento derrubaria a linha de comparação pela metade.
+ */
+export function comEventosDaSerie(a: { operacoes: OperacaoVirtual[]; cdi: IndiceCdi; precos: TabelaPrecos; inicio: string; ate: string }): OperacaoVirtual[] {
+  const r = executarEstrategias({ estrategias: [], operacoes: a.operacoes, cdi: a.cdi, precos: a.precos, inicio: a.inicio, processadoAte: null, ate: a.ate, custoOperacaoPct: 0 });
+  if (!r.novas.length) return a.operacoes;
+  const maxId = a.operacoes.reduce((m, o) => Math.max(m, o.id ?? 0), 0);
+  return [...r.operacoes, ...r.novas.map((o, i) => ({ ...o, id: maxId + i + 1 }))];
+}
+
+/* ---------- O que os estudos dizem de cada tipo ---------- */
+
+export interface Evidencia {
+  /** FORTE: décadas de dados, vários mercados, publicada e replicada. MODERADA: publicada, com ressalvas. FRACA: só testes
+   *  de praticantes ou resultados que somem com custos. CONTRA: os estudos apontam para o lado oposto. */
+  nivel: 'FORTE' | 'MODERADA' | 'FRACA' | 'CONTRA';
+  resumo: string;
+  fontes: string[];
+}
+
+export const EVIDENCIAS: Record<string, Evidencia> = {
+  BUY_AND_HOLD: {
+    nivel: 'FORTE',
+    resumo: 'Manter uma carteira diversificada é a referência difícil de bater: a maioria dos gestores ativos perde para o índice em 10 anos.',
+    fontes: ['S&P SPIVA Latin America Scorecard (anual)', 'Fama e French (2010), "Luck versus Skill in the Cross-Section of Mutual Fund Returns"'],
+  },
+  REBALANCEAMENTO: {
+    nivel: 'MODERADA',
+    resumo: 'Rebalancear mantém o risco escolhido; o ganho de retorno é pequeno. Bandas (ex.: 5 p.p.) operam menos que calendário com o mesmo controle de risco.',
+    fontes: ['Jaconetti, Kinniry e Zilbering (Vanguard, 2010), "Best Practices for Portfolio Rebalancing"', 'Daryanani (2008), "Opportunistic Rebalancing"'],
+  },
+  COMPRA_EM_QUEDAS: {
+    nivel: 'FRACA',
+    resumo: 'Esperar quedas com dinheiro parado costuma render menos que investir logo: o mercado sobe na maior parte do tempo.',
+    fontes: ['Vanguard (2012), "Dollar-cost averaging just means taking risk later"', 'Ben Carlson (2017), "Even God Couldn\'t Beat Dollar-Cost Averaging"'],
+  },
+  FORCA_MOVIMENTO: {
+    nivel: 'FRACA',
+    resumo: 'Reversão de curto prazo existe em ações individuais, mas é pequena e quase toda consumida pelos custos; em ETFs de índice é fraca.',
+    fontes: ['Lehmann (1990), "Fads, Martingales, and Market Efficiency"', 'Avramov, Chordia e Goyal (2006), "Liquidity and Autocorrelations in Individual Stock Returns"'],
+  },
+  VENDA_ESCALONADA: {
+    nivel: 'CONTRA',
+    resumo: 'Vender o que subiu e segurar o que caiu é o "efeito disposição": os ativos vendidos com lucro continuam rendendo mais que os mantidos (momento).',
+    fontes: ['Shefrin e Statman (1985), "The Disposition to Sell Winners Too Early"', 'Odean (1998), "Are Investors Reluctant to Realize Their Losses?"'],
+  },
+  REALIZAR_ACIMA_CDI: {
+    nivel: 'CONTRA',
+    resumo: 'Tira dinheiro do ativo justamente quando ele está em tendência de alta, o oposto do que os estudos de momento indicam.',
+    fontes: ['Moskowitz, Ooi e Pedersen (2012), "Time Series Momentum"', 'Odean (1998)'],
+  },
+  SEGUIR_TENDENCIA: {
+    nivel: 'MODERADA',
+    resumo: 'Saídas por queda a partir do pico ajudam quando os retornos seguem tendência e atrapalham em mercado de lado.',
+    fontes: ['Kaminski e Lo (2014), "When Do Stop-Loss Rules Stop Losses?"'],
+  },
+  MEDIA_MOVEL: {
+    nivel: 'MODERADA',
+    resumo: 'A regra da média longa reduz as grandes quedas em mais de um século de dados; conferida todo dia gera mais idas e vindas que a versão mensal do estudo.',
+    fontes: ['Faber (2007), "A Quantitative Approach to Tactical Asset Allocation"', 'Brock, Lakonishok e LeBaron (1992)', 'Zakamulin (2017), "Market Timing with Moving Averages"'],
+  },
+  MOMENTO_ABSOLUTO: {
+    nivel: 'FORTE',
+    resumo: 'Ativos que renderam mais que a renda fixa nos últimos 12 meses tendem a continuar; resultado visto em 58 mercados e em mais de 100 anos.',
+    fontes: ['Moskowitz, Ooi e Pedersen (2012), "Time Series Momentum", Journal of Financial Economics', 'Hurst, Ooi e Pedersen (2017), "A Century of Evidence on Trend-Following Investing"'],
+  },
+  ROTACAO_MOMENTO: {
+    nivel: 'FORTE',
+    resumo: 'Os que mais subiram em 3 a 12 meses tendem a seguir à frente; documentado em ações e classes de ativos de vários países, inclusive no Brasil.',
+    fontes: ['Jegadeesh e Titman (1993), Journal of Finance', 'Asness, Moskowitz e Pedersen (2013), "Value and Momentum Everywhere"'],
+  },
+  VOLATILIDADE_ALVO: {
+    nivel: 'MODERADA',
+    resumo: 'Reduzir a exposição quando a oscilação sobe melhora o retorno por risco em ações; há debate sobre o ganho fora dos EUA.',
+    fontes: ['Moreira e Muir (2017), "Volatility-Managed Portfolios", Journal of Finance', 'Cederburg et al. (2020), "On the Performance of Volatility-Managed Portfolios"'],
+  },
+  IFR_CURTO: {
+    nivel: 'FRACA',
+    resumo: 'Baseado em testes de praticantes; os ganhos diminuíram depois de publicados e o custo das muitas operações pesa.',
+    fontes: ['Connors e Alvarez (2008), "Short Term Trading Strategies That Work"'],
+  },
+  TENDENCIA_MESES: {
+    nivel: 'FORTE',
+    resumo: 'Mesmo retorno de manter, com cerca de metade da volatilidade e quedas máximas muito menores, em 1900–2012 e em várias classes de ativos.',
+    fontes: ['Faber (2007, revisto 2013), "A Quantitative Approach to Tactical Asset Allocation", Journal of Wealth Management', 'Hurst, Ooi e Pedersen (2017)'],
+  },
+  MOMENTO_DUPLO: {
+    nivel: 'FORTE',
+    resumo: 'Juntar o momento relativo (o melhor ativo) com o absoluto (só se bater a renda fixa) manteve o retorno das ações com quedas bem menores desde 1974.',
+    fontes: ['Antonacci (2012), "Risk Premia Harvesting Through Dual Momentum"', 'Antonacci (2014), "Dual Momentum Investing"', 'Moskowitz, Ooi e Pedersen (2012)'],
+  },
+  VOL_ALVO_CARTEIRA: {
+    nivel: 'FORTE',
+    resumo: 'Em ações e carteiras com ações, mirar uma volatilidade constante reduz as piores quedas e melhora o retorno por risco.',
+    fontes: ['Harvey et al. (2018), "The Impact of Volatility Targeting", Journal of Portfolio Management', 'Moreira e Muir (2017), Journal of Finance'],
+  },
+};

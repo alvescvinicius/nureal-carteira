@@ -4,11 +4,11 @@ import { pool } from '../db/pool';
 import { calcularCarteira } from '../domain/carteira';
 import { ObsCdi } from '../domain/cdi';
 import { ConfigFatia, Fatia, LIVRE, reproduzirFatiado, validarFatias } from '../domain/fatias';
-import { definicao, ESTRATEGIAS, executarEstrategias, gerarCombinacoes, MemoriaExecucao, pregoesAntes } from '../domain/estrategias';
+import { comEventosDaSerie, definicao, ESTRATEGIAS, EVIDENCIAS, executarEstrategias, gerarCombinacoes, MemoriaExecucao, pregoesAntes } from '../domain/estrategias';
 import {
   amostrar, auditarSimulacao, caixaParaCompra, diasBase, decomporResultado, evolucaoAtivos, calcularCotas, calcularMetricas, comPontoDePartida, criarIndiceCdi, diasUteis, diaUtilAnterior, Livro, Metricas, OperacaoVirtual, ordenarOps, PontoCota,
   INDICES, janelasRentabilidade, rebasear, serieCdi, rentabilidadeMensal, rentabilidadePorJanela, reproduzir, serieIndiceCdi, seriePreco, serieVirtual,
-  TabelaPrecos, TipoOpVirtual, variacaoAtivoPorJanela,
+  juntarCotacaoAtual, TabelaPrecos, TipoOpVirtual, variacaoAtivoPorJanela,
 } from '../domain/laboratorio';
 import { RegistroRF, TituloRF } from '../domain/rendaFixa';
 import { movimentosReaisDepois, planoClone, prepararRendaFixa, RendaFixaManual, serieReal } from '../domain/serieReal';
@@ -201,15 +201,8 @@ async function carregarRendaFixa(): Promise<RendaFixaManual> {
  * fechamentos do histórico, nunca a última cotação salva, que pode ser do meio da tarde.
  */
 export async function carregarPrecos(hoje: string, preferirFechamento = false): Promise<TabelaPrecos> {
-  const [hist, atuais] = await Promise.all([repo.listarHistoricoCotacoes(), repo.listarCotacoes()]);
-  for (const [t, p] of atuais) {
-    const l = hist.get(t) ?? [];
-    // Com a brapi, as estratégias só decidem com fechamentos oficiais; sem ela, a cotação manual é o que há.
-    if (preferirFechamento && (temFonte('historico') || l.some((x) => x.data === hoje))) continue;
-    // Para mostrar: a cotação atual é mais nova que qualquer "fechamento" de hoje gravado no meio do pregão.
-    hist.set(t, [...l.filter((x) => x.data !== hoje), { data: hoje, preco: p }]);
-  }
-  return new TabelaPrecos(hist);
+  const [hist, atuais] = await Promise.all([repo.listarHistoricoCotacoes(), repo.listarCotacoesComData()]);
+  return new TabelaPrecos(juntarCotacaoAtual(hist, atuais, hoje, preferirFechamento, temFonte('historico')));
 }
 
 /* ---------- Estratégias ---------- */
@@ -223,7 +216,7 @@ export function explicarEstrategia(tipo: string, parametros: unknown) {
 }
 
 export function tiposEstrategia() {
-  return ESTRATEGIAS.map((e) => ({ tipo: e.tipo, nome: e.nome, descricao: e.descricao, padrao: e.padrao, campos: e.campos }));
+  return ESTRATEGIAS.map((e) => ({ tipo: e.tipo, nome: e.nome, descricao: e.descricao, padrao: e.padrao, campos: e.campos, evidencia: EVIDENCIAS[e.tipo] ?? null }));
 }
 
 export async function listarEstrategias() {
@@ -1990,7 +1983,7 @@ export async function backtest(p: PedidoBacktest) {
 
   const serie = (ops: OperacaoVirtual[]) => comPontoDePartida(calcularCotas(serieVirtual(ops, cdi, base.precos, hoje)));
   const com = serie(opsCom);
-  const sem = serie(ops0);
+  const sem = serie(comEventosDaSerie({ operacoes: ops0, cdi, precos: base.precos, inicio: p.inicio, ate }));
   const preco = (t: string) => base.precos.em(t, hoje);
   const patrimonio = livro.patrimonio(preco);
   const pontos = (c: PontoCota[]) => amostrar(c).map((x) => ({ data: x.data, cota: x.cota, valor: round2(x.valor) }));
@@ -2032,7 +2025,7 @@ async function backtestResumido(p: PedidoBacktest) {
   const hoje = hojeISO();
   const serie = (ops: OperacaoVirtual[]) => comPontoDePartida(calcularCotas(serieVirtual(ops, cdi, base.precos, hoje)));
   const com = calcularMetricas(serie([...r.operacoes, ...r.novas.map((o, i) => ({ ...o, id: ops0.length + i + 1 }))]), base.cdi100);
-  const sem = versoes.length ? calcularMetricas(serie(ops0), base.cdi100) : com;
+  const sem = versoes.length ? calcularMetricas(serie(comEventosDaSerie({ operacoes: ops0, cdi, precos: base.precos, inicio: p.inicio, ate })), base.cdi100) : com;
   return { inicio: p.inicio, com, sem };
 }
 
@@ -2382,7 +2375,7 @@ export async function otimizar(p: PedidoOtimizacao) {
   }
   const cdi = criarIndiceCdi(prep.base.cdiObs, prep.caixaPct);
   const serie = (ops: OperacaoVirtual[]) => comPontoDePartida(calcularCotas(serieVirtual(ops, cdi, prep.base.precos, hoje)));
-  const sem = serie(prep.ops0);
+  const sem = serie(comEventosDaSerie({ operacoes: prep.ops0, cdi, precos: prep.base.precos, inicio, ate: diaUtilAnterior(hoje) }));
   if (sem.length < 10) throw erro(400, 'Período curto demais ou sem cotações para otimizar.');
   const meio = sem[Math.floor(sem.length / 2)].data;
   const metade = (c: PontoCota[]) => {
@@ -2541,7 +2534,7 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
 
   const cdi = criarIndiceCdi(prep.base.cdiObs, prep.caixaPct);
   const serie = (ops: OperacaoVirtual[]) => comPontoDePartida(calcularCotas(serieVirtual(ops, cdi, prep.base.precos, hoje)));
-  const sem = serie(prep.ops0);
+  const sem = serie(comEventosDaSerie({ operacoes: prep.ops0, cdi, precos: prep.base.precos, inicio, ate: diaUtilAnterior(hoje) }));
   if (sem.length < 30) throw erro(400, 'Período curto demais ou sem cotações para comparar.');
   const corte = sem[Math.floor((sem.length * 2) / 3)].data;
   const partes = (c: PontoCota[]) => {
