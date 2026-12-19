@@ -19,6 +19,8 @@ export interface EstrategiaCombinavel {
 export interface CombinacaoEscolhida {
   versaoIds: number[];
   parametros: Record<number, Record<string, unknown>>;
+  /** Configuração do cenário encontrada pela busca, quando difere da atual. */
+  cenario?: { valorMinimoOperacao: number; carenciaVendaDias: number };
 }
 
 /**
@@ -48,6 +50,10 @@ export interface CombinacaoEscolhida {
     <label class="pequeno" style="display: flex; gap: 6px; align-items: center; margin-top: 6px">
       <input type="checkbox" [checked]="ajustarParametros()" (change)="ajustarParametros.set(!ajustarParametros())" />
       Testar também os parâmetros de cada estratégia (mais demorado: até alguns minutos)
+    </label>
+    <label class="pequeno" style="display: flex; gap: 6px; align-items: center; margin-top: 6px">
+      <input type="checkbox" [checked]="ajustarCenario()" (change)="ajustarCenario.set(!ajustarCenario())" />
+      Testar também o valor mínimo por operação e os dias até o dinheiro das vendas voltar a comprar (nas melhores combinações)
     </label>
     <div style="margin-top: 10px">
       <button class="btn btn-primario" type="button" (click)="procurar()" [disabled]="rodando() || !config() || !escolhidas().length">
@@ -121,7 +127,8 @@ export interface CombinacaoEscolhida {
         Cada linha é um grupo de estratégias rodando juntas desde o início, sobre o mesmo ponto de partida. "Escolha" = 2/3 iniciais do período,
         onde a busca compara; "Prova" = 1/3 final, que ela não usou para escolher. Em verde = rendeu mais que manter naquela parte.
         "Vizinhos" = média com cada parâmetro um passo acima ou abaixo: muito abaixo do resultado = combinação sensível, que acertou por pouco.
-        A ordem, com parâmetros ajustados, é pela escolha. As fatias do cenário não entram na busca (todas dividem a carteira). "Usar" coloca a combinação na simulação
+        A ordem, com parâmetros ajustados, é pela escolha. Com "valor mínimo e dias", as melhores combinações são refeitas com cada valor mínimo
+        por operação (R$ 0 a R$ 2.000) e carência das vendas (0 a 30 dias); custo por operação e % do CDI do caixa não entram, porque são fatos da corretora. As fatias do cenário não entram na busca (todas dividem a carteira). "Usar" coloca a combinação na simulação
         acima e abre "Aplicar ao cenário"; nada muda no cenário até você confirmar. Resultados só de preço, sem proventos e IR.
       </details>
     }
@@ -161,6 +168,7 @@ export class CombinadorComponent {
   protected readonly combinacoes = computed(() => 2 ** this.escolhidas().length - 1);
   protected readonly aplicarAosAtivos = signal(true);
   protected readonly ajustarParametros = signal(false);
+  protected readonly ajustarCenario = signal(false);
   protected readonly andamento = signal<EstadoBusca['progresso'] | null>(null);
   protected readonly rodando = signal(false);
   protected readonly erro = signal<string | null>(null);
@@ -200,15 +208,24 @@ export class CombinadorComponent {
   /** Parâmetros que a busca trocou (fora os ativos), por estratégia. */
   protected ajustes(c: CombinacaoTestada) {
     const es = this.res()?.estrategias ?? [];
-    return Object.entries(c.parametros).flatMap(([v, par]) => {
+    const l = Object.entries(c.parametros).flatMap(([v, par]) => {
       const e = es.find((x) => x.versaoId === Number(v));
       if (!e || JSON.stringify(par) === JSON.stringify(e.parametros)) return [];
       return [`${e.codigo}: ${resumoParametros(this.tipos().find((t) => t.tipo === e.tipo), par)}`];
     });
+    if (this.mudaCenario(c)) {
+      l.push(`Cenário: mínimo de ${c.valorMinimo ? 'R$ ' + c.valorMinimo.toLocaleString('pt-BR') : 'R$ 0 (sem mínimo)'} por operação; ` +
+        (c.carencia ? `dinheiro das vendas volta a comprar ${c.carencia} dias após liquidar` : 'dinheiro das vendas volta a comprar ao liquidar'));
+    }
+    return l;
+  }
+  private mudaCenario(c: CombinacaoTestada) {
+    const a = this.res()?.cenario;
+    return !!a && c.valorMinimo !== undefined && (c.valorMinimo !== a.valorMinimo || c.carencia !== a.carencia);
   }
   protected ehAtual(c: CombinacaoTestada) {
     const a = this.res()?.atual;
-    return !!a && a.versaoIds.length === c.versaoIds.length && a.versaoIds.every((v) => c.versaoIds.includes(v));
+    return !!a && !this.mudaCenario(c) && a.versaoIds.length === c.versaoIds.length && a.versaoIds.every((v) => c.versaoIds.includes(v));
   }
 
   async procurar() {
@@ -221,7 +238,7 @@ export class CombinadorComponent {
       this.andamento.set(null);
       const { id } = await this.lab.iniciarCombinacao({
         config: { ...cfg, versaoIds: [], parametros: {}, fatias: {} }, versaoIds: this.escolhidas(), aplicarAosAtivos: this.aplicarAosAtivos(),
-        ajustarParametros: this.ajustarParametros(), atuais: this.atuais(),
+        ajustarParametros: this.ajustarParametros(), ajustarCenario: this.ajustarCenario(), atuais: this.atuais(),
       });
       // Acompanha a busca até terminar (ou até outra ser pedida)
       while (n === this.pedido) {
@@ -249,6 +266,9 @@ export class CombinadorComponent {
       if (c.parametros[v]) parametros[v] = c.parametros[v];
       else if (e?.ajustada) parametros[v] = e.parametros;
     }
-    this.escolher.emit({ versaoIds: c.versaoIds, parametros });
+    this.escolher.emit({
+      versaoIds: c.versaoIds, parametros,
+      ...(this.mudaCenario(c) ? { cenario: { valorMinimoOperacao: c.valorMinimo, carenciaVendaDias: c.carencia } } : {}),
+    });
   }
 }
