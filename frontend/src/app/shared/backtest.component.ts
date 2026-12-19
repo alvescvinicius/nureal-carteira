@@ -367,6 +367,8 @@ export class BacktestComponent {
       cenarioId: this.partida() === 'CENARIO' ? this.cenarioId() : undefined,
       capital: this.partida() === 'CAPITAL' ? this.capital() : undefined,
       ativos: this.ativosCompra().length ? this.ativosCompra() : undefined,
+      // o valor mínimo por operação é sempre o do cenário, qualquer que seja a partida
+      valorMinimoOperacao: this.cenarios.value()?.find((c) => c.id === this.cenarioId())?.valorMinimoOperacao ?? 0,
     };
   });
   protected readonly configSemEstrategias = computed<ConfigBacktest | null>(() => {

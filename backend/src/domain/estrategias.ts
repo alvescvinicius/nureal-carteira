@@ -1561,6 +1561,12 @@ export function executarEstrategias(a: {
    */
   carenciaVendaDias?: number;
   /**
+   * Valor mínimo (R$) de cada compra ou venda das estratégias (0 = sem): ordens menores são descartadas, para não
+   * encher o cenário de operações pequenas (ruído). A venda que zera a posição passa sempre (senão sobraria um resto
+   * que nunca sai). Resgates do caixa estacionado e aportes não entram na regra.
+   */
+  valorMinimoOperacao?: number;
+  /**
    * Fatias do patrimônio (de todas as estratégias do cenário que têm uma, ativas ou não). Cada estratégia com fatia
    * decide e opera só com o caixa e as posições dela; as sem fatia dividem o resto (a parte livre).
    */
@@ -1582,6 +1588,7 @@ export function executarEstrategias(a: {
   let diasProcessados = 0;
   const fatorCusto = 1 + a.custoOperacaoPct / 100;
   const carencia = a.carenciaVendaDias ?? 0;
+  const minimo = a.valorMinimoOperacao ?? 0;
   const vendas: { parte: number; libera: string; valor: number }[] = [];
   // Estratégias que estacionam o caixa num ativo: o valor estacionado conta como caixa para as outras da mesma parte
   const estac = est
@@ -1714,6 +1721,8 @@ export function executarEstrategias(a: {
           aindaPendentes.get(e)!.push(o);
           continue;
         }
+        // compra que nem pedindo tudo chega ao mínimo: descarta antes de resgatar caixa estacionado à toa
+        if (minimo > 0 && o.tipo === 'COMPRA' && Math.floor(o.quantidade) * preco < minimo) continue;
         if (o.tipo === 'COMPRA' && !idsEstac.has(e.id)) {
           const falta = Math.floor(o.quantidade) * preco * fatorCusto - caixaLivre(d, e.id);
           if (falta > 0) resgatar(d, e.id, falta, `Resgate do caixa estacionado para a compra de ${o.ticker}`);
@@ -1724,6 +1733,7 @@ export function executarEstrategias(a: {
             : Math.min(Math.floor(o.quantidade), Math.floor(caixaLivre(d, e.id) / (preco * fatorCusto)));
         if (!(q > 0)) continue;
         const valor = round2(q * preco);
+        if (valor < minimo && !(o.tipo === 'VENDA' && q >= carteira.livroDe(e.id).quantidade(o.ticker) - 1e-6)) continue;
         const op: OperacaoVirtual = {
           data: d, tipo: o.tipo, ticker: o.ticker, quantidade: q, preco, valor,
           taxas: round2((valor * a.custoOperacaoPct) / 100), origem: 'ESTRATEGIA', estrategiaId: e.id, motivo: o.motivo,
