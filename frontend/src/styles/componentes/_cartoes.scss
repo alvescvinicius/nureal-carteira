@@ -83,3 +83,12 @@ details.card.recolhivel[open] > summary { margin-bottom: 14px; }
   .destaque { padding: 16px 14px; }
   .faixa { gap: 6px; b { font-size: 12.5px; } }
 }
+
+/* Selo do pregão: B3 aberta ou fechada (fim de semana, feriado, fora do horário) */
+.selo-pregao { display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px; border: 1px solid var(--cor-borda); border-radius: 999px; font: inherit; font-size: 12px; font-weight: 500; color: var(--cor-texto-suave); background: none; white-space: nowrap;
+  &::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: 0.7; }
+  &.aberto { color: var(--cor-positivo); border-color: currentColor; &::before { opacity: 1; } } }
+button.selo-pregao { cursor: pointer; }
+.destaque .topo-destaque { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.destaque .selo-pregao { color: var(--cor-sobre-escuro-suave); border-color: var(--cor-sobre-escuro-borda); &.aberto { color: var(--cor-positivo-sobre-escuro); border-color: currentColor; } }
+.destaque .detalhe-pregao { margin: 6px 0 2px; font-size: 12.5px; line-height: 1.4; color: var(--cor-sobre-escuro-suave); }
