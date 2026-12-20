@@ -8,6 +8,17 @@ export interface Combinacao {
 }
 
 /**
+ * Parâmetros com outra lista de ativos (a da simulação, a da carteira). "Ficar com os N melhores" não pode passar do
+ * tamanho da lista: com menos ativos, fica com todos eles. Devolve null se ainda assim não fecharem.
+ */
+export function comAtivos(d: DefinicaoEstrategia<unknown>, parametros: Record<string, unknown>, ativos: string[]): Record<string, unknown> | null {
+  const x: Record<string, unknown> = { ...parametros, ativos };
+  if (typeof x.quantos === 'number' && ativos.length && x.quantos > ativos.length) x.quantos = ativos.length;
+  const r = d.schema.safeParse(x);
+  return r.success ? (r.data as Record<string, unknown>) : null;
+}
+
+/**
  * Parâmetros que a busca varia: os numéricos com mais de um valor sugerido, menos os marcados com `otimizar: false`
  * (os que trazem dinheiro novo, porque a busca compara estratégias com o mesmo capital, e os ajustes finos).
  */

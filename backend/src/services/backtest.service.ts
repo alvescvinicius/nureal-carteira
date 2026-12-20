@@ -4,11 +4,12 @@
  */
 import type { RowDataPacket } from 'mysql2/promise';
 import { randomUUID } from 'node:crypto';
+import { ZodError } from 'zod';
 import { pool } from '../db/pool';
 import { calcularCarteira } from '../domain/carteira';
 import { ConfigFatia, Fatia, LIVRE, reproduzirFatiado, validarFatias } from '../domain/fatias';
 import {
-  ajustarUmAUm, camposOtimizaveis, comEventosDaSerie, definicao, DefinicaoEstrategia, Dimensao, executarEstrategias, gerarCombinacoes, TIPOS_OTIMIZAVEIS,
+  ajustarUmAUm, camposOtimizaveis, comAtivos, comEventosDaSerie, definicao, DefinicaoEstrategia, Dimensao, executarEstrategias, gerarCombinacoes, TIPOS_OTIMIZAVEIS,
   valoresDoCampo,
 } from '../domain/estrategias';
 import {
@@ -121,7 +122,10 @@ async function prepararBacktest(p: PedidoBacktest, esperaMaxMs = ESPERA_BACKTEST
       for (const v of versoes) {
         const d = definicao(v.tipo);
         const atual = d.schema.parse(json(v.parametros)) as Record<string, unknown>;
-        if (Array.isArray(atual.ativos)) v.parametros = d.schema.parse({ ...atual, ativos: ativosSimulacao });
+        if (!Array.isArray(atual.ativos)) continue;
+        const novos = comAtivos(d, atual, ativosSimulacao);
+        if (novos) v.parametros = novos;
+        else avisos.push(`${v.nome}: não aceita a lista de ativos da simulação; rodou com os ativos dela.`);
       }
     }
     const fatias = await fatiasPorVersao(p.fatias);
@@ -381,7 +385,7 @@ export function backtestAnual(): Promise<BacktestAnual[]> {
           cdi: m?.cdiPeriodo ?? null, percentualCdi: m?.percentualCdi ?? null, drawdownMaximo: m?.drawdownMaximo ?? null,
         };
       } catch (e) {
-        r = { id: cv.id, inicio: null, fim: null, periodo, rentabilidade: null, semEstrategias: null, cdi: null, percentualCdi: null, drawdownMaximo: null, erro: (e as Error).message };
+        r = { id: cv.id, inicio: null, fim: null, periodo, rentabilidade: null, semEstrategias: null, cdi: null, percentualCdi: null, drawdownMaximo: null, erro: mensagemDeErro(e) };
       }
       cacheBacktestAnual.set(cv.id, { chave, r });
       out.push(r);
@@ -520,15 +524,21 @@ export async function otimizar(p: PedidoOtimizacao) {
   let ajustes = 0;
   for (const tipo of p.tipos.filter((t) => TIPOS_OTIMIZAVEIS.includes(t))) {
     const d = definicao(tipo);
-    const base: Record<string, unknown> = { ...(d.padrao as Record<string, unknown>) };
-    if ('ativos' in base) base.ativos = ativosAlvo;
+    let base: Record<string, unknown> = { ...(d.padrao as Record<string, unknown>) };
     if ('alocacao' in base) base.alocacao = ativosAlvo.map((t) => ({ ticker: t, percentual: Math.floor((100 / ativosAlvo.length) * 100) / 100 }));
+    if ('ativos' in base) {
+      // ex.: "ficar com os 2 melhores" com 1 ativo só vira "ficar com 1"; o que não fechar, fica de fora com um aviso
+      const ajustada = comAtivos(d, base, ativosAlvo);
+      if (!ajustada) { prep.avisos.push(`${d.nome}: não dá para testar com ${ativosAlvo.join(', ')}.`); continue; }
+      base = ajustada;
+    }
     const doTipo: Resultado[] = [];
     // Uma simulação por conjunto de parâmetros (a busca um a um repete pontos)
     const cache = new Map<string, Resultado | null>();
     const avaliar = async (parametros: Record<string, unknown>, indices: Record<string, number> = {}): Promise<Resultado | null> => {
       const k = JSON.stringify(parametros);
       if (cache.has(k)) return cache.get(k)!;
+      if (!d.schema.safeParse(parametros).success) return cache.set(k, null), null; // combinação que a estratégia não aceita
       const r = sim.rodar([{ definicao: d, parametros }]);
       if (++simulacoes % 16 === 0) await new Promise((ok) => setImmediate(ok)); // não trava o servidor
       const com = serie([...r.operacoes, ...r.novas]);
@@ -684,7 +694,7 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
     const d = definicao(v.tipo);
     const salvos = d.schema.parse(json(v.parametros)) as Params;
     let base = salvos;
-    if (p.aplicarAosAtivos && ativosCarteira.length && Array.isArray(salvos.ativos)) base = d.schema.parse({ ...salvos, ativos: ativosCarteira }) as Params;
+    if (p.aplicarAosAtivos && ativosCarteira.length && Array.isArray(salvos.ativos)) base = (comAtivos(d, salvos, ativosCarteira) as Params | null) ?? salvos;
     const variacoes = p.ajustarParametros ? gerarCombinacoes(d, base, BUSCA.variacoesPorEstrategia).map((k) => ({ ...k, parametros: d.schema.parse(k.parametros) as Params })) : [];
     return {
       versaoId: Number(v.id), estrategiaId: Number(v.estrategia_id), codigo: codigoEstrategia(Number(v.estrategia_id)), nome: String(v.nome), tipo: String(v.tipo), nomeTipo: d.nome,
@@ -971,7 +981,7 @@ export function iniciarCombinacao(p: PedidoCombinacao): string {
     .then((r) => { b.resultado = r; })
     .catch((e: unknown) => {
       const x = e as { status?: number; message?: string };
-      b.erro = { status: x.status ?? 500, mensagem: x.message ?? 'Falha na busca.' };
+      b.erro = { status: e instanceof ZodError ? 400 : (x.status ?? 500), mensagem: mensagemDeErro(e) || 'Falha na busca.' };
     });
   return id;
 }
@@ -1081,9 +1091,15 @@ export async function conferirBacktests(): Promise<ConferenciaBacktest[]> {
       });
       linha.saltos = auditarSimulacao(opsCom, cdi, base.precos, hoje, { tickers: todos }).saltos.map((s) => ({ ticker: s.ticker, data: s.data, de: s.de, para: s.para, variacao: s.variacao }));
     } catch (e) {
-      linha.erro = (e as Error).message;
+      linha.erro = mensagemDeErro(e);
     }
     out.push(linha);
   }
   return out;
+}
+
+/** Mensagem legível de um erro (parâmetros inválidos vêm do zod como uma lista em JSON). */
+function mensagemDeErro(e: unknown): string {
+  if (e instanceof ZodError) return e.issues.map((i) => `${i.path.join('.') || 'parâmetros'}: ${i.message}`).join('; ');
+  return (e as Error)?.message ?? String(e);
 }

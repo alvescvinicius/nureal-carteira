@@ -479,7 +479,10 @@ export class BacktestComponent {
       // precisa ir para o cenário ao aplicar (antes ficava só na simulação e o cenário seguia com a lista antiga)
       const proprios = ajuste ?? e.parametros;
       const ativosSim = this.ativosCompra();
-      const parametros = ativosSim.length && Array.isArray(proprios['ativos']) ? { ...proprios, ativos: ativosSim } : proprios;
+      // "ficar com os N melhores" não passa do tamanho da lista (igual ao servidor)
+      const parametros: Params = ativosSim.length && Array.isArray(proprios['ativos'])
+        ? { ...proprios, ativos: ativosSim, ...(typeof proprios['quantos'] === 'number' && proprios['quantos'] > ativosSim.length ? { quantos: ativosSim.length } : {}) }
+        : proprios;
       const fatiaCenario = this.doCenario().find((x) => x.versaoId === versaoId)?.fatia ?? null;
       const fatia = this.fatiasAjuste()[versaoId] ?? formDaFatia(fatiaCenario);
       return [{
