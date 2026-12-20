@@ -198,22 +198,24 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
               <li><div class="item">
                 <span class="t">{{ nomeOp[o.tipo] ?? o.tipo }} {{ o.ticker }}</span><span class="v">{{ o.valor | brl }}</span>
                 <span class="s">{{ o.data | dataBr }} · {{ o.estrategia }}</span>
-                <span class="x" [class]="cls(o.lucro)">@if (o.lucro !== null) { {{ o.lucro | brl: true }} } @else if (o.quantidade) { {{ o.quantidade | qtd }} × {{ o.preco | brl }} }</span>
+                <span class="x">@if (o.quantidade && o.preco !== null) { {{ o.quantidade | qtd }} × {{ o.preco | brl }} }</span>
+                @if (o.taxas) { <span class="linha-toda suave pequeno">Custos: {{ o.taxas | brl }}</span> }
+                @if (o.lucro !== null) { <span class="linha-toda pequeno" [class]="cls(o.lucro)">Lucro realizado: {{ o.lucro | brl: true }}</span> }
                 @if (o.motivo) { <span class="linha-toda suave pequeno">{{ o.motivo }}</span> }
               </div></li>
             } @empty { <li class="sem-nada">As regras não dispararam no período.</li> }
           </ul>
           <div class="tabela-wrap rolagem so-desktop"><table>
-            <thead><tr><th>Data</th><th>Operação</th><th>Ativo</th><th class="num">Quantidade</th><th class="num">Preço</th><th class="num">Valor</th><th class="num">Lucro</th><th>Feita por</th></tr></thead>
+            <thead><tr><th>Data</th><th>Operação</th><th>Ativo</th><th class="num">Quantidade</th><th class="num">Preço unitário</th><th class="num">Valor da operação</th><th class="num">Custos</th><th class="num">Lucro realizado</th><th>Feita por</th></tr></thead>
             <tbody>
               @for (o of r.operacoes; track o.id) {
                 <tr>
                   <td>{{ o.data | dataBr }}</td><td>{{ nomeOp[o.tipo] ?? o.tipo }}</td><td>{{ o.ticker }}</td>
                   <td class="num">{{ o.quantidade ? (o.quantidade | qtd) : '' }}</td><td class="num">{{ o.preco ? (o.preco | brl) : '' }}</td><td class="num">{{ o.valor | brl }}</td>
-                  <td class="num" [class]="cls(o.lucro)">{{ o.lucro === null ? '' : (o.lucro | brl: true) }}</td>
+                  <td class="num">{{ o.taxas ? (o.taxas | brl) : '' }}</td><td class="num" [class]="cls(o.lucro)">{{ o.lucro === null ? '' : (o.lucro | brl: true) }}</td>
                   <td><span class="badge t-ETF">{{ o.estrategia }}</span>@if (o.motivo) { <div class="pequeno suave">{{ o.motivo }}</div> }</td>
                 </tr>
-              } @empty { <tr><td colspan="8" class="suave">Nenhuma operação: as regras não dispararam no período.</td></tr> }
+              } @empty { <tr><td colspan="9" class="suave">Nenhuma operação: as regras não dispararam no período.</td></tr> }
             </tbody>
           </table></div>
         </div>
