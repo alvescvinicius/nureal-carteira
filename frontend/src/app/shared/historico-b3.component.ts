@@ -1,12 +1,12 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { API, msgErro } from '../core/api.service';
 import { recurso } from '../core/atualizacao';
 
 interface ResultadoCotahist { arquivo: string; dias: number; ativos: number; pontosNovos: number; corrigidos: number; jaExistiam: number; desde: string | null; ate: string | null }
 
-interface StatusB3 { ativo: boolean; url: string; desde: string | null; ultimoDia: string | null; ultimaVerificacao: string | null; executando: boolean; pendentes: string[]; arquivosImportados: number; erro: { mensagem: string; em: string } | null }
+interface StatusB3 { ativo: boolean; url: string; desde: string | null; ultimoDia: string | null; ultimaVerificacao: string | null; executando: boolean; atual: { chave: string; etapa: 'baixando' | 'importando'; desde: string } | null; pendentes: string[]; arquivosImportados: number; erro: { mensagem: string; em: string } | null }
 
 /** "A2024" → "ano de 2024", "M112026" → "11/2026", "D18122026" → "18/12/2026". */
 const nomeArquivo = (c: string) =>
@@ -28,6 +28,7 @@ const br = (iso: string | null) => (iso ? iso.split('-').reverse().join('/') : '
             @if (s.ultimoDia) { Último pregão oficial gravado: {{ br(s.ultimoDia) }}. } @else { Nenhum arquivo baixado ainda. }
             Histórico desde {{ br(s.desde) }}.
             @if (pendentes(); as p) { Faltam {{ p }}. }
+            @if (s.atual; as a) { <br /><span class="girando-texto">{{ a.etapa === 'baixando' ? 'Baixando' : 'Gravando' }} {{ nomeArquivo(a.chave) }} desde {{ hora(a.desde) }}{{ a.chave.startsWith('A') ? ' (o arquivo do ano tem ~90 MB e leva alguns minutos)' : '' }}…</span> }
             @if (s.erro; as e) { <br />{{ e.mensagem }} Enquanto isso, dá para enviar o arquivo à mão abaixo. }
             <div style="margin-top: 8px">
               <button type="button" class="btn" (click)="buscarAgora()" [disabled]="buscando() || s.executando">{{ buscando() || s.executando ? 'Buscando na B3…' : 'Buscar agora' }}</button>
@@ -69,6 +70,22 @@ export class HistoricoB3Component {
   protected readonly br = br;
   protected readonly status = recurso<StatusB3>(() => `${API}/importacoes/b3-automatico`);
   protected readonly buscando = signal(false);
+  protected readonly nomeArquivo = nomeArquivo;
+  protected readonly hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+  constructor() {
+    // Enquanto o servidor baixa, confere a cada 5 s para mostrar o andamento
+    let timer: ReturnType<typeof setInterval> | undefined;
+    effect(() => {
+      const rodando = !!this.status.value()?.executando || this.buscando();
+      if (rodando && !timer) timer = setInterval(() => this.status.reload(), 5000);
+      if (!rodando && timer) {
+        clearInterval(timer);
+        timer = undefined;
+      }
+    });
+    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+  }
   /** Resumo do que falta: até 3 arquivos pelo nome, depois só a contagem. */
   protected readonly pendentes = computed(() => {
     const p = this.status.value()?.pendentes ?? [];
