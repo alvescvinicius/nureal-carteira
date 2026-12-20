@@ -33,3 +33,25 @@ describe('COTAHIST da B3', () => {
     ]);
   });
 });
+
+describe('COTAHIST em .zip lido aos pedaços', () => {
+  it('importa do .zip sem carregar o texto inteiro', async () => {
+    const { default: JSZip } = await import('jszip');
+    const { importarCotahist } = await import('../src/services/cotahist.service');
+    const l = (d: string, t: string, m: string, p: number) => {
+      const a = Array(245).fill(' ');
+      const pos = (i: number, x: string) => x.split('').forEach((c, k) => (a[i + k] = c));
+      pos(0, '01'); pos(2, d.replace(/-/g, '')); pos(12, t.padEnd(12)); pos(24, m);
+      pos(108, String(Math.round(p * 100)).padStart(13, '0')); pos(210, '0000001');
+      return a.join('');
+    };
+    const linhas = ['00COTAHIST'.padEnd(245)];
+    for (let i = 0; i < 3000; i++) linhas.push(l('2025-06-02', `T${String(i).padStart(4, '0')}3`, i % 3 ? '010' : '070', 10 + i / 100));
+    const z = new JSZip();
+    z.file('COTAHIST_A2025.TXT', linhas.join('\r\n'));
+    const buf = Buffer.from(await z.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }));
+    const r = await importarCotahist(buf, 'COTAHIST_A2025.ZIP');
+    expect(r.ativos).toBe(2000);
+    expect(r.desde).toBe('2025-06-02');
+  });
+});

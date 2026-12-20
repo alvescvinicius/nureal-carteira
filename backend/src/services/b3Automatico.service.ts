@@ -101,6 +101,8 @@ export interface StatusB3 {
   ultimoDia: string | null;
   ultimaVerificacao: string | null;
   executando: boolean;
+  /** Arquivo sendo baixado ou importado agora. */
+  atual: { chave: string; etapa: 'baixando' | 'importando'; desde: string } | null;
   /** Arquivos que ainda faltam (anos, meses e dias). */
   pendentes: string[];
   arquivosImportados: number;
@@ -109,6 +111,7 @@ export interface StatusB3 {
 }
 
 let executando: Promise<unknown> | null = null;
+let atual: StatusB3['atual'] = null;
 let ultimaVerificacao: Date | null = null;
 let erro: { mensagem: string; em: string } | null = null;
 /** Próxima tentativa de cada arquivo que falhou (não insiste a cada volta). */
@@ -192,6 +195,7 @@ export function sincronizarB3(opts: { baixar?: Baixar; agora?: Date; forcar?: bo
   if (executando) return executando as Promise<ResultadoSincronizacao>;
   const p = rodar(opts).finally(() => {
     executando = null;
+    atual = null;
   });
   executando = p;
   return p;
@@ -220,6 +224,7 @@ async function rodar({ baixar = baixarHttp, agora = new Date(), forcar = false }
     }
     const dia = diaDaChave(chave);
     let r: Awaited<ReturnType<Baixar>>;
+    atual = { chave, etapa: 'baixando', desde: new Date().toISOString() };
     try {
       r = await baixar(urlArquivo(chave));
     } catch (e) {
@@ -232,6 +237,7 @@ async function rodar({ baixar = baixarHttp, agora = new Date(), forcar = false }
     const semArquivo = r.status === 404 || !r.corpo || !(r.corpo[0] === 0x50 && r.corpo[1] === 0x4b);
     if (!semArquivo && r.corpo) {
       try {
+        atual = { chave, etapa: 'importando', desde: new Date().toISOString() };
         const imp = await importarCotahist(r.corpo, `COTAHIST_${chave}.ZIP`);
         await registrar(chave, imp.pontosNovos + imp.corrigidos + imp.jaExistiam, imp.ate);
         feitos.add(chave);
@@ -294,6 +300,7 @@ export async function statusB3(agora = new Date()): Promise<StatusB3> {
     ultimoDia: ultimoComDados,
     ultimaVerificacao: ultimaVerificacao?.toISOString() ?? null,
     executando: executando !== null,
+    atual,
     pendentes: desde ? planejarArquivos(desde, ultimoDiaPublicavel(agora), feitos) : [],
     arquivosImportados: [...feitos].length,
     erro,
@@ -311,6 +318,7 @@ export function agendarHistoricoB3() {
 /** Só para os testes. */
 export function _reiniciarEstadoB3() {
   executando = null;
+  atual = null;
   ultimaVerificacao = null;
   erro = null;
   proximaTentativa.clear();
