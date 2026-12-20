@@ -12,10 +12,10 @@ import { FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
 import { ParametrosComponent } from '../shared/parametros.component';
 import { ExplicacaoComponent } from '../shared/explicacao.component';
 
-import { OrdensPregaoComponent } from '../features/carteira/ordens-pregao.component';
+import { ExecucaoCardComponent } from '../features/carteira/execucao-card.component';
 @Component({
   selector: 'app-laboratorio',
-  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, ParametrosComponent, ExplicacaoComponent, OrdensPregaoComponent, ...FORMATOS],
+  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, ParametrosComponent, ExplicacaoComponent, ExecucaoCardComponent, ...FORMATOS],
   template: `
     <header class="page-header so-desktop">
       <div><h1>Laboratório</h1><p class="suave">Carteiras virtuais com cotações reais. Nada aqui mexe na sua carteira.</p></div>
@@ -66,7 +66,7 @@ import { OrdensPregaoComponent } from '../features/carteira/ordens-pregao.compon
               </a>
             }
           </section>
-          <section class="card painel ordens-lab"><app-ordens-pregao /></section>
+          <app-execucao-card class="execucao-lab" />
         } @else {
           <section class="card sem-nada">Crie uma carteira virtual para testar estratégias sem mexer na sua.<br /><button class="btn btn-primario" type="button" (click)="abrirCenario()">Criar cenário</button></section>
         }
@@ -203,7 +203,7 @@ import { OrdensPregaoComponent } from '../features/carteira/ordens-pregao.compon
   styles: `
     .filtros-estr { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 12px; }
     .filtros-estr .campo { flex: 1 1 220px; margin: 0; }
-    .ordens-lab { margin-top: 16px; }
+    .execucao-lab { display: block; margin-top: 16px; }
     .cartoes { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
     .cenario { display: block; margin: 0; color: inherit; text-decoration: none; font-weight: 400; }
     .cenario:active { opacity: 0.7; }

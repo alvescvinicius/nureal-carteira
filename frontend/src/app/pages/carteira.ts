@@ -1,8 +1,8 @@
 import { recurso } from '../core/atualizacao';
 import { Component, computed, effect, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { API, ApiService, msgErro, resumoCotacoes } from '../core/api.service';
-import { Ativo, CarteiraResp, Cotacao, NOME_TIPO, PERIODOS, PeriodoId, PosicaoPeriodo, TipoAtivo, TIPOS_ATIVO } from '../core/models';
+import { Ativo, CarteiraResp, Cotacao, NOME_TIPO, PeriodoId, PosicaoPeriodo, TipoAtivo, TIPOS_ATIVO } from '../core/models';
 import { Opcao } from '../core/periodo';
 import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../ui/estado.component';
@@ -14,17 +14,27 @@ import { FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
 import { IconeComponent } from '../ui/icone.component';
 import { AlocacaoComponent, FatiaAlocacao } from '../features/carteira/alocacao.component';
 import { EvolucaoPatrimonioComponent } from '../features/carteira/evolucao-patrimonio.component';
-import { OrdensPregaoComponent } from '../features/carteira/ordens-pregao.component';
+import { ExecucaoCardComponent } from '../features/carteira/execucao-card.component';
+import { fotoDaCarteira, metricasDoPeriodo, noPeriodo } from '../core/contratos.adaptadores';
 
 type Coluna = keyof PosicaoPeriodo;
 
+const CHAVE_PERIODO = 'carteira-periodo';
+const IDS_PERIODO: PeriodoId[] = ['mes', 'mes_anterior', '3m', 'ano', 'total'];
+const LEGENDA_PERIODO: Record<PeriodoId, string> = { mes: 'no mês', mes_anterior: 'no mês anterior', '3m': 'em 3 meses', ano: 'no ano', total: 'desde o início' };
+function periodoInicial(): PeriodoId {
+  const daUrl = new URLSearchParams(location.search).get('periodo');
+  const salvo = localStorage.getItem(CHAVE_PERIODO);
+  return ([daUrl, salvo].find((x) => IDS_PERIODO.includes(x as PeriodoId)) as PeriodoId | undefined) ?? 'mes';
+}
+
 @Component({
   selector: 'app-carteira',
-  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, RentabilidadeComponent, IconeComponent, AlocacaoComponent, EvolucaoPatrimonioComponent, OrdensPregaoComponent, ...FORMATOS],
+  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, RentabilidadeComponent, IconeComponent, AlocacaoComponent, EvolucaoPatrimonioComponent, ExecucaoCardComponent, ...FORMATOS],
   host: { '(document:click)': 'popAberto.set(null)', '(document:keydown.escape)': 'popAberto.set(null)' },
   template: `
     <header class="page-header cabecalho-tela so-desktop">
-      <div><h1>Carteira</h1><p class="suave">Visão consolidada do patrimônio@if (res.value(); as r) { · {{ r.periodo.rotulo }}@if (r.periodo.inicio) { ({{ r.periodo.inicio | dataBr }} a {{ r.periodo.fim ? (r.periodo.fim | dataBr) : 'hoje' }}) } }@if (precosDe(); as h) { · <span title="Hora da cotação mais antiga entre os ativos abertos (o servidor busca a cada 30 min no pregão)">preços das {{ h }}</span> } · <span class="selo-pregao" [class.aberto]="pregao().aberto" [title]="pregao().detalhe">{{ pregao().rotulo }}</span></p></div>
+      <div><h1>Carteira</h1><p class="suave">O que você tem hoje e o que já aconteceu@if (precosDe(); as h) { · <span title="Hora da cotação mais antiga entre os ativos abertos (o servidor busca a cada 30 min no pregão)">preços das {{ h }}</span> }</p></div>
       <div class="acoes so-desktop">
         <button class="btn btn-primario" type="button" (click)="atualizarCotacoes()" [disabled]="atualizando()">
           <svg appIcone="atualizar" class="ico" [class.girando]="atualizando()"></svg>{{ atualizando() ? 'Atualizando…' : 'Atualizar cotações' }}
@@ -36,6 +46,7 @@ type Coluna = keyof PosicaoPeriodo;
               <button type="button" (click)="folha.set('numeros')">Como ler os números</button>
               <button type="button" (click)="folha.set('removidos')">Ativos removidos <small>{{ removidos().length }}</small></button>
               @if (res.value()?.avisos?.length) { <button type="button" (click)="folha.set('avisos')">Avisos do histórico <small>{{ res.value()!.avisos.length }}</small></button> }
+              <a routerLink="/movimentacoes">Ver extrato (movimentações)</a>
               <a routerLink="/importar">Importar extrato da B3</a>
             </div>
           }
@@ -43,86 +54,60 @@ type Coluna = keyof PosicaoPeriodo;
       </div>
     </header>
 
-    <app-segmentos class="so-movel" rotulo="Período" [opcoes]="periodosCurtos" [(valor)]="periodo" />
     <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
 
     @if (res.value(); as r) {
-      @if (resumo(); as s) {
-        <!-- Celular: um número grande e a faixa de apoio -->
-        <section class="destaque so-movel">
-          <div class="rotulo topo-destaque">Patrimônio{{ rotuloClasse() }}<button type="button" class="selo-pregao" [class.aberto]="pregao().aberto" (click)="detalhePregao.set(!detalhePregao())" [attr.aria-expanded]="detalhePregao()">{{ pregao().rotulo }}</button></div>
-          @if (detalhePregao()) { <p class="detalhe-pregao">{{ pregao().detalhe }}</p> }
-          <div class="valor">{{ s.mercado | brl }}</div>
-          <div class="variacao"><span [class]="cls(doPeriodo(s))">{{ doPeriodo(s) | brl: true }}@if (s.rent !== null) { · {{ s.rent | pct: true }} }</span> <span class="suave">{{ periodo() === 'total' ? 'sobre o custo' : r.periodo.rotulo.toLowerCase() }}</span></div>
-          <div class="faixa">
-            <div><span>Vendas</span><b [class]="cls(s.realizado)">{{ s.realizado | brl: true }}</b></div>
-            <div><span>Proventos</span><b>{{ s.proventos | brl }}</b></div>
-            <div><span>Custo</span><b>{{ s.custo | brl }}</b></div>
-          </div>
-        </section>
-        <!-- Computador: cinco indicadores lado a lado -->
-        <section class="indicadores so-desktop">
-          <div class="indicador escuro">
-            <span class="indicador-icone"><svg appIcone="patrimonio"></svg></span>
-            <span class="rotulo">Patrimônio{{ rotuloClasse() }}</span>
-            <b class="valor">{{ s.mercado | brl }}</b>
-            <span class="sub">{{ abertas() | plural: 'ativo em carteira' : 'ativos em carteira' }}</span>
-          </div>
-          <div class="indicador">
-            <span class="indicador-icone"><svg appIcone="tendencia"></svg></span>
-            <span class="rotulo">Resultado</span>
-            <b class="valor" [class]="cls(doPeriodo(s))">{{ doPeriodo(s) | brl: true }}</b>
-            <span class="sub">{{ periodo() === 'total' ? 'não realizado, sobre o custo' : r.periodo.rotulo }}</span>
-          </div>
-          <div class="indicador">
-            <span class="indicador-icone"><svg appIcone="percentual"></svg></span>
-            <span class="rotulo">Rentabilidade</span>
-            <b class="valor" [class]="cls(s.rent)">{{ s.rent === null ? '—' : (s.rent | pct: true) }}</b>
-            <span class="sub">Vendas no período: <span [class]="cls(s.realizado)">{{ s.realizado | brl: true }}</span></span>
-          </div>
-          <div class="indicador">
-            <span class="indicador-icone"><svg appIcone="moeda"></svg></span>
-            <span class="rotulo">Proventos</span>
-            <b class="valor">{{ s.proventos | brl }}</b>
-            <span class="sub">{{ periodo() === 'total' ? 'recebidos desde o início' : 'recebidos no período' }}</span>
-          </div>
-          <div class="indicador">
-            <span class="indicador-icone"><svg appIcone="etiqueta"></svg></span>
-            <span class="rotulo">Custo</span>
-            <b class="valor">{{ s.custo | brl }}</b>
-            <span class="sub">investido nas posições abertas</span>
-          </div>
-        </section>
-        @if (periodo() !== 'total' && r.semHistorico.length) {
-          <p class="pequeno suave">Resultado do período sem {{ r.semHistorico.length | plural: 'ativo' : 'ativos' }} que não têm histórico de cotação.</p>
-        }
-      }
-
-      <app-segmentos class="so-movel" rotulo="Mostrar" [opcoes]="visoes" [(valor)]="visao" />
-      <!-- Computador: abas da carteira e o período à direita -->
-      <div class="barra-abas so-desktop">
-        <nav class="abas-linha" role="tablist">
-          @for (a of abasDesktop; track a.id) {
-            <button type="button" role="tab" [class.ativa]="aba() === a.id" [attr.aria-selected]="aba() === a.id" (click)="aba.set(a.id)">{{ a.rotulo }}</button>
-          }
-        </nav>
-        <app-segmentos class="segmentos-compactos" rotulo="Período" [opcoes]="periodosCurtos" [(valor)]="periodo" />
-      </div>
-
-      <div class="grid painel-resumo" [class.oculto-desktop]="aba() !== 'resumo'" [class.oculto-movel]="visao() === 'ativos'">
-        <section class="card painel" [class.oculto-movel]="visao() !== 'rentabilidade'">
-          <app-evolucao-patrimonio [inicio]="r.periodo.inicio" [fim]="r.periodo.fim" [rotulo]="periodo() === 'total' ? 'desde o início' : r.periodo.rotulo.toLowerCase()" />
-        </section>
-        @if (alocacao().length) {
-          <section class="card painel" [class.oculto-movel]="visao() !== 'classes'">
-            <app-alocacao [classes]="alocacao()" [marcada]="classeMarcada()" (escolher)="filtrarClasse($event)" />
+      <div class="topo-carteira">
+        <!-- 1. Patrimônio: foto de hoje, não muda com o período -->
+        @if (foto(); as f) {
+          <section class="destaque patrimonio">
+            <div class="rotulo topo-destaque">Patrimônio hoje<button type="button" class="selo-pregao" [class.aberto]="pregao().aberto" (click)="detalhePregao.set(!detalhePregao())" [attr.aria-expanded]="detalhePregao()">{{ pregao().rotulo }}</button></div>
+            @if (detalhePregao()) { <p class="detalhe-pregao">{{ pregao().detalhe }}</p> }
+            <div class="valor">{{ f.marketValue | brl }}</div>
+            <div class="faixa">
+              <div><span>Custo</span><b>{{ f.costBasis | brl }}</b></div>
+              <div><span>Não realizado</span><b>{{ f.unrealizedPnl | brl: true }}@if (f.unrealizedReturn !== null) { <small>· {{ f.unrealizedReturn | pct: true }}</small> }</b></div>
+            </div>
           </section>
         }
+
+        <!-- 2. Desempenho: o único bloco que responde ao período -->
+        <section class="card desempenho">
+          <header class="desempenho-topo">
+            <h2>Desempenho</h2>
+            <app-segmentos class="segmentos-compactos" rotulo="Período" [opcoes]="periodosCurtos" [valor]="periodo()" (valorChange)="trocarPeriodo($event)" />
+          </header>
+          @if (metricas(); as m) {
+            <div class="resultado">
+              <span class="rotulo-suave">Resultado {{ legendaPeriodo() }}</span>
+              <b [class]="cls(m.pnl)">{{ m.pnl | brl: true }}@if (m.return !== null) { <small>· {{ m.return | pct: true }}</small> }</b>
+            </div>
+            <div class="faixa faixa-clara">
+              <div><span>Lucro em vendas</span><b [class]="cls(m.realizedPnl)">{{ m.realizedPnl | brl: true }}</b></div>
+              <div><span>Proventos</span><b>{{ m.dividends | brl }}</b></div>
+              @if (r.periodo.inicio) { <div class="so-desktop-bloco"><span>Período</span><b>{{ r.periodo.inicio | dataBr }} a {{ r.periodo.fim ? (r.periodo.fim | dataBr) : 'hoje' }}</b></div> }
+            </div>
+            @if (m.missingHistory.length) {
+              <p class="pequeno suave">Sem {{ m.missingHistory.length | plural: 'ativo' : 'ativos' }} que não têm histórico de cotação no período.</p>
+            }
+          }
+          <details class="graficos" [open]="graficosAbertos()" (toggle)="graficosAbertos.set($any($event.target).open)">
+            <summary>Evolução e rentabilidade</summary>
+            @if (graficosAbertos()) {
+              <app-evolucao-patrimonio [inicio]="r.periodo.inicio" [fim]="r.periodo.fim" [rotulo]="legendaPeriodo()" />
+              <app-rentabilidade serie="real" />
+            }
+          </details>
+        </section>
       </div>
 
-      <section class="card painel posicoes" [class.oculto-movel]="visao() !== 'ativos'" [class.oculto-desktop]="aba() !== 'resumo' && aba() !== 'posicoes'">
+      <!-- 3. Alocação e ativos: foto de hoje (só a coluna Resultado segue o período) -->
+      <app-segmentos class="so-movel" rotulo="Mostrar" [opcoes]="visoes" [(valor)]="visao" />
+
+      <section class="card painel posicoes" [class.oculto-movel]="visao() !== 'ativos'">
         <header class="painel-topo so-desktop">
-          <div><h2>Posições <span class="contagem">{{ linhas().length | plural: 'ativo' : 'ativos' }}</span></h2>
+          <div><h2>Posições hoje <span class="contagem">{{ linhas().length | plural: 'ativo' : 'ativos' }}</span></h2>
+            <p class="pequeno suave">Quantidade, valor e peso são de hoje. Resultado, %, Realizado e Proventos: {{ legendaPeriodo() }}.</p>
             @if (classeMarcada(); as cm) { <p class="pequeno suave">Só {{ nomeTipo[cm] }} · <button class="btn-link" type="button" (click)="tipo.set('TODOS')">ver todas as classes</button></p> }</div>
           <div class="ferramentas">
             <div class="chips chips-compactos">
@@ -138,11 +123,12 @@ type Coluna = keyof PosicaoPeriodo;
         }
 
         @if (linhas().length) {
+          <p class="legenda-lista so-movel">Valor e peso de hoje · resultado {{ legendaPeriodo() }}</p>
           <ul class="lista so-movel">
             @for (p of linhas(); track p.ticker) {
-              <li [class.inativa]="p.quantidadePeriodo <= 0"><a class="item" [routerLink]="['/carteira', p.ticker]">
-                <span class="t">{{ p.ticker }}</span><span class="v">{{ p.valorPeriodo | brl }}</span>
-                <span class="s">{{ nomeTipo[p.tipo] }}@if (p.participacaoPeriodo !== undefined && p.quantidadePeriodo > 0) { · {{ p.participacaoPeriodo | pct }} }@if (p.quantidade > 0 && horaCotacao(p.ticker); as h) { · {{ h }} }</span>
+              <li [class.inativa]="p.quantidade <= 0"><a class="item" [routerLink]="['/carteira', p.ticker]">
+                <span class="t">{{ p.ticker }}</span><span class="v">{{ p.valorMercado | brl }}</span>
+                <span class="s">{{ nomeTipo[p.tipo] }}@if (p.quantidade > 0) { · {{ p.participacao | pct }} }@if (p.quantidade > 0 && horaCotacao(p.ticker); as h) { · {{ h }} }</span>
                 <span class="x" [class]="cls(p.resultadoPeriodo)">@if (p.resultadoIndisponivel) { sem histórico } @else { {{ p.resultadoPeriodo | brl: true }}@if ((p.quantidadePeriodo > 0 || p.valorInicio > 0) && !ehRendaFixa(p)) { · {{ p.rentabilidadePeriodo | pct: true }} } }</span>
               </a></li>
             }
@@ -161,7 +147,7 @@ type Coluna = keyof PosicaoPeriodo;
               </thead>
               <tbody>
                 @for (p of linhas(); track p.ticker) {
-                  <tr [class.inativa]="p.quantidadePeriodo <= 0">
+                  <tr [class.inativa]="p.quantidade <= 0">
                     <td class="cel-ativo">
                       <a class="ativo-id" [routerLink]="['/carteira', p.ticker]">
                         <span class="sigla t-{{ p.tipo }}">{{ p.ticker.slice(0, 2) }}</span>
@@ -169,7 +155,7 @@ type Coluna = keyof PosicaoPeriodo;
                       </a>
                     </td>
                     <td><span class="badge t-{{ p.tipo }}">{{ nomeTipo[p.tipo] }}</span></td>
-                    <td class="num">{{ ehRendaFixa(p) || !p.quantidadePeriodo ? '—' : (p.quantidadePeriodo | qtd) }}</td>
+                    <td class="num">{{ ehRendaFixa(p) || !p.quantidade ? '—' : (p.quantidade | qtd) }}</td>
                     <td class="num">{{ ehRendaFixa(p) ? '—' : (p.precoMedio | brl) }}</td>
                     <td class="num">
                       @if (p.quantidade > 0 && !ehRendaFixa(p)) {
@@ -178,7 +164,7 @@ type Coluna = keyof PosicaoPeriodo;
                         @if (cotacoes().get(p.ticker); as q) { <small class="hora-cot" [title]="'Fonte: ' + q.fonte">{{ q.hora }}</small> }
                       } @else { — }
                     </td>
-                    <td class="num forte">{{ p.valorPeriodo | brl }}@if (p.precoAproximado) { <span class="aprox" title="Sem histórico de cotação para este período: usado o último preço de negociação. Clique em Atualizar cotações.">≈</span> }</td>
+                    <td class="num forte">{{ p.valorMercado | brl }}@if (p.precoAproximado) { <span class="aprox" title="Sem histórico de cotação para este período: usado o último preço de negociação. Clique em Atualizar cotações.">≈</span> }</td>
                     <td class="num" [class]="cls(p.resultadoPeriodo)">@if (p.resultadoIndisponivel) { <span class="suave" title="Sem cotação do início do período. Clique em Atualizar cotações (brapi) para buscar o histórico.">sem histórico</span> } @else { {{ p.resultadoPeriodo | brl: true }} }</td>
                     <td class="num">
                       @if (p.resultadoIndisponivel || !((p.quantidadePeriodo > 0 || p.valorInicio > 0) && !ehRendaFixa(p))) { <span class="suave">—</span> }
@@ -187,8 +173,8 @@ type Coluna = keyof PosicaoPeriodo;
                     <td class="num" [class]="cls(p.realizadoPeriodo)">{{ p.realizadoPeriodo | brl: true }}</td>
                     <td class="num">{{ p.proventosPeriodo | brl }}</td>
                     <td class="num">
-                      @if (p.participacaoPeriodo !== undefined && p.quantidadePeriodo > 0) {
-                        <span class="peso"><span>{{ p.participacaoPeriodo | pct }}</span><i><b [style.width.%]="pesoRelativo(p.participacaoPeriodo)"></b></i></span>
+                      @if (p.quantidade > 0) {
+                        <span class="peso"><span>{{ p.participacao | pct }}</span><i><b [style.width.%]="pesoRelativo(p.participacao)"></b></i></span>
                       } @else { — }
                     </td>
                     <td class="cel-menu">
@@ -236,13 +222,10 @@ type Coluna = keyof PosicaoPeriodo;
         }
       </section>
 
-      <section class="card painel ordens-pregao" [class.oculto-movel]="visao() !== 'ativos'" [class.oculto-desktop]="aba() !== 'resumo' && aba() !== 'posicoes'">
-        <app-ordens-pregao />
-      </section>
 
       @if (porClasse().length) {
-        <section class="card painel" [class.oculto-movel]="visao() !== 'classes'" [class.oculto-desktop]="aba() !== 'alocacao'">
-          <h2 class="so-desktop">Resultado por classe de ativo</h2>
+        <section class="card painel classes" [class.oculto-movel]="visao() !== 'classes'">
+          @if (alocacao().length) { <app-alocacao [classes]="alocacao()" [marcada]="classeMarcada()" (escolher)="filtrarClasse($event)" /> }
           <ul class="lista-classes so-movel">
             @for (c of porClasse(); track c.tipo) {
               <li>
@@ -291,7 +274,8 @@ type Coluna = keyof PosicaoPeriodo;
         <section class="card sem-nada so-movel">Mostrando só {{ resumoFiltro() }}.<br /><button class="btn" type="button" (click)="limparFiltro()">Ver todas as classes</button></section>
       }
 
-      <div [class.oculto-movel]="visao() !== 'rentabilidade'" [class.oculto-desktop]="aba() !== 'rentabilidade'"><app-rentabilidade serie="real" /></div>
+      <!-- 4. Execução: sempre o próximo pregão -->
+      <app-execucao-card class="execucao-carteira" />
 
       @if (folha() === 'filtro') {
         <app-folha titulo="Filtrar ativos" (fechar)="folha.set(null)">
@@ -332,9 +316,36 @@ type Coluna = keyof PosicaoPeriodo;
       }
     }
   `,
+  styles: `
+    /* Ordem de leitura: Patrimônio (foto) → Desempenho (período) → Ativos/Classes (foto) → Execução */
+    .topo-carteira { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; margin-bottom: 24px; align-items: start; }
+    .patrimonio { margin: 0; }
+    .patrimonio .valor { font-size: 32px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    .patrimonio .faixa small, .resultado small { margin-left: 4px; font-weight: 500; opacity: 0.8; }
+    .desempenho { margin: 0; }
+    .desempenho-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .desempenho-topo h2 { margin: 0; font-size: 15px; font-weight: 600; }
+    .resultado { display: flex; flex-direction: column; gap: 2px; }
+    .resultado b { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .rotulo-suave { font-size: 12px; font-weight: 500; color: var(--cor-texto-suave); }
+    .faixa-clara { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--cor-borda); }
+    .graficos { margin-top: 12px; }
+    .graficos summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--cor-acao-forte); padding: 4px 0; }
+    .graficos[open] summary { margin-bottom: 8px; }
+    .legenda-lista { margin: 0 0 4px; font-size: 12px; color: var(--cor-texto-suave); }
+    .classes app-alocacao { display: block; margin-bottom: 16px; }
+    .execucao-carteira { margin-top: 24px; }
+    @media (max-width: 860px) {
+      .topo-carteira { grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 16px; }
+      .so-desktop-bloco { display: none; }
+      .desempenho-topo { flex-direction: column; align-items: stretch; }
+      .execucao-carteira { margin-top: 16px; }
+    }
+  `,
 })
 export class CarteiraPage {
   private readonly api = inject(ApiService);
+  private readonly router = inject(Router);
   protected readonly res = recurso<CarteiraResp>(() => `${API}/carteira?periodo=${this.periodo()}`);
   private readonly cotacoesRes = recurso<Cotacao[]>(() => `${API}/cotacoes`);
   /** Hora de cada cotação ('14:30', ou '17/12 18:10' se não é de hoje) e de onde veio. */
@@ -362,20 +373,31 @@ export class CarteiraPage {
   protected readonly cls = sinalClasse;
 
   protected readonly tipo = signal<TipoAtivo | 'TODOS'>('TODOS');
-  protected readonly periodo = signal<PeriodoId>('mes');
-  protected readonly periodos = PERIODOS;
+  /** Período do card Desempenho: vem da URL (/carteira?periodo=3m) ou da última escolha. */
+  protected readonly periodo = signal<PeriodoId>(periodoInicial());
+  protected trocarPeriodo(p: PeriodoId) {
+    this.periodo.set(p);
+    localStorage.setItem(CHAVE_PERIODO, p);
+    void this.router.navigate([], { queryParams: { periodo: p === 'mes' ? null : p }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+  /** "no mês", "em 3 meses"… para os rótulos do que depende do período. */
+  protected readonly legendaPeriodo = computed(() => LEGENDA_PERIODO[this.periodo()]);
+  /** Foto de hoje (Patrimônio, custo, pesos, alocação): igual em qualquer período. */
+  protected readonly foto = computed(() => {
+    const r = this.res.value();
+    return r ? fotoDaCarteira(r) : null;
+  });
+  protected readonly metricas = computed(() => {
+    const r = this.res.value();
+    return r && r.periodo.id === this.periodo() ? metricasDoPeriodo(r) : null;
+  });
+  /** Gráficos recolhidos de saída: a primeira dobra fica com os números. */
+  protected readonly graficosAbertos = signal(false);
   protected readonly periodosCurtos: Opcao<PeriodoId>[] = [
     { id: 'mes', rotulo: 'Mês' }, { id: 'mes_anterior', rotulo: 'Anterior' }, { id: '3m', rotulo: '3M' }, { id: 'ano', rotulo: 'Ano' }, { id: 'total', rotulo: 'Tudo' },
   ];
-  protected readonly visoes: Opcao<'ativos' | 'classes' | 'rentabilidade'>[] = [
-    { id: 'ativos', rotulo: 'Ativos' }, { id: 'classes', rotulo: 'Classes' }, { id: 'rentabilidade', rotulo: 'Rentabilidade' },
-  ];
-  protected readonly visao = signal<'ativos' | 'classes' | 'rentabilidade'>('ativos');
-  /** Abas do computador. */
-  protected readonly abasDesktop: Opcao<'resumo' | 'posicoes' | 'alocacao' | 'rentabilidade'>[] = [
-    { id: 'resumo', rotulo: 'Resumo' }, { id: 'posicoes', rotulo: 'Posições' }, { id: 'alocacao', rotulo: 'Alocação' }, { id: 'rentabilidade', rotulo: 'Rentabilidade' },
-  ];
-  protected readonly aba = signal<'resumo' | 'posicoes' | 'alocacao' | 'rentabilidade'>('resumo');
+  protected readonly visoes: Opcao<'ativos' | 'classes'>[] = [{ id: 'ativos', rotulo: 'Ativos' }, { id: 'classes', rotulo: 'Classes' }];
+  protected readonly visao = signal<'ativos' | 'classes'>('ativos');
   /** Menu suspenso aberto: 'topo' ou o código do ativo da linha. */
   protected readonly popAberto = signal<string | null>(null);
   protected readonly folha = signal<'filtro' | 'removidos' | 'avisos' | 'numeros' | null>(null);
@@ -384,10 +406,6 @@ export class CarteiraPage {
   protected readonly resumoFiltro = computed(() =>
     [this.tipo() === 'TODOS' ? '' : NOME_TIPO[this.tipo() as TipoAtivo], this.filtro().trim() && `"${this.filtro().trim()}"`, this.encerradas() && 'com encerradas'].filter(Boolean).join(' · '),
   );
-  /** A porcentagem do período inclui o que foi realizado em vendas; o valor em reais ao lado dela também. */
-  protected doPeriodo(s: { resultado: number; realizado: number }) {
-    return this.periodo() === 'total' ? s.resultado : s.resultado + s.realizado;
-  }
   protected limparFiltro() {
     this.tipo.set('TODOS');
     this.filtro.set('');
@@ -397,11 +415,11 @@ export class CarteiraPage {
   protected readonly removidos = computed(() => (this.ativosRes.value() ?? []).filter((a) => a.ignorado));
   protected readonly filtro = signal('');
   protected readonly encerradas = signal(false);
-  protected readonly ordem = signal<{ col: Coluna; dir: 1 | -1 }>({ col: 'valorPeriodo', dir: -1 });
+  protected readonly ordem = signal<{ col: Coluna; dir: 1 | -1 }>({ col: 'valorMercado', dir: -1 });
   protected readonly atualizando = signal(false);
 
   protected readonly ordensMovel: { k: Coluna; t: string }[] = [
-    { k: 'valorPeriodo', t: 'Valor' },
+    { k: 'valorMercado', t: 'Valor' },
     { k: 'resultadoPeriodo', t: 'Resultado' },
     { k: 'rentabilidadePeriodo', t: 'Rentabilidade' },
     { k: 'proventosPeriodo', t: 'Proventos' },
@@ -411,25 +429,27 @@ export class CarteiraPage {
   protected readonly colunas: { k: Coluna; t: string; num: boolean }[] = [
     { k: 'ticker', t: 'Ativo', num: false },
     { k: 'tipo', t: 'Classe', num: false },
-    { k: 'quantidadePeriodo', t: 'Qtd', num: true },
+    { k: 'quantidade', t: 'Qtd', num: true },
     { k: 'precoMedio', t: 'Preço médio', num: true },
     { k: 'cotacao', t: 'Cotação', num: true },
-    { k: 'valorPeriodo', t: 'Valor', num: true },
+    { k: 'valorMercado', t: 'Valor hoje', num: true },
     { k: 'resultadoPeriodo', t: 'Resultado', num: true },
     { k: 'rentabilidadePeriodo', t: '%', num: true },
     { k: 'realizadoPeriodo', t: 'Realizado', num: true },
     { k: 'proventosPeriodo', t: 'Proventos', num: true },
-    { k: 'participacaoPeriodo', t: '% cart.', num: true },
+    { k: 'participacao', t: '% cart.', num: true },
   ];
 
   protected ehRendaFixa(p: PosicaoPeriodo) {
     return p.tipo === 'RENDA_FIXA' || p.tipo === 'TESOURO';
   }
 
+  /** Posições de hoje (quantidade atual > 0); "Encerradas" acrescenta as zeradas que tiveram movimento no período. */
   private readonly todas = computed(() => {
     const r = this.res.value();
     if (!r) return [];
-    return this.encerradas() ? [...r.posicoes, ...r.encerradas] : r.posicoes;
+    const l = [...r.posicoes, ...r.encerradas];
+    return l.filter((p) => p.quantidade > 0 || (this.encerradas() && noPeriodo(p, this.periodo() === 'total')));
   });
 
   protected readonly tiposPresentes = computed(() => TIPOS_ATIVO.filter((t) => this.todas().some((p) => p.tipo === t)));
@@ -439,7 +459,6 @@ export class CarteiraPage {
     const q = this.filtro().trim().toLowerCase();
     const { col, dir } = this.ordem();
     return this.todas()
-      .filter((p) => this.noPeriodo(p))
       .filter((p) => (t === 'TODOS' || p.tipo === t) && (!q || p.ticker.toLowerCase().includes(q) || p.nome.toLowerCase().includes(q)))
       .sort((a, b) => {
         const x = a[col];
@@ -458,20 +477,20 @@ export class CarteiraPage {
    */
   private agregar(l: PosicaoPeriodo[]) {
     const soma = (lista: PosicaoPeriodo[], f: (p: PosicaoPeriodo) => number) => lista.reduce((s, p) => s + (f(p) || 0), 0);
-    const abertas = l.filter((p) => p.quantidadePeriodo > 0);
+    const abertas = l.filter((p) => p.quantidade > 0);
     const comResultado = l.filter((p) => !p.resultadoIndisponivel);
     const resultado = soma(comResultado, (p) => p.resultadoPeriodo);
     const realizado = soma(l, (p) => p.realizadoPeriodo);
     const base = soma(comResultado, (p) => p.basePeriodo);
     const total = this.periodo() === 'total';
     return {
-      custo: soma(abertas, (p) => p.custoPeriodo),
-      mercado: soma(abertas, (p) => p.valorPeriodo),
+      custo: soma(abertas, (p) => p.custo),
+      mercado: soma(abertas, (p) => p.valorMercado),
       resultado,
       realizado,
       proventos: soma(l, (p) => p.proventosPeriodo),
       rent: base > 0 ? (resultado + (total ? 0 : soma(comResultado, (p) => p.realizadoPeriodo))) / base : null,
-      peso: soma(abertas, (p) => p.participacaoPeriodo ?? 0),
+      peso: soma(abertas, (p) => p.participacao),
     };
   }
 
@@ -483,48 +502,36 @@ export class CarteiraPage {
     const r = this.res.value();
     if (!r) return [];
     const t = this.tipo();
-    return [...r.posicoes, ...r.encerradas].filter((p) => this.noPeriodo(p) && (t === 'TODOS' || p.tipo === t));
+    return [...r.posicoes, ...r.encerradas].filter((p) => (p.quantidade > 0 || noPeriodo(p, this.periodo() === 'total')) && (t === 'TODOS' || p.tipo === t));
   });
 
   /** Rosca de alocação: sempre a carteira inteira (o filtro de classe só a destaca). */
-  protected readonly alocacao = computed<FatiaAlocacao[]>(() => {
-    const r = this.res.value();
-    if (!r) return [];
-    const abertas = r.posicoes.filter((p) => this.noPeriodo(p) && p.quantidadePeriodo > 0);
-    return TIPOS_ATIVO.map((tipo) => {
-      const l = abertas.filter((p) => p.tipo === tipo);
-      return { tipo, valor: l.reduce((s, p) => s + p.valorPeriodo, 0), ativos: l.length };
-    }).filter((c) => c.ativos > 0);
-  });
+  protected readonly alocacao = computed<FatiaAlocacao[]>(() =>
+    (this.foto()?.allocation ?? []).map((a) => ({ tipo: a.assetClass, valor: a.value, ativos: a.count })),
+  );
   protected readonly classeMarcada = computed(() => { const t = this.tipo(); return t === 'TODOS' ? null : t; });
-  protected readonly abertas = computed(() => this.baseResumo().filter((p) => p.quantidadePeriodo > 0).length);
   /** Maior peso da tabela = barra cheia. */
-  private readonly maiorPeso = computed(() => Math.max(0.0001, ...this.linhas().map((p) => (p.quantidadePeriodo > 0 ? (p.participacaoPeriodo ?? 0) : 0))));
+  private readonly maiorPeso = computed(() => Math.max(0.0001, ...this.linhas().map((p) => (p.quantidade > 0 ? p.participacao : 0))));
   protected pesoRelativo(v: number | undefined) {
     return ((v ?? 0) / this.maiorPeso()) * 100;
   }
   /** Clicar numa classe (rosca ou tabela): filtra e mostra as posições dela; clicar de novo desfaz. */
   protected filtrarClasse(t: TipoAtivo) {
     this.tipo.set(this.tipo() === t ? 'TODOS' : t);
-    if (this.aba() === 'alocacao') this.aba.set('posicoes');
   }
 
-  protected readonly rotuloClasse = computed(() => {
-    const t = this.tipo();
-    return t === 'TODOS' ? '' : ` · ${NOME_TIPO[t]}`;
-  });
 
   protected readonly resumo = computed(() => (this.baseResumo().length ? this.agregar(this.baseResumo()) : null));
 
   protected readonly porClasse = computed(() => {
     if (this.tipo() !== 'TODOS') return [];
     const l = this.baseResumo();
-    const totalMercado = l.filter((p) => p.quantidadePeriodo > 0).reduce((s, p) => s + p.valorPeriodo, 0);
+    const totalMercado = l.filter((p) => p.quantidade > 0).reduce((s, p) => s + p.valorMercado, 0);
     return TIPOS_ATIVO.map((tipo) => {
       const doTipo = l.filter((p) => p.tipo === tipo);
       if (!doTipo.length) return null;
       const a = this.agregar(doTipo);
-      return { tipo, ativos: doTipo.filter((p) => p.quantidadePeriodo > 0).length, ...a, peso: totalMercado > 0 ? a.mercado / totalMercado : 0 };
+      return { tipo, ativos: doTipo.filter((p) => p.quantidade > 0).length, ...a, peso: totalMercado > 0 ? a.mercado / totalMercado : 0 };
     })
       .filter((x): x is NonNullable<typeof x> => x !== null)
       .sort((a, b) => b.mercado - a.mercado);
@@ -548,11 +555,6 @@ export class CarteiraPage {
     }
   }
 
-  /** Em períodos parciais esconde ativos que não estavam em carteira nem tiveram movimento no período. */
-  private noPeriodo(p: PosicaoPeriodo) {
-    if (this.periodo() === 'total') return true;
-    return p.quantidadePeriodo > 0 || p.valorInicio > 0 || p.realizadoPeriodo !== 0 || p.proventosPeriodo !== 0;
-  }
 
   protected ordenar(col: Coluna) {
     const o = this.ordem();
