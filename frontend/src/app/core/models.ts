@@ -37,31 +37,6 @@ export interface VendaRealizada {
 
 export interface Provento { data: string; mes: string; ticker: string; tipo: TipoAtivo; categoria: string; valor: number; }
 
-export interface Meta { ano: number; valor: number; incluiProventos: boolean; incluiLucroRealizado: boolean; descontaIR: boolean; descricao?: string | null; }
-
-export interface ProgressoMeta {
-  ano: number; meta: Meta | null; proventos: number; lucroRealizado: number; irEstimado: number; realizado: number;
-  faltante: number; percentual: number; mesesRestantes: number; necessarioPorMes: number; projecaoAno: number; atingida: boolean;
-  porMes: { mes: string; proventos: number; lucroRealizado: number; ir: number; acumulado: number }[];
-}
-
-export interface Dashboard {
-  ano: number; totais: Totais; rentabilidadeNaoRealizada: number; meta: ProgressoMeta;
-  ir: {
-    devidoAno: number; darfsAno: { mes: string; valor: number; vencimento: string }[];
-    vendasAcoesMesAtual: number; margemIsencaoMesAtual: number;
-    prejuizoAcumulado: { comum: number; fii: number; dayTrade: number } | null;
-  };
-  alocacao: Partial<Record<TipoAtivo, number>>; topPosicoes: Posicao[]; semCotacao: string[]; avisos: string[]; totalAvisos: number;
-  cotacoes: { maisAntigaEm: string | null; desatualizadas: string[]; semCotacao: string[] } | null;
-  ignorados: { tickers: string[]; impacto: { valorMercado: number; lucroRealizado: number; proventos: number } } | null;
-}
-
-export interface Evolucao {
-  mensal: { mes: string; aportes: number; vendas: number; lucroRealizado: number; proventos: number; custoFimMes: number; proventosAcumulados: number; lucroRealizadoAcumulado: number }[];
-  patrimonio: { data: string; valorMercado: number; custo: number }[];
-}
-
 export type PeriodoId = 'mes' | 'mes_anterior' | '3m' | 'ano' | 'total';
 export const PERIODOS: { id: PeriodoId; rotulo: string }[] = [
   { id: 'mes', rotulo: 'Mês atual' },
@@ -113,32 +88,6 @@ export interface RelatorioIR {
   alertasDividendos: { mes: string; ticker: string; valor: number; retencaoEstimada: number }[];
 }
 
-export interface OperacaoSimulada { ticker: string; tipo: 'COMPRA' | 'VENDA'; quantidade: number; preco?: number; data?: string; taxas?: number; }
-
-export interface Cenario {
-  totais: Totais; irAno: number; apuracaoMeses: ApuracaoMensal[]; meta: ProgressoMeta;
-  posicoes: { ticker: string; quantidade: number; precoMedio: number; custo: number; valorMercado: number; lucroNaoRealizado: number }[];
-}
-
-export interface VendaSimulada extends VendaRealizada {
-  aliquota: number; irEstimado: number; liquido: number; lucroLiquido: number; observacaoIR: string;
-}
-
-export interface ResultadoSimulacao {
-  antes: Cenario; depois: Cenario; vendasSimuladas: VendaSimulada[];
-  diferenca: { lucroRealizado: number; irAno: number; realizadoMeta: number; patrimonio: number }; avisos: string[];
-}
-
-export interface SugestaoVenda {
-  ticker: string; tipo: TipoAtivo; quantidadeEmCarteira: number; precoMedio: number; cotacao: number; lucroPorUnidade: number;
-  ganhoPercentual: number; aliquota: number; quantidadeMaxIsenta: number | null; lucroMaxIsento: number | null; quantidadeParaMeta: number | null;
-}
-
-export interface PlanoMeta {
-  progresso: ProgressoMeta; faltante: number; margemIsencaoMes: number; vendasAcoesMes: number; sugestoes: SugestaoVenda[];
-  planoIsento: { ticker: string; quantidade: number; valorVenda: number; lucro: number }[]; lucroPlanoIsento: number; faltanteAposPlano: number;
-}
-
 export type StatusImportacao = 'IMPORTADO' | 'PREVIA' | 'ARQUIVO_JA_IMPORTADO' | 'SEM_NOVIDADES';
 
 export interface ResultadoImportacao {
@@ -158,26 +107,3 @@ export interface Importacao {
 export interface PaginaMovimentacoes { total: number; itens: Movimentacao[]; }
 
 export interface Cotacao { ticker: string; preco: number; fonte: string; atualizado_em: string; }
-
-/* ---------- Renda fixa (lançada à mão) ---------- */
-
-export interface RegistroRF {
-  id: number; tituloId: number; data: string; saldo: number; rendimentoMensalPct: number; irPct: number; aporte: number; observacao: string | null;
-}
-export interface ResumoRF {
-  saldoRegistrado: number; dataSaldo: string; saldoHoje: number; rendimentoMensalPct: number; irPct: number;
-  rendimentoLiquidoMensalPct: number; rendimentoBrutoMes: number; irMes: number; rendimentoLiquidoMes: number;
-  rendimentoLiquidoAcumulado: number; primeiraData: string;
-  cdi?: { percentual: number; saldoBruto: number; irAcumulado: number; aplicado: number; cdiAte: string | null; semCdi: boolean };
-}
-export interface TituloRF {
-  id: number; nome: string; instituicao: string | null; tipo: string;
-  indexador: 'MANUAL' | 'CDI'; percentualCdi: number | null; isentoIr: boolean;
-  registros: RegistroRF[]; resumo: ResumoRF | null; evolucao: { mes: string; saldo: number }[];
-}
-export interface VisaoRF {
-  titulos: TituloRF[];
-  totais: { saldoHoje: number; rendimentoBrutoMes: number; irMes: number; rendimentoLiquidoMes: number; rendimentoLiquidoAcumulado: number };
-  evolucao: { mes: string; saldo: number }[];
-  cdi: { ate: string | null; observacoes: number };
-}

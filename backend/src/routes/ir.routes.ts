@@ -9,7 +9,8 @@ export const irRoutes = Router();
 
 irRoutes.get('/ir', async (req, res) => {
   const ano = validar(anoQuery, req.query.ano);
-  const { ir, ano: anoRef, ctx } = await calcularTudo(ano);
+  const { ir, ctx } = await calcularTudo();
+  const anoRef = ano ?? Number(ctx.hoje.slice(0, 4));
   const meses = ir.meses.filter((m) => m.mes.startsWith(String(anoRef)));
   res.json({
     ano: anoRef,

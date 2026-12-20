@@ -318,31 +318,6 @@ laboratorioRoutes.get('/combinar/:id', async (req, res) => {
   res.json(lab.estadoCombinacao(String(req.params.id)));
 });
 
-/* ---------- Simulações salvas ---------- */
-
-const backtestSalvo = z.object({ nome, descricao: z.string().max(500).nullish(), config: configBacktest });
-
-laboratorioRoutes.get('/backtests', async (_req, res) => {
-  res.json(await lab.listarBacktests());
-});
-laboratorioRoutes.post('/backtests', async (req, res) => {
-  res.status(201).json(await lab.salvarBacktest(validar(backtestSalvo, req.body)));
-});
-laboratorioRoutes.put('/backtests/:id', async (req, res) => {
-  res.json(await lab.salvarBacktest(validar(backtestSalvo, req.body), validar(id, req.params.id)));
-});
-laboratorioRoutes.delete('/backtests/:id', async (req, res) => {
-  await lab.excluirBacktest(validar(id, req.params.id));
-  res.status(204).end();
-});
-laboratorioRoutes.post('/backtests/:id/simular', async (req, res) => {
-  res.json(await lab.simularBacktestSalvo(validar(id, req.params.id)));
-});
-/** Cria um cenário com a partida e as estratégias da simulação (passa a ser acompanhado a cada pregão). */
-laboratorioRoutes.post('/backtest/cenario', async (req, res) => {
-  res.status(201).json(await lab.cenarioDeBacktest(validar(z.object({ nome, descricao: z.string().max(500).nullish(), config: configBacktest }), req.body)));
-});
-
 /* ---------- Comparação e ranking ---------- */
 
 /**

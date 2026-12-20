@@ -387,18 +387,6 @@ export class LaboratorioService {
   estadoCombinacao(id: string) {
     return firstValueFrom(this.http.get<EstadoBusca>(`${LAB}/combinar/${id}`));
   }
-  salvarBacktest(d: { nome: string; descricao?: string | null; config: ConfigBacktest }, id?: number) {
-    return firstValueFrom(id ? this.http.put<BacktestSalvo>(`${LAB}/backtests/${id}`, d) : this.http.post<BacktestSalvo>(`${LAB}/backtests`, d));
-  }
-  excluirBacktest(id: number) {
-    return firstValueFrom(this.http.delete<void>(`${LAB}/backtests/${id}`));
-  }
-  simularSalvo(id: number) {
-    return firstValueFrom(this.http.post<ResultadoBacktest & { backtestId: number; nome: string }>(`${LAB}/backtests/${id}/simular`, {}));
-  }
-  cenarioDeBacktest(d: { nome: string; descricao?: string | null; config: ConfigBacktest }) {
-    return firstValueFrom(this.http.post<{ id: number; avisos: string[] }>(`${LAB}/backtest/cenario`, d));
-  }
   desativarEstrategia(id: number, ceId: number) {
     return firstValueFrom(this.http.delete<void>(`${LAB}/carteiras/${id}/estrategias/${ceId}`));
   }
@@ -554,28 +542,6 @@ export interface EstadoBusca {
   progresso: { fase: string; feitas: number; total: number };
   resultado: ResultadoCombinacao | null;
   erro: string | null;
-}
-
-export interface ResumoBacktest {
-  rodadoEm: string;
-  inicio: string;
-  fim: string | null;
-  capitalInicial: number;
-  patrimonioFinal: number;
-  com: number | null;
-  sem: number | null;
-  cdi: number | null;
-  drawdown: number | null;
-}
-
-export interface BacktestSalvo {
-  id: number;
-  nome: string;
-  descricao: string | null;
-  config: ConfigBacktest;
-  inicio: string | null;
-  ultimoResultado: ResumoBacktest | null;
-  atualizadoEm: string;
 }
 
 export const NOME_PARTIDA: Record<PartidaBacktest, string> = {

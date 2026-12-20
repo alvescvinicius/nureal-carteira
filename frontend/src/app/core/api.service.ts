@@ -1,10 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import {
-  Ativo, Categoria, ConfigIR, Meta, Movimentacao, OperacaoSimulada, ProgressoMeta, ResultadoImportacao,
-  ResultadoHistorico, ResultadoSimulacao, TipoAtivo,
-} from './models';
+import { Ativo, Categoria, ConfigIR, Movimentacao, ResultadoHistorico, ResultadoImportacao, TipoAtivo } from './models';
 
 /** Caminho da API relativo ao endereço do site: '/api', ou '/carteira/api' quando publicado em /carteira/. */
 export const API = new URL('api', document.baseURI).pathname;
@@ -32,26 +29,8 @@ export class ApiService {
   atualizarCotacoes(tickers?: string[]) {
     return firstValueFrom(this.http.post<ResultadoCotacoes>(`${API}/cotacoes/atualizar`, tickers?.length ? { tickers } : {}));
   }
-  salvarRegistroRF(d: {
-    tituloId?: number; nome?: string; instituicao?: string | null; indexador?: 'MANUAL' | 'CDI'; percentualCdi?: number | null; isentoIr?: boolean; data: string; saldo: number;
-    rendimentoMensalPct: number; irPct: number; aporte: number; observacao?: string | null;
-  }) {
-    return firstValueFrom(this.http.post<{ tituloId: number; registroId: number; avisoCdi?: string }>(`${API}/renda-fixa/registros`, d));
-  }
-  atualizarCdi() {
-    return firstValueFrom(this.http.post<{ pontos: number; ate: string | null }>(`${API}/renda-fixa/cdi/atualizar`, {}));
-  }
-  excluirRegistroRF(id: number) {
-    return firstValueFrom(this.http.delete<void>(`${API}/renda-fixa/registros/${id}`));
-  }
-  excluirTituloRF(id: number) {
-    return firstValueFrom(this.http.delete<void>(`${API}/renda-fixa/titulos/${id}`));
-  }
   buscarHistorico(periodo: string) {
     return firstValueFrom(this.http.post<ResultadoHistorico>(`${API}/cotacoes/historico`, { periodo }));
-  }
-  statusCotacoes() {
-    return firstValueFrom(this.http.get<StatusCotacoes>(`${API}/cotacoes/status`));
   }
 
   salvarAtivo(ticker: string, dados: { nome?: string; tipo?: TipoAtivo; setor?: string | null; aliquotaIr?: number | null; ignorado?: boolean }) {
@@ -60,17 +39,6 @@ export class ApiService {
 
   salvarConfigIR(cfg: Partial<ConfigIR>) {
     return firstValueFrom(this.http.put<ConfigIR>(`${API}/configuracoes/ir`, cfg));
-  }
-
-  salvarMeta(ano: number, meta: Omit<Meta, 'ano'>) {
-    return firstValueFrom(this.http.put<ProgressoMeta>(`${API}/metas/${ano}`, meta));
-  }
-  excluirMeta(ano: number) {
-    return firstValueFrom(this.http.delete<void>(`${API}/metas/${ano}`));
-  }
-
-  simular(operacoes: OperacaoSimulada[], ano: number) {
-    return firstValueFrom(this.http.post<ResultadoSimulacao>(`${API}/simulacao`, { operacoes, ano }));
   }
 
   criarMovimentacao(m: Partial<Movimentacao> & { categoria: Categoria; observacao?: string; aliquotaIr?: number }) {

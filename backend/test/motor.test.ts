@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import ExcelJS from 'exceljs';
 import { calcularCarteira } from '../src/domain/carteira';
 import { calcularIR, CONFIG_IR_PADRAO } from '../src/domain/imposto';
-import { calcularProgressoMeta } from '../src/domain/metas';
-import { planejarMeta, simular } from '../src/domain/simulacao';
 import { Ativo, Movimentacao } from '../src/domain/types';
 import { classificarAtivo, separarProduto } from '../src/domain/classificacao';
 import { parseArquivoB3, parseNumero } from '../src/importer/b3-parser';
@@ -156,59 +154,6 @@ describe('IR por tipo de ativo', () => {
     expect(c.posicoes[0].lucroLiquidoNaoRealizado).toBeCloseTo(160);
   });
 
-  it('simulação traz IR e valor líquido por venda', () => {
-    const ctx = {
-      movimentacoes: [mov('2026-01-10', 'COMPRA', 'HGLG11', 10, 100), mov('2026-01-10', 'COMPRA', 'BOVA11', 10, 100)],
-      ativos: ativosIR, cotacoes: new Map<string, number>(), configIR: CONFIG_IR_PADRAO, meta: null, hoje: '2026-11-16',
-    };
-    const r = simular(ctx, [
-      { ticker: 'HGLG11', tipo: 'VENDA', quantidade: 10, preco: 120, data: '2026-11-16' },
-      { ticker: 'BOVA11', tipo: 'VENDA', quantidade: 10, preco: 110, data: '2026-11-16' },
-    ], 2026);
-    const fii = r.vendasSimuladas.find((v) => v.ticker === 'HGLG11')!;
-    const etf = r.vendasSimuladas.find((v) => v.ticker === 'BOVA11')!;
-    expect(fii.irEstimado).toBeCloseTo(40);
-    expect(fii.liquido).toBeCloseTo(1160);
-    expect(etf.irEstimado).toBeCloseTo(15);
-    expect(r.diferenca.irAno).toBeCloseTo(54.89, 1); // 55 menos o IRRF de 0,005% (R$ 0,115) abatido
-  });
-});
-
-describe('meta e simulação', () => {
-  const movs = [
-    mov('2026-01-05', 'COMPRA', 'PETR4', 1000, 30),
-    mov('2026-03-05', 'DIVIDENDO', 'PETR4', 1000, 1),
-  ];
-  const cot = new Map([['PETR4', 40]]);
-  const meta = { ano: 2026, valor: 10000, incluiProventos: true, incluiLucroRealizado: true, descontaIR: true };
-
-  it('progresso da meta', () => {
-    const c = calcularCarteira(movs, ativos, cot);
-    const p = calcularProgressoMeta(2026, meta, c, calcularIR(c.vendas, c.proventos), '2026-11-16');
-    expect(p.realizado).toBe(1000);
-    expect(p.faltante).toBe(9000);
-    expect(p.mesesRestantes).toBe(2);
-  });
-
-  it('simula venda isenta e compara cenários', () => {
-    const r = simular(
-      { movimentacoes: movs, ativos, cotacoes: cot, configIR: CONFIG_IR_PADRAO, meta, hoje: '2026-11-16' },
-      [{ ticker: 'PETR4', tipo: 'VENDA', quantidade: 400, preco: 40, data: '2026-11-16' }],
-      2026,
-    );
-    expect(r.diferenca.lucroRealizado).toBe(4000);
-    expect(r.diferenca.irAno).toBe(0);
-    expect(r.depois.apuracaoMeses[0].isentoAcoes).toBe(true);
-    expect(r.depois.posicoes[0].quantidade).toBe(600);
-  });
-
-  it('plano para meta respeita margem de isenção', () => {
-    const c = calcularCarteira(movs, ativos, cot);
-    const plano = planejarMeta(c, 0, 9000, CONFIG_IR_PADRAO);
-    expect(plano.planoIsento[0].quantidade).toBe(500); // 20.000 / 40
-    expect(plano.lucroPlanoIsento).toBe(5000);
-    expect(plano.faltanteAposPlano).toBe(4000);
-  });
 });
 
 describe('importação B3', () => {

@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import multer from 'multer';
-import { registrarSnapshotHoje } from '../services/carteira.service';
 import { importarArquivo } from '../services/importacao.service';
 import { importarCotahist } from '../services/cotahist.service';
 import { sincronizarB3, statusB3 } from '../services/b3Automatico.service';
@@ -36,7 +35,6 @@ importacaoRoutes.post('/', upload.single('arquivo'), async (req, res) => {
     throw new HttpError(400, msg); // erro de leitura/formato do arquivo
   }
   if (relatorio.status === 'IMPORTADO') {
-    await registrarSnapshotHoje().catch(() => undefined);
     // cenários copiados da carteira real recebem as movimentações novas (em segundo plano)
     void acompanharTodosClonesDaReal().catch((e) => console.error('Cenários que acompanham a carteira real:', e));
   }

@@ -239,7 +239,7 @@ async function tickersDeInteresse(): Promise<string[]> {
        UNION SELECT ticker FROM cotacoes UNION SELECT ticker FROM historico_cobertura UNION SELECT ticker FROM buscas_historico`,
     ),
     pool.query<RowDataPacket[]>(
-      `SELECT parametros AS j FROM estrategia_versoes UNION ALL SELECT config FROM backtests
+      `SELECT parametros AS j FROM estrategia_versoes
        UNION ALL SELECT config_backtest FROM carteiras_virtuais WHERE config_backtest IS NOT NULL`,
     ),
   ]);
@@ -2243,112 +2243,6 @@ export async function proposta(id: number) {
     };
   }).sort((a, b) => Math.abs(b.diferenca) - Math.abs(a.diferenca));
   return { cenario: det.carteira.nome, totalReal: round2(totalReal), itens };
-}
-
-/* ---------- Simulações de backtest salvas ---------- */
-
-export interface BacktestSalvo {
-  id: number;
-  nome: string;
-  descricao: string | null;
-  config: ConfigBacktest;
-  /** Data de início se rodasse agora (janelas como "6m" andam com o tempo). */
-  inicio: string | null;
-  ultimoResultado: ResumoBacktest | null;
-  atualizadoEm: string;
-}
-
-export interface ResumoBacktest {
-  rodadoEm: string;
-  inicio: string;
-  fim: string | null;
-  capitalInicial: number;
-  patrimonioFinal: number;
-  com: number | null;
-  sem: number | null;
-  cdi: number | null;
-  drawdown: number | null;
-}
-
-function linhaBacktest(r: RowDataPacket): BacktestSalvo {
-  const config = json<ConfigBacktest>(r.config)!;
-  let inicio: string | null = null;
-  try {
-    inicio = resolverInicio(config);
-  } catch {
-    inicio = null;
-  }
-  return { id: r.id, nome: r.nome, descricao: r.descricao, config, inicio, ultimoResultado: json<ResumoBacktest>(r.ultimo_resultado), atualizadoEm: String(r.atualizado_em) };
-}
-
-export async function listarBacktests(): Promise<BacktestSalvo[]> {
-  const [rows] = await pool.query<RowDataPacket[]>('SELECT * FROM backtests ORDER BY nome');
-  return rows.map(linhaBacktest);
-}
-
-async function buscarBacktest(id: number): Promise<BacktestSalvo> {
-  const [rows] = await pool.query<RowDataPacket[]>('SELECT * FROM backtests WHERE id = ?', [id]);
-  if (!rows[0]) throw erro(404, 'Simulação não encontrada.');
-  return linhaBacktest(rows[0]);
-}
-
-export async function salvarBacktest(d: { nome: string; descricao?: string | null; config: ConfigBacktest }, id?: number) {
-  resolverInicio(d.config); // valida a data
-  const [dup] = await pool.query<RowDataPacket[]>('SELECT id FROM backtests WHERE nome = ? AND id <> ?', [d.nome, id ?? 0]);
-  if (dup.length) throw erro(409, `Já existe uma simulação chamada "${d.nome}".`);
-  if (id) {
-    const [r] = await pool.query<ResultSetHeader>(
-      'UPDATE backtests SET nome = ?, descricao = ?, config = ?, ultimo_resultado = NULL WHERE id = ?',
-      [d.nome, d.descricao ?? null, JSON.stringify(d.config), id],
-    );
-    if (!r.affectedRows) throw erro(404, 'Simulação não encontrada.');
-    return buscarBacktest(id);
-  }
-  const [r] = await pool.query<ResultSetHeader>('INSERT INTO backtests (nome, descricao, config) VALUES (?,?,?)', [d.nome, d.descricao ?? null, JSON.stringify(d.config)]);
-  return buscarBacktest(r.insertId);
-}
-
-export async function excluirBacktest(id: number) {
-  await pool.query('DELETE FROM backtests WHERE id = ?', [id]);
-}
-
-/** Roda uma simulação salva até o último pregão e guarda o resumo para a lista. */
-export async function simularBacktestSalvo(id: number) {
-  const b = await buscarBacktest(id);
-  const r = await backtest({ ...b.config, inicio: resolverInicio(b.config) });
-  const resumo: ResumoBacktest = {
-    rodadoEm: new Date().toISOString(), inicio: r.inicio, fim: r.fim, capitalInicial: r.capitalInicial, patrimonioFinal: r.patrimonioFinal,
-    com: r.comEstrategias.metricas?.rentabilidade ?? null, sem: r.semEstrategias.metricas?.rentabilidade ?? null,
-    cdi: r.comEstrategias.metricas?.cdiPeriodo ?? null, drawdown: r.comEstrategias.metricas?.drawdownMaximo ?? null,
-  };
-  await pool.query('UPDATE backtests SET ultimo_resultado = ? WHERE id = ?', [JSON.stringify(resumo), id]);
-  return { ...r, backtestId: id, nome: b.nome };
-}
-
-/**
- * Transforma a simulação num cenário: mesma partida na mesma data, mesmas estratégias desde o início.
- * O cenário refaz o período até hoje e daí em diante segue sendo acompanhado a cada pregão.
- */
-export async function cenarioDeBacktest(d: { config: ConfigBacktest; nome: string; descricao?: string | null }) {
-  const inicio = resolverInicio(d.config);
-  if (Object.keys(d.config.parametros ?? {}).length) {
-    const prepTeste = await prepararBacktest({ ...d.config, inicio }, ESPERA_ATIVO_NOVO_MS);
-    if (prepTeste.versoes.some((v) => v.ajustada)) {
-      throw erro(400, 'Há parâmetros ajustados só na simulação. Salve-os na estratégia ("Salvar na estratégia") antes de virar cenário.');
-    }
-  }
-  const prep = await prepararBacktest({ ...d.config, inicio }, ESPERA_ATIVO_NOVO_MS);
-  const ops = prep.ops0.map(({ id: _id, ...o }) => o);
-  const id = await gravarNovaCarteira(
-    {
-      nome: d.nome, descricao: d.descricao ?? null, origem: ['REAL', 'CENARIO'].includes(d.config.partida) ? 'CLONE' : 'ZERADA',
-      dataInicio: inicio, caixaPctCdi: prep.caixaPct, custoOperacaoPct: prep.custoPct, carenciaVendaDias: prep.carencia, valorMinimoOperacao: prep.valorMinimo,
-    },
-    ops, prep.versoes.map((v) => v.id as number),
-    new Map(prep.versoes.filter((v) => v.fatia).map((v) => [v.id as number, v.fatia as ConfigFatia])),
-  );
-  const execucao = prep.versoes.length ? await executar(id, hojeISO()) : null;
-  return { id, avisos: prep.avisos, execucao };
 }
 
 /**

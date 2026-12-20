@@ -1,7 +1,6 @@
 import type { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { pool } from '../db/pool';
 import { ConfigIR, CONFIG_IR_PADRAO } from '../domain/imposto';
-import { Meta } from '../domain/metas';
 import { Ativo, Categoria, Movimentacao, TipoAtivo } from '../domain/types';
 import { hojeISO } from '../domain/util';
 
@@ -235,54 +234,6 @@ export async function listarHistoricoCotacoes(tickers?: string[]): Promise<Map<s
     juntar(rows);
   }
   return mapa;
-}
-
-/* ---------- Histórico de patrimônio ---------- */
-
-export async function salvarSnapshotPatrimonio(data: string, valorMercado: number, custo: number) {
-  await pool.query(
-    'INSERT INTO patrimonio_historico (data, valor_mercado, custo) VALUES (?,?,?) ON DUPLICATE KEY UPDATE valor_mercado = VALUES(valor_mercado), custo = VALUES(custo)',
-    [data, valorMercado, custo],
-  );
-}
-
-export async function listarSnapshotsPatrimonio() {
-  const [rows] = await pool.query<RowDataPacket[]>('SELECT data, valor_mercado AS valorMercado, custo FROM patrimonio_historico ORDER BY data');
-  return rows as { data: string; valorMercado: number; custo: number }[];
-}
-
-/* ---------- Metas ---------- */
-
-const mapMeta = (r: RowDataPacket): Meta => ({
-  ano: r.ano,
-  valor: Number(r.valor),
-  incluiProventos: !!r.inclui_proventos,
-  incluiLucroRealizado: !!r.inclui_lucro_realizado,
-  descontaIR: !!r.desconta_ir,
-  descricao: r.descricao,
-});
-
-export async function buscarMeta(ano: number): Promise<Meta | null> {
-  const [rows] = await pool.query<RowDataPacket[]>('SELECT * FROM metas WHERE ano = ?', [ano]);
-  return rows[0] ? mapMeta(rows[0]) : null;
-}
-
-export async function listarMetas(): Promise<Meta[]> {
-  const [rows] = await pool.query<RowDataPacket[]>('SELECT * FROM metas ORDER BY ano DESC');
-  return rows.map(mapMeta);
-}
-
-export async function salvarMeta(m: Meta) {
-  await pool.query(
-    `INSERT INTO metas (ano, valor, inclui_proventos, inclui_lucro_realizado, desconta_ir, descricao) VALUES (?,?,?,?,?,?)
-     ON DUPLICATE KEY UPDATE valor=VALUES(valor), inclui_proventos=VALUES(inclui_proventos),
-       inclui_lucro_realizado=VALUES(inclui_lucro_realizado), desconta_ir=VALUES(desconta_ir), descricao=VALUES(descricao)`,
-    [m.ano, m.valor, m.incluiProventos, m.incluiLucroRealizado, m.descontaIR, m.descricao ?? null],
-  );
-}
-
-export async function excluirMeta(ano: number) {
-  await pool.query('DELETE FROM metas WHERE ano = ?', [ano]);
 }
 
 /* ---------- Configurações de IR ---------- */

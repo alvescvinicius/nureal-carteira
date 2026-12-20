@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { classificarAtivo } from '../domain/classificacao';
 import { CATEGORIAS, TIPOS_ATIVO } from '../domain/types';
-import { calcularTudo, registrarSnapshotHoje } from '../services/carteira.service';
+import { calcularTudo } from '../services/carteira.service';
 import { atualizarCotacoes, atualizarCotacoesSeAntigas, statusCotacoes } from '../services/cotacoes.service';
 import * as repo from '../services/repositorio';
 import { validar } from './http';
@@ -27,7 +27,6 @@ const ativoSchema = z.object({
 cadastrosRoutes.put('/ativos/:ticker', async (req, res) => {
   const dados = validar(ativoSchema, req.body);
   await repo.salvarAtivo(String(req.params.ticker).toUpperCase(), dados as never);
-  if (dados.ignorado !== undefined) await registrarSnapshotHoje();
   res.json((await repo.listarAtivos()).get(String(req.params.ticker).toUpperCase()));
 });
 
@@ -39,7 +38,6 @@ cadastrosRoutes.get('/cotacoes', async (_req, res) => {
 cadastrosRoutes.put('/cotacoes/:ticker', async (req, res) => {
   const { preco } = validar(z.object({ preco: z.number().positive() }), req.body);
   await repo.salvarCotacao(String(req.params.ticker).toUpperCase(), preco);
-  await registrarSnapshotHoje();
   res.json({ ticker: req.params.ticker, preco });
 });
 

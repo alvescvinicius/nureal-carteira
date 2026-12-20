@@ -1,4 +1,4 @@
-# Carteira B3 — acompanhamento, IR e simulações
+# Carteira B3 — acompanhamento, IR e laboratório de estratégias
 
 - `backend/`  Node + TypeScript + Express + MySQL (pronto e testado)
 - `frontend/` Angular
@@ -39,10 +39,10 @@ ETFs distintos de FIIs (lista de ETFs conhecidos; corrija o tipo de qualquer ati
 
 **Avisos de histórico incompleto:** venda maior que a posição conhecida (compra anterior ao período exportado,
 conversão de ticker como JBSS3 -> JBSS32, etc.) tem a parte sem custo tratada como *lucro zero* — nunca como lucro
-integral — e aparece em `avisos` no `/api/dashboard`. Complete com um lançamento manual (`POST /api/movimentacoes`).
+integral — e aparece em `avisos` no `/api/carteira` (botão "Avisos do histórico" na Carteira). Complete com um lançamento manual (`POST /api/movimentacoes`).
 
-Principais endpoints (carteira real): `/api/dashboard`, `/api/carteira[/:ticker]`, `/api/ir?ano=`, `/api/metas/:ano`,
-`/api/simulacao` (POST), `/api/simulacao/plano-meta`, `/api/cotacoes`, `/api/movimentacoes`.
+Principais endpoints (carteira real): `/api/carteira[/:ticker]`, `/api/evolucao`, `/api/ir?ano=`, `/api/cotacoes`,
+`/api/movimentacoes`, `/api/importacoes`.
 
 > O IR é uma **estimativa** (15% ações/ETF/BDR, 20% FII e day trade, isenção de R$ 20 mil/mês só em ações, compensação de prejuízo por classe, IRRF, DARF mínimo de R$ 10, alerta da Lei 15.270 para dividendos > R$ 50 mil/mês por empresa). Confira com seu informe/contador.
 
@@ -82,10 +82,6 @@ Telas **Laboratório** e **Comparador** no menu. Nada aqui mexe na carteira real
   conferir num gráfico de cotações), além de saltos de mais de 12% num dia e faltas de cotação por 3+ pregões.
   Fechamentos oficiais são buscados de novo uma vez por dia (corrige dias sem cotação e preços do meio do pregão) e o
   CDI vem do Banco Central (SGS 12, grátis, sem limite de período; a brapi fica de reserva).
-- **Backtest (tela própria, menu "Backtest")**: monte uma simulação sem criar cenário — carteira montada (ativos e %
-  de um capital), carteira real na data, posições de um cenário ou só capital em caixa; estratégias opcionais; período
-  "últimos 1m/3m/6m/1a/2a/3a/5a" (a janela anda com o tempo) ou data fixa, sempre até o último pregão. Salve, rode de
-  novo, compare várias lado a lado e, se quiser, "Virar cenário" (passa a ser acompanhado a cada pregão).
 - **Estratégia** = regras com parâmetros: Buy and Hold, Rebalanceamento (banda/mensal/trimestral), Compra em quedas,
   Venda escalonada (degraus sobre o preço médio, reinício e recompra opcionais), Realizar o que passar do CDI e Sair na
   queda do pico / voltar na subida do fundo, **Força da queda e da alta** (compra ou realiza quando a variação em N pregões é

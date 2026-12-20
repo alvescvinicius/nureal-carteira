@@ -9,9 +9,6 @@ import { authRoutes, exigirLogin } from './routes/auth.routes';
 import { importacaoRoutes } from './routes/importacao.routes';
 import { irRoutes } from './routes/ir.routes';
 import { laboratorioRoutes } from './routes/laboratorio.routes';
-import { metasRoutes } from './routes/metas.routes';
-import { rendaFixaRoutes } from './routes/rendaFixa.routes';
-import { simulacaoRoutes } from './routes/simulacao.routes';
 
 export function criarApp() {
   const app = express();
@@ -31,9 +28,6 @@ export function criarApp() {
   app.use('/api/importacoes', importacaoRoutes);
   app.use('/api', carteiraRoutes);
   app.use('/api', irRoutes);
-  app.use('/api/metas', metasRoutes);
-  app.use('/api/renda-fixa', rendaFixaRoutes);
-  app.use('/api/simulacao', simulacaoRoutes);
   app.use('/api/laboratorio', laboratorioRoutes);
   app.use('/api/fontes-cotacoes', fontesRoutes);
   app.use('/api', cadastrosRoutes);

@@ -1,5 +1,4 @@
 import { Router } from 'express';
-import { calcularCarteira } from '../domain/carteira';
 import { calcularTudo } from '../services/carteira.service';
 import * as repo from '../services/repositorio';
 import { anoQuery, HttpError, validar } from './http';
@@ -12,80 +11,8 @@ import { Posicao } from '../domain/types';
 import { amostrar } from '../domain/laboratorio';
 import { serieReal } from '../domain/serieReal';
 import { carregarPrecos } from '../services/laboratorio.service';
-import { idadeMaximaCotacao } from '../services/cotacoes.service';
 
 export const carteiraRoutes = Router();
-
-/**
- * Ativos "removidos da carteira" que têm movimentações. Removê-los tira os valores deles (e de conversões ligadas a
- * eles, como JBSS3 -> JBSS32) dos totais, do IR e das metas; o painel mostra o impacto para não esconder um resultado real.
- */
-function resultadosIgnorados(ctx: Awaited<ReturnType<typeof calcularTudo>>['ctx'], atual: { valorMercado: number; lucroRealizado: number; proventos: number }) {
-  const comMov = new Set(ctx.movimentacoes.map((m) => m.ticker));
-  const tickers = [...ctx.ativos.values()].filter((a) => a.ignorado && comMov.has(a.ticker)).map((a) => a.ticker).sort();
-  if (!tickers.length) return null;
-  const todos = new Map([...ctx.ativos].map(([t, a]) => [t, { ...a, ignorado: false }]));
-  const sem = calcularCarteira(ctx.movimentacoes, todos, ctx.cotacoes).totais;
-  return {
-    tickers,
-    impacto: {
-      valorMercado: round2(sem.valorMercado - atual.valorMercado),
-      lucroRealizado: round2(sem.lucroRealizado - atual.lucroRealizado),
-      proventos: round2(sem.proventos - atual.proventos),
-    },
-  };
-}
-
-/** Data da cotação mais antiga entre as posições abertas de renda variável e se ela já está velha. */
-async function situacaoCotacoes(posicoes: Posicao[]) {
-  const rv = posicoes.filter((p) => ['ACAO', 'FII', 'ETF', 'BDR'].includes(p.tipo));
-  if (!rv.length) return null;
-  const idades = await repo.idadeCotacoes();
-  const limite = idadeMaximaCotacao();
-  const comCot = rv.map((p) => ({ ticker: p.ticker, c: idades.get(p.ticker) })).filter((x) => x.c);
-  const maisAntiga = comCot.sort((a, b) => b.c!.idadeSegundos - a.c!.idadeSegundos)[0];
-  return {
-    maisAntigaEm: maisAntiga?.c?.atualizadoEm ?? null,
-    desatualizadas: comCot.filter((x) => x.c!.idadeSegundos > limite).map((x) => x.ticker),
-    semCotacao: rv.filter((p) => !idades.has(p.ticker)).map((p) => p.ticker),
-  };
-}
-
-carteiraRoutes.get('/dashboard', async (req, res) => {
-  const ano = validar(anoQuery, req.query.ano);
-  const { carteira, ir, meta, ano: anoRef, ctx } = await calcularTudo(ano);
-  const prefixo = String(anoRef);
-
-  const alocacao: Record<string, number> = {};
-  for (const p of carteira.posicoes) alocacao[p.tipo] = round2((alocacao[p.tipo] ?? 0) + p.valorMercado);
-
-  const irAno = ir.meses.filter((m) => m.mes.startsWith(prefixo));
-  const mesAtual = ctx.hoje.slice(0, 7);
-  const apuracaoMesAtual = ir.meses.find((m) => m.mes === mesAtual) ?? null;
-
-  res.json({
-    ano: anoRef,
-    totais: carteira.totais,
-    rentabilidadeNaoRealizada: carteira.totais.custo > 0 ? carteira.totais.lucroNaoRealizado / carteira.totais.custo : 0,
-    meta,
-    ir: {
-      devidoAno: round2(irAno.reduce((s, m) => s + m.impostoTotal, 0)),
-      darfsAno: irAno.filter((m) => m.darf > 0).map((m) => ({ mes: m.mes, valor: m.darf, vencimento: m.vencimentoDarf })),
-      vendasAcoesMesAtual: apuracaoMesAtual?.vendasAcoes ?? 0,
-      margemIsencaoMesAtual: apuracaoMesAtual?.margemIsencao ?? ctx.configIR.limiteIsencaoAcoes,
-      prejuizoAcumulado: apuracaoMesAtual
-        ? { comum: apuracaoMesAtual.prejuizoAcumuladoComum, fii: apuracaoMesAtual.prejuizoAcumuladoFII, dayTrade: apuracaoMesAtual.prejuizoAcumuladoDT }
-        : null,
-    },
-    alocacao,
-    topPosicoes: carteira.posicoes.slice(0, 8),
-    semCotacao: carteira.posicoes.filter((p) => p.cotacao === null && !['TESOURO', 'RENDA_FIXA'].includes(p.tipo)).map((p) => p.ticker),
-    avisos: carteira.avisos.slice(0, 50),
-    totalAvisos: carteira.avisos.length,
-    ignorados: resultadosIgnorados(ctx, carteira.totais),
-    cotacoes: await situacaoCotacoes(carteira.posicoes),
-  });
-});
 
 /**
  * Patrimônio dia a dia calculado na hora (operações ativas × fechamentos do histórico de cotações). Não usa fotografias
@@ -215,14 +142,14 @@ carteiraRoutes.get('/carteira/:ticker', async (req, res) => {
 
 carteiraRoutes.get('/proventos', async (req, res) => {
   const ano = validar(anoQuery, req.query.ano);
-  const { carteira } = await calcularTudo(ano);
+  const { carteira } = await calcularTudo();
   const lista = carteira.proventos.filter((p) => !ano || p.mes.startsWith(String(ano)));
   res.json(lista.sort((a, b) => b.data.localeCompare(a.data)));
 });
 
 carteiraRoutes.get('/vendas', async (req, res) => {
   const ano = validar(anoQuery, req.query.ano);
-  const { carteira } = await calcularTudo(ano);
+  const { carteira } = await calcularTudo();
   const lista = carteira.vendas.filter((v) => !ano || v.mes.startsWith(String(ano)));
   res.json(lista.sort((a, b) => b.data.localeCompare(a.data)));
 });
