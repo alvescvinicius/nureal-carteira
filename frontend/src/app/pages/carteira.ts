@@ -20,6 +20,12 @@ import { fotoDaCarteira, metricasDoPeriodo, noPeriodo } from '../core/contratos.
 type Coluna = keyof PosicaoPeriodo;
 
 const CHAVE_PERIODO = 'carteira-periodo';
+const CHAVE_ABA = 'carteira-aba';
+type AbaCarteira = 'carteira' | 'rentabilidade';
+function abaInicial(): AbaCarteira {
+  const a = new URLSearchParams(location.search).get('aba') ?? localStorage.getItem(CHAVE_ABA);
+  return a === 'rentabilidade' ? 'rentabilidade' : 'carteira';
+}
 const IDS_PERIODO: PeriodoId[] = ['mes', 'mes_anterior', '3m', 'ano', 'total'];
 const LEGENDA_PERIODO: Record<PeriodoId, string> = { mes: 'no mês', mes_anterior: 'no mês anterior', '3m': 'em 3 meses', ano: 'no ano', total: 'desde o início' };
 function periodoInicial(): PeriodoId {
@@ -57,6 +63,18 @@ function periodoInicial(): PeriodoId {
     <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
 
     @if (res.value(); as r) {
+      <div class="barra-abas">
+        <nav class="abas-linha" role="tablist">
+          @for (a of abas; track a.id) {
+            <button type="button" role="tab" [class.ativa]="aba() === a.id" [attr.aria-selected]="aba() === a.id" (click)="trocarAba(a.id)">{{ a.rotulo }}</button>
+          }
+        </nav>
+      </div>
+
+      @if (aba() === 'rentabilidade') {
+        <!-- Rentabilidade: por período, mês a mês e ano a ano, por ativo -->
+        <app-rentabilidade serie="real" />
+      } @else {
       <div class="topo-carteira">
         <!-- 1. Patrimônio: foto de hoje, não muda com o período -->
         @if (foto(); as f) {
@@ -92,10 +110,9 @@ function periodoInicial(): PeriodoId {
             }
           }
           <details class="graficos" [open]="graficosAbertos()" (toggle)="graficosAbertos.set($any($event.target).open)">
-            <summary>Evolução e rentabilidade</summary>
+            <summary>Evolução do patrimônio</summary>
             @if (graficosAbertos()) {
               <app-evolucao-patrimonio [inicio]="r.periodo.inicio" [fim]="r.periodo.fim" [rotulo]="legendaPeriodo()" />
-              <app-rentabilidade serie="real" />
             }
           </details>
         </section>
@@ -276,6 +293,7 @@ function periodoInicial(): PeriodoId {
 
       <!-- 4. Execução: sempre o próximo pregão -->
       <app-execucao-card class="execucao-carteira" />
+      }
 
       @if (folha() === 'filtro') {
         <app-folha titulo="Filtrar ativos" (fechar)="folha.set(null)">
@@ -373,6 +391,15 @@ export class CarteiraPage {
   protected readonly cls = sinalClasse;
 
   protected readonly tipo = signal<TipoAtivo | 'TODOS'>('TODOS');
+  /** Aba da Carteira: vem da URL (/carteira?aba=rentabilidade) ou da última escolha. */
+  protected readonly abas: Opcao<AbaCarteira>[] = [{ id: 'carteira', rotulo: 'Carteira' }, { id: 'rentabilidade', rotulo: 'Rentabilidade' }];
+  protected readonly aba = signal<AbaCarteira>(abaInicial());
+  protected trocarAba(a: AbaCarteira) {
+    this.aba.set(a);
+    localStorage.setItem(CHAVE_ABA, a);
+    void this.router.navigate([], { queryParams: { aba: a === 'carteira' ? null : a }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
   /** Período do card Desempenho: vem da URL (/carteira?periodo=3m) ou da última escolha. */
   protected readonly periodo = signal<PeriodoId>(periodoInicial());
   protected trocarPeriodo(p: PeriodoId) {
