@@ -312,7 +312,7 @@ const ESPERA_MS = 800;
                     <label class="check"><input type="radio" [name]="'modo-' + i.versaoId" [checked]="i.modo === 'estrategia'" (change)="escolherModo(i.versaoId, 'estrategia')" [disabled]="!i.ativa" />
                       <span>Usar só neste cenário<small>Parâmetros aplicados ficam nesta associação</small></span></label>
                     <label class="check"><input type="radio" [name]="'modo-' + i.versaoId" [checked]="i.modo === 'copia'" (change)="escolherModo(i.versaoId, 'copia')" />
-                      <span>Numa cópia só para este cenário<small>Cria uma estratégia nova (ativa){{ i.acao === 'alterar' ? ' e troca E' + i.id + ' por ela aqui' : '' }}; E{{ i.id }} não muda</small></span></label>
+                      <span>Numa cópia só para este cenário<small>Cria uma estratégia nova (ativa); E{{ i.id }} não muda</small></span></label>
                   </fieldset>
                 } @else { <p class="pequeno suave">{{ i.acao === 'alterar' ? 'Parâmetros aplicados só neste cenário.' : i.destino }}</p> }
               </li>

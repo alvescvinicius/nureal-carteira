@@ -12,7 +12,6 @@ import { FolhaComponent } from '../ui/folha.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
 import { RentabilidadeComponent } from '../shared/rentabilidade.component';
 import { ParametrosComponent } from '../shared/parametros.component';
-import { ExplicacaoComponent } from '../shared/explicacao.component';
 import { BacktestComponent } from '../shared/backtest.component';
 import { FatiaComponent, FatiaForm, fatiaDoForm, formDaFatia, SEM_FATIA } from '../shared/fatia.component';
 import { fmtBRL, FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
@@ -25,7 +24,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
 
 @Component({
   selector: 'app-cenario',
-  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, GraficoComponent, RentabilidadeComponent, ParametrosComponent, ExplicacaoComponent, BacktestComponent, FatiaComponent, EvolucaoAtivosComponent, ResultadoAtivosComponent, PrecosOperacoesComponent, ...FORMATOS],
+  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, GraficoComponent, RentabilidadeComponent, ParametrosComponent, BacktestComponent, FatiaComponent, EvolucaoAtivosComponent, ResultadoAtivosComponent, PrecosOperacoesComponent, ...FORMATOS],
   template: `
     <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
     @if (res.value(); as v) {

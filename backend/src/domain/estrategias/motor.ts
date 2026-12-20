@@ -332,7 +332,9 @@ export function executarEstrategias(a: {
       const escondidos = tickersEstacionados(e.id);
       // Uma restrição de compra não impede regras de saída de avaliar ativos já mantidos.
       const params = { ...(e.params as Record<string, unknown>) };
-      if (Array.isArray(params.ativos)) params.ativos = [...new Set([...(params.ativos as string[]), ...livro.posicoes.keys(), ...(e.ativosCompra ?? [])])];
+      if (e.ativosCompra !== null && Array.isArray(params.ativos)) {
+        params.ativos = [...new Set([...(params.ativos as string[]), ...livro.posicoes.keys(), ...e.ativosCompra])];
+      }
       const ctx: ContextoDecisao = {
         data: d,
         caixa: caixaLivre(d, e.id) + valorEstacionado(d, e.id),
