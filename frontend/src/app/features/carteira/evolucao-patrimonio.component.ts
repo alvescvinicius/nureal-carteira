@@ -56,7 +56,7 @@ const etiquetaFinal: Plugin<'line'> = {
         <h2>Evolução do patrimônio</h2>
         @if (resumo(); as r) {
           <p class="pequeno suave">
-            <b [class]="cls(r.variacao)">{{ r.variacao | brl: true }} ({{ r.pct | pct: true }})</b> {{ rotulo() }}
+            <b [class]="cls(r.variacao)">{{ r.variacao | brl: true }} ({{ r.pct | pct: true }})</b> {{ rotulo() }} · com aportes e retiradas
           </p>
         }
       </div>

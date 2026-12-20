@@ -11,7 +11,7 @@ import { EstadoComponent } from '../ui/estado.component';
 import { FolhaComponent } from '../ui/folha.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
 import { fmtBRL, FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
-import { CORES, GraficoComponent } from '../shared/grafico.component';
+import { CORES, eixoPct, GraficoComponent } from '../shared/grafico.component';
 import { GRAFICO, PALETA_EXTRA } from '../core/tema';
 
 /** Carteira real sempre escura e mais grossa; demais séries com cores que não se repetem tão cedo. */
@@ -305,7 +305,7 @@ export class ComparadorPage {
         plugins: {
           tooltip: this.dica(v, datas, valores),
         },
-        scales: { x: { ticks: { maxTicksLimit: 10 } }, y: { ticks: { callback: (x: string | number) => `${Number(x).toFixed(1).replace('.', ',')}%` } } },
+        scales: { x: { ticks: { maxTicksLimit: 10 } }, y: { ticks: { callback: eixoPct } } },
         ...(matchMedia('(max-width: 860px)').matches ? { plugins: { legend: { display: false }, tooltip: this.dica(v, datas, valores) } } : {}),
       },
     };

@@ -16,19 +16,22 @@ export class AuthService {
   private readonly http = inject(HttpClient);
   readonly estado = signal<EstadoLogin | null>(null);
 
-  async carregar(forcar = false): Promise<EstadoLogin> {
+  private pedido: Promise<EstadoLogin> | null = null;
+
+  /** Quem está logado. Chamadas ao mesmo tempo (guarda da rota e telas) compartilham um único pedido. */
+  carregar(forcar = false): Promise<EstadoLogin> {
     const e = this.estado();
-    if (e && !forcar) return e;
-    try {
-      const novo = await firstValueFrom(this.http.get<EstadoLogin>(`${API}/auth/eu`));
-      this.estado.set(novo);
-      return novo;
-    } catch {
-      // backend fora do ar: deixa a tela mostrar o erro normal
-      const padrao = { exigido: false, usuario: null };
-      this.estado.set(padrao);
-      return padrao;
-    }
+    if (e && !forcar) return Promise.resolve(e);
+    if (this.pedido && !forcar) return this.pedido;
+    const pedido = firstValueFrom(this.http.get<EstadoLogin>(`${API}/auth/eu`))
+      .catch(() => ({ exigido: false, usuario: null }) as EstadoLogin) // backend fora do ar: deixa a tela mostrar o erro normal
+      .then((novo) => {
+        if (this.pedido === pedido) this.pedido = null;
+        this.estado.set(novo);
+        return novo;
+      });
+    this.pedido = pedido;
+    return pedido;
   }
 
   async entrar(usuario: string, senha: string) {

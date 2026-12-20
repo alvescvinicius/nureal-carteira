@@ -15,7 +15,7 @@ import { ExplicacaoComponent } from '../shared/explicacao.component';
 import { BacktestComponent } from '../shared/backtest.component';
 import { FatiaComponent, FatiaForm, fatiaDoForm, formDaFatia, SEM_FATIA } from '../shared/fatia.component';
 import { fmtBRL, FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
-import { CORES, GraficoComponent } from '../shared/grafico.component';
+import { CORES, eixoPct, GraficoComponent } from '../shared/grafico.component';
 import { baixarArquivo, Coluna, copiarTexto, dataBr as dataTxt, nomeArquivo, numBr, tabelaCSV, tabelaTSV } from '../shared/exportar';
 import { EvolucaoAtivosComponent, indiceBase, PrecosOperacoesComponent, recortarPeriodo, ResultadoAtivosComponent } from '../shared/evolucao-ativos.component';
 
@@ -901,7 +901,7 @@ export class CenarioPage {
         },
         scales: {
           x: { ticks: { maxTicksLimit: 8 } },
-          y: { position: 'left' as const, ticks: { callback: (x: string | number) => `${Number(x).toFixed(1).replace('.', ',')}%` } },
+          y: { position: 'left' as const, ticks: { callback: eixoPct } },
         },
       },
     };

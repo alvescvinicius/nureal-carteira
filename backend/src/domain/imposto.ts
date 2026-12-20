@@ -96,7 +96,24 @@ export interface ResultadoIR {
   alertasDividendos: AlertaDividendo[];
 }
 
-/** Último dia útil (seg-sex, sem feriados) do mês seguinte ao de apuração. */
+/** Domingo de Páscoa (algoritmo de Meeus/Butcher), em UTC. */
+function pascoa(ano: number): Date {
+  const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  return new Date(Date.UTC(ano, Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1));
+}
+
+/** Dias sem expediente bancário: feriados nacionais, Carnaval, Sexta-feira Santa, Corpus Christi e 31/12. */
+export function feriadosBancarios(ano: number): Set<string> {
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const p = pascoa(ano).getTime();
+  const rel = (dias: number) => iso(new Date(p + dias * 86_400_000));
+  const fixos = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25', '12-31'].map((md) => `${ano}-${md}`);
+  return new Set([...fixos, rel(-48), rel(-47), rel(-2), rel(60)]);
+}
+
+/** Último dia útil (seg-sex, sem feriados bancários) do mês seguinte ao de apuração. */
 export function vencimentoDarf(mes: string): string {
   let [y, m] = mes.split('-').map(Number);
   m += 1;
@@ -104,8 +121,9 @@ export function vencimentoDarf(mes: string): string {
     m = 1;
     y++;
   }
+  const feriados = feriadosBancarios(y);
   const d = new Date(Date.UTC(y, m, 0)); // último dia do mês m
-  while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() - 1);
+  while (d.getUTCDay() === 0 || d.getUTCDay() === 6 || feriados.has(d.toISOString().slice(0, 10))) d.setUTCDate(d.getUTCDate() - 1);
   return d.toISOString().slice(0, 10);
 }
 

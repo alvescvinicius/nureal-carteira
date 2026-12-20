@@ -2,7 +2,6 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { env } from '../config/env';
 import * as repo from './repositorio';
-import { registrarSnapshotHoje } from './carteira.service';
 import { salvarCdi } from './rendaFixa.service';
 import { Fonte, fontesPara, temFonte, tokenDe } from './fontes.service';
 import { cotacaoYahoo, ErroYahooGeral, historicoYahoo } from './yahoo';
@@ -347,7 +346,6 @@ export async function atualizarCotacoesBrapi(tickers: string[], fetchFn: Fetch =
   }
 
   await Promise.all(Array.from({ length: Math.min(CONCORRENCIA, lotes.length) }, trabalhador));
-  if (resultado.atualizadas.length) await registrarSnapshotHoje();
   registrarErro(resultado.interrompidoPor ?? null);
   return resultado;
 }
@@ -360,7 +358,8 @@ function registrarErro(mensagem: string | null) {
 
 export async function statusCotacoes() {
   const todas = (await repo.listarCotacoesDetalhe()) as { fonte: string; atualizado_em: string }[];
-  const brapi = todas.filter((c) => c.fonte === 'brapi' || c.fonte === 'yahoo').map((c) => c.atualizado_em).sort();
+  // Qualquer fonte automática (brapi, Yahoo, bolsai…); só o preço digitado à mão não conta
+  const brapi = todas.filter((c) => c.fonte !== 'manual').map((c) => c.atualizado_em).sort();
   return {
     tokenConfigurado: temFonte('cotacao'),
     fontes: fontesPara('cotacao').map((f) => f.nome),
@@ -492,7 +491,6 @@ export async function atualizarCotacoes(tickers: string[], fetchFn: Fetch = fetc
   }
   res.falhas = pendentes.map((t) => ({ ticker: t, erro: erroPorAtivo.get(t) ?? 'sem preço em nenhuma fonte' }));
   if (!res.atualizadas.length && gerais.length) res.interrompidoPor = gerais.join(' · ');
-  if (res.atualizadas.length) await registrarSnapshotHoje();
   registrarErro(res.interrompidoPor ?? null);
   return res;
 }

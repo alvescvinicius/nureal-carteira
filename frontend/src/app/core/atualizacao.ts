@@ -148,7 +148,8 @@ export const recarregarAposGravacao: HttpInterceptorFn = (req, next) => {
     !req.url.endsWith('/laboratorio/backtest') && // simulação: não grava nada
     !req.url.endsWith('/estrategias/explicar') && // só texto
     !req.url.endsWith('/laboratorio/otimizar') && // simulações em memória
-    !req.url.endsWith('/laboratorio/combinar'); // idem: recarregar aqui cancelava a busca que acabou de começar
+    !req.url.endsWith('/laboratorio/combinar') && // idem: recarregar aqui cancelava a busca que acabou de começar
+    !req.url.endsWith('/config-backtest'); // só lembra a última simulação do cenário: recarregar tudo a cada simulação refazia a tela inteira
   if (!grava) return next(req);
   const svc = inject(AtualizacaoService);
   return next(req).pipe(

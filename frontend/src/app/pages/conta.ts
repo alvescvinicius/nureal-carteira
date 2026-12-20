@@ -7,7 +7,7 @@ import { FontesCotacoesComponent } from '../shared/fontes-cotacoes.component';
   selector: 'app-conta',
   imports: [FontesCotacoesComponent],
   template: `
-    <header class="page-header"><div><h1>Configurações</h1><p class="suave">Entrou como <strong>{{ auth.estado()?.usuario }}</strong>.</p></div></header>
+    <header class="page-header"><div><h1>Configurações</h1>@if (auth.estado()?.usuario; as u) { <p class="suave">Entrou como <strong>{{ u }}</strong>.</p> }</div></header>
     <section class="card" style="max-width: 460px">
       <h2>Trocar senha</h2>
       <form (submit)="$event.preventDefault(); trocar()">

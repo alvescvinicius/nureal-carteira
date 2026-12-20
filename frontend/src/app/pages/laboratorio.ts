@@ -35,7 +35,7 @@ import { OrdensPregaoComponent } from '../features/carteira/ordens-pregao.compon
           <app-segmentos [opcoes]="periodos" [(valor)]="periodo" />
           <div class="ordem pequeno suave"><label for="ord">Ordenar por</label>
             <select id="ord" #ord (change)="ordem.set($any(ord.value))">
-              <option value="backtest" [selected]="ordem() === 'backtest'">Melhor backtest 12 meses</option>
+              <option value="backtest" [selected]="ordem() === 'backtest'">Melhor backtest</option>
               <option value="periodo" [selected]="ordem() === 'periodo'">Melhor rentabilidade no período</option>
               <option value="nome" [selected]="ordem() === 'nome'">Nome</option>
             </select>
@@ -258,7 +258,7 @@ export class LaboratorioPage {
     return linha && !linha.cobreJanela ? `desde ${c.dataInicio.split('-').reverse().join('/')}` : NOME_PERIODO[this.periodo()];
   }
 
-  /* ---- backtest 12 meses de cada cenário (para comparar) ---- */
+  /* ---- backtest de cada cenário (o mesmo da aba Backtest dele; padrão 12 meses) ---- */
   protected readonly backtests = recurso<BacktestAnual[]>(() => `${LAB}/carteiras/backtest-anual`);
   protected bt(id: number) {
     return this.backtests.value()?.find((b) => b.id === id) ?? null;
@@ -278,7 +278,9 @@ export class LaboratorioPage {
   }
   protected readonly melhorBacktest = computed(() => {
     const l = (this.backtests.value() ?? []).filter((b) => b.rentabilidade !== null && this.lista().some((c) => c.id === b.id && !c.arquivada));
-    return l.length > 1 ? l.reduce((a, b) => (b.rentabilidade! > a.rentabilidade! ? b : a)).id : null;
+    // Cada cenário simula o período da própria aba Backtest: só aponta "o melhor" quando todos usam a mesma janela
+    const janelas = new Set(l.map((b) => `${b.periodo}|${b.inicio}`));
+    return l.length > 1 && janelas.size === 1 ? l.reduce((a, b) => (b.rentabilidade! > a.rentabilidade! ? b : a)).id : null;
   });
   protected readonly ordem = signal<'backtest' | 'periodo' | 'nome'>((localStorage.getItem('lab.ordem') as 'backtest') ?? 'backtest');
   private readonly _guardaOrdem = effect(() => localStorage.setItem('lab.ordem', this.ordem()));

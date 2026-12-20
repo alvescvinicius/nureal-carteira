@@ -14,6 +14,12 @@ Chart.defaults.elements.line.cubicInterpolationMode = 'monotone';
 /** Paleta das séries (mesma ordem em todos os gráficos). */
 export const CORES = PALETA;
 
+/** Rótulo do eixo em %: com variações pequenas usa duas casas (com uma, "-0,1%" aparecia repetido no eixo). */
+export function eixoPct(v: string | number, _i: number, ticks: { value: number }[]): string {
+  const passo = ticks.length > 1 ? Math.abs(ticks[1].value - ticks[0].value) : 1;
+  return `${Number(v).toFixed(passo >= 0.1 - 1e-9 ? 1 : 2).replace('.', ',')}%`;
+}
+
 @Component({
   selector: 'app-grafico',
   template: `<div class="grafico" [style.height.px]="altura()"><canvas #canvas></canvas></div>`,
