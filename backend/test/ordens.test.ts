@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CenarioDaRegra, EstrategiaDaRegra, geraOrdens, regrasAtivas, statusDaRegra } from '../src/domain/ordens';
+import { CenarioComPendentes, CenarioDaRegra, EstrategiaDaRegra, geraOrdens, ordensQueCaem, regrasAtivas, statusDaRegra } from '../src/domain/ordens';
 
 const est = (o: Partial<EstrategiaDaRegra>): EstrategiaDaRegra => ({
   id: 1, estrategiaId: 1, nome: 'Rebalanceio', tipo: 'rebalanceamento', parametros: { alvo: 1 }, desde: '2026-01-02',
@@ -47,5 +47,30 @@ describe('regras ativas', () => {
   it('vários cenários promovidos ao mesmo tempo', () => {
     const r = regrasAtivas([cen({ id: 1, nome: 'B', estrategias: [est({ id: 1 })] }), cen({ id: 2, nome: 'A', estrategias: [est({ id: 2 })] })], codigo);
     expect(r.map((x) => x.scenarioName)).toEqual(['A', 'B']);
+  });
+});
+
+describe('ordens canceladas', () => {
+  const pend = (ticker: string) => ({ tipo: 'COMPRA' as const, ticker, quantidade: 2, motivo: 'abaixo do alvo' });
+  const cv = (o: Partial<CenarioComPendentes> = {}): CenarioComPendentes => ({
+    promovido: true, arquivada: false, processadoAte: '2026-12-18',
+    estrategias: [
+      { id: 1, ativa: true, memoria: { pendentes: [pend('WRLD11')] } },
+      { id: 2, ativa: true, memoria: { pendentes: [pend('IVVB11'), pend('NASD11')] } },
+      { id: 3, ativa: false, memoria: { pendentes: [pend('KNCR11')] } },
+    ],
+    ...o,
+  });
+
+  it('pega as confirmadas das estratégias que param', () => {
+    expect(ordensQueCaem(cv(), '2026-12-18', [2]).map((x) => x.ordem.ticker)).toEqual(['IVVB11', 'NASD11']);
+    expect(ordensQueCaem(cv(), '2026-12-18').map((x) => [x.estrategiaId, x.ordem.ticker])).toEqual([[1, 'WRLD11'], [2, 'IVVB11'], [2, 'NASD11']]);
+  });
+
+  it('ignora cenário não promovido, arquivado ou com pendentes antigas', () => {
+    expect(ordensQueCaem(cv({ promovido: false }), '2026-12-18')).toEqual([]);
+    expect(ordensQueCaem(cv({ arquivada: true }), '2026-12-18')).toEqual([]);
+    expect(ordensQueCaem(cv({ processadoAte: '2026-12-17' }), '2026-12-18')).toEqual([]);
+    expect(ordensQueCaem(cv({ processadoAte: null }), '2026-12-18')).toEqual([]);
   });
 });

@@ -76,3 +76,29 @@ export function regrasAtivas(cenarios: CenarioDaRegra[], codigo: (estrategiaId: 
     )
     .sort((a, b) => ordem[a.status] - ordem[b.status] || a.scenarioName.localeCompare(b.scenarioName) || a.name.localeCompare(b.name));
 }
+
+export interface OrdemPendente {
+  tipo: 'COMPRA' | 'VENDA' | 'APORTE';
+  ticker: string;
+  quantidade: number;
+  valor?: number;
+  motivo: string;
+}
+export interface CenarioComPendentes {
+  promovido: boolean;
+  arquivada: boolean;
+  processadoAte: string | null;
+  estrategias: { id: number; ativa: boolean; memoria: { pendentes?: OrdemPendente[] } | null }[];
+}
+
+/**
+ * Ordens confirmadas (estão na fila de Ordens agora) que deixam de valer quando as estratégias `ids`
+ * (ou todas, sem `ids`) param de decidir. Só contam cenários promovidos e já processados até o último pregão
+ * fechado: antes disso as pendentes são antigas e nem aparecem na fila.
+ */
+export function ordensQueCaem(cv: CenarioComPendentes, ultimoPregao: string, ids?: number[]): { estrategiaId: number; ordem: OrdemPendente }[] {
+  if (!geraOrdens(cv) || !cv.processadoAte || cv.processadoAte < ultimoPregao) return [];
+  return cv.estrategias
+    .filter((e) => e.ativa && (!ids || ids.includes(e.id)))
+    .flatMap((e) => (e.memoria?.pendentes ?? []).map((ordem) => ({ estrategiaId: e.id, ordem })));
+}

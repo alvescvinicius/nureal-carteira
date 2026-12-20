@@ -13,7 +13,7 @@ import {
 } from '../domain/laboratorio';
 import { RegistroRF, TituloRF } from '../domain/rendaFixa';
 import { movimentosReaisDepois, planoClone, prepararRendaFixa, RendaFixaManual, serieReal } from '../domain/serieReal';
-import { geraOrdens, regrasAtivas } from '../domain/ordens';
+import { geraOrdens, ordensQueCaem, regrasAtivas } from '../domain/ordens';
 import { hojeISO, round2 } from '../domain/util';
 import { conferirIndependente } from '../domain/verificacao';
 import { env } from '../config/env';
@@ -143,6 +143,21 @@ export async function listarCarteiras(incluirArquivadas = false): Promise<Cartei
 }
 
 const ativas = (cv: CarteiraVirtual) => cv.estrategias.filter((e) => e.ativa);
+
+/**
+ * Guarda como canceladas as ordens da fila (confirmadas para o próximo pregão) que deixam de valer porque
+ * as estratégias `ids` (ou todas) param de decidir neste cenário. Aparecem em Ordens › Executadas.
+ */
+async function registrarCanceladas(c: Conn, cv: CarteiraVirtual, causa: string, ids?: number[]) {
+  const caem = ordensQueCaem(cv, ultimoPregaoFechado(), ids);
+  if (!caem.length) return 0;
+  const hoje = hojeISO();
+  await c.query(
+    'INSERT INTO ordens_canceladas (carteira_id, cenario_estrategia_id, data, tipo, ticker, quantidade, valor, motivo, causa) VALUES ?',
+    [caem.map(({ estrategiaId, ordem: o }) => [cv.id, estrategiaId, hoje, o.tipo, o.ticker || null, o.quantidade, o.valor ?? null, o.motivo?.slice(0, 255) ?? null, causa])],
+  );
+  return caem.length;
+}
 /** Fatias de todas as estratégias do cenário (as desativadas continuam donas do que compraram). */
 const fatiasDo = (cv: CarteiraVirtual): Fatia[] =>
   cv.estrategias.flatMap((e) => (e.fatia ? [{ id: e.id, desde: e.desde, tipo: e.fatia.tipo, valor: e.fatia.valor }] : []));
@@ -395,6 +410,7 @@ export async function ativarEstrategia(id: number, ativa: boolean) {
       if (ativa) {
         await c.query('UPDATE cenario_estrategias SET ativa = 1, pausada_pela_estrategia = 0 WHERE id = ?', [ce.id]);
       } else {
+        await registrarCanceladas(c, await buscarCarteira(Number(ce.carteira_id), c), 'estratégia desativada', [Number(ce.id)]);
         const mem = json<MemoriaExecucao>(ce.memoria);
         await c.query('UPDATE cenario_estrategias SET ativa = 0, pausada_pela_estrategia = 1, memoria = ? WHERE id = ?', [
           mem ? JSON.stringify({ ...mem, pendentes: [] }) : null, ce.id,
@@ -766,7 +782,8 @@ export interface EdicaoCarteira {
  * A data de início não muda: o histórico do cenário está ancorado nela (para outra data, use o backtest).
  */
 export async function atualizarCarteira(id: number, d: EdicaoCarteira) {
-  await buscarCarteira(id);
+  const atual = await buscarCarteira(id);
+  if (d.arquivada && !atual.arquivada) await registrarCanceladas(pool, atual, 'cenário arquivado');
   if (d.nome) {
     const [dup] = await pool.query<RowDataPacket[]>('SELECT id FROM carteiras_virtuais WHERE nome = ? AND id <> ?', [d.nome, id]);
     if (dup.length) throw erro(409, `Já existe um cenário chamado "${d.nome}".`);
@@ -1106,6 +1123,7 @@ export async function listarRegrasAtivas() {
 export async function promoverCarteira(carteiraId: number, promovido: boolean) {
   const cv = await buscarCarteira(carteiraId);
   if (promovido && cv.arquivada) throw erro(400, 'Desarquive o cenário antes de promover.');
+  if (!promovido && cv.promovido) await registrarCanceladas(pool, cv, 'cenário parou de mandar ordens');
   await pool.query('UPDATE carteiras_virtuais SET promovido = ? WHERE id = ?', [promovido ? 1 : 0, carteiraId]);
   return { ...cv, promovido };
 }
@@ -1113,33 +1131,68 @@ export async function promoverCarteira(carteiraId: number, promovido: boolean) {
 /** Histórico das ordens que as estratégias executaram nos cenários promovidos, da mais recente para a mais antiga. */
 export async function ordensExecutadas(desde: string, limite = 500) {
   await pendentesSemTravar();
-  const [rows] = await pool.query<RowDataPacket[]>(
-    `SELECT o.id, o.carteira_id, o.data, o.tipo, o.ticker, o.quantidade, o.preco, o.valor, o.taxas, o.motivo,
-            cv.nome AS cenario, e.id AS estrategia_id, e.nome AS estrategia_nome
-     FROM operacoes_virtuais o
-     JOIN carteiras_virtuais cv ON cv.id = o.carteira_id AND cv.arquivada = 0 AND cv.promovido = 1
-     LEFT JOIN cenario_estrategias ce ON ce.id = o.cenario_estrategia_id
-     LEFT JOIN estrategia_versoes v ON v.id = ce.estrategia_versao_id
-     LEFT JOIN estrategias e ON e.id = v.estrategia_id
-     WHERE o.origem = 'ESTRATEGIA' AND o.data >= ?
-     ORDER BY o.data DESC, o.id DESC
-     LIMIT ?`,
-    [desde, limite],
-  );
-  return rows.map((r) => ({
+  const estrategiaDe = (r: RowDataPacket) => (r.estrategia_id ? rotulo({ estrategiaId: Number(r.estrategia_id), nome: String(r.estrategia_nome) }) : 'Estratégia');
+  const [[rows], [canc]] = await Promise.all([
+    pool.query<RowDataPacket[]>(
+      `SELECT o.id, o.carteira_id, o.data, o.tipo, o.ticker, o.quantidade, o.preco, o.valor, o.taxas, o.motivo,
+              cv.nome AS cenario, e.id AS estrategia_id, e.nome AS estrategia_nome
+       FROM operacoes_virtuais o
+       JOIN carteiras_virtuais cv ON cv.id = o.carteira_id AND cv.arquivada = 0 AND cv.promovido = 1
+       LEFT JOIN cenario_estrategias ce ON ce.id = o.cenario_estrategia_id
+       LEFT JOIN estrategia_versoes v ON v.id = ce.estrategia_versao_id
+       LEFT JOIN estrategias e ON e.id = v.estrategia_id
+       WHERE o.origem = 'ESTRATEGIA' AND o.data >= ?
+       ORDER BY o.data DESC, o.id DESC
+       LIMIT ?`,
+      [desde, limite],
+    ),
+    // Canceladas aparecem mesmo que o cenário tenha deixado de mandar ordens depois (foi justamente o motivo)
+    pool.query<RowDataPacket[]>(
+      `SELECT oc.id, oc.carteira_id, oc.data, oc.tipo, oc.ticker, oc.quantidade, oc.valor, oc.motivo, oc.causa,
+              cv.nome AS cenario, e.id AS estrategia_id, e.nome AS estrategia_nome
+       FROM ordens_canceladas oc
+       JOIN carteiras_virtuais cv ON cv.id = oc.carteira_id
+       LEFT JOIN cenario_estrategias ce ON ce.id = oc.cenario_estrategia_id
+       LEFT JOIN estrategia_versoes v ON v.id = ce.estrategia_versao_id
+       LEFT JOIN estrategias e ON e.id = v.estrategia_id
+       WHERE oc.data >= ?
+       ORDER BY oc.data DESC, oc.id DESC
+       LIMIT ?`,
+      [desde, limite],
+    ),
+  ]);
+  type Tipo = 'APORTE' | 'RETIRADA' | 'COMPRA' | 'VENDA' | 'PROVENTO';
+  const executadas = rows.map((r) => ({
     id: Number(r.id),
     cenarioId: Number(r.carteira_id),
     cenario: String(r.cenario),
-    estrategia: r.estrategia_id ? rotulo({ estrategiaId: Number(r.estrategia_id), nome: String(r.estrategia_nome) }) : 'Estratégia',
+    estrategia: estrategiaDe(r),
     data: dataStr(r.data)!,
-    tipo: r.tipo as 'APORTE' | 'RETIRADA' | 'COMPRA' | 'VENDA' | 'PROVENTO',
+    tipo: r.tipo as Tipo,
     ticker: r.ticker ? String(r.ticker) : null,
     quantidade: Number(r.quantidade),
     preco: r.preco === null ? null : Number(r.preco),
     valor: Number(r.valor),
     taxas: Number(r.taxas),
     motivo: r.motivo ? String(r.motivo) : null,
+    status: 'EXECUTADA' as const,
   }));
+  const canceladas = canc.map((r) => ({
+    id: -Number(r.id), // não colide com o id das operações
+    cenarioId: Number(r.carteira_id),
+    cenario: String(r.cenario),
+    estrategia: estrategiaDe(r),
+    data: dataStr(r.data)!,
+    tipo: r.tipo as Tipo,
+    ticker: r.ticker ? String(r.ticker) : null,
+    quantidade: Number(r.quantidade),
+    preco: null,
+    valor: r.valor === null ? 0 : Number(r.valor),
+    taxas: 0,
+    motivo: [String(r.causa), r.motivo ? String(r.motivo) : ''].filter(Boolean).join(' · '),
+    status: 'CANCELADA' as const,
+  }));
+  return [...executadas, ...canceladas].sort((a, b) => b.data.localeCompare(a.data) || b.id - a.id).slice(0, limite);
 }
 
 /**
@@ -1220,6 +1273,7 @@ export async function desativarEstrategia(carteiraId: number, ceId: number) {
     const cv = await buscarCarteira(carteiraId, c, true);
     const e = cv.estrategias.find((x) => x.id === ceId);
     if (!e) throw erro(404, 'Estratégia não encontrada neste cenário.');
+    await registrarCanceladas(c, cv, 'estratégia desligada no cenário', [ceId]);
     const mem = e.memoria ? { ...e.memoria, pendentes: [] } : null;
     await c.query('UPDATE cenario_estrategias SET ativa = 0, memoria = ? WHERE id = ?', [mem ? JSON.stringify(mem) : null, ceId]);
   });
