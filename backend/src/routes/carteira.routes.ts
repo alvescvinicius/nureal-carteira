@@ -22,8 +22,21 @@ carteiraRoutes.get('/evolucao', async (_req, res) => {
   const { carteira, ctx } = await calcularTudo();
   const precos = await carregarPrecos(ctx.hoje);
   const serie = serieReal({ movimentacoes: ctx.movimentacoes, ativos: ctx.ativos, precos, cdi: [], rendaFixa: null, fim: ctx.hoje });
-  const patrimonio = amostrar(serie.filter((p) => p.valor > 0 || (p.custo ?? 0) > 0), 400).map((p) => ({
+  // Acumulados desde o começo: a tela tira a diferença entre dois pontos para dizer quanto entrou, saiu e rendeu no período
+  let entradas = 0;
+  let saidas = 0;
+  let iProv = 0;
+  let proventos = 0;
+  const provs = [...carteira.proventos].sort((a, b) => a.data.localeCompare(b.data));
+  const comAcumulados = serie.map((p) => {
+    if (p.fluxo > 0) entradas += p.fluxo;
+    else saidas -= p.fluxo;
+    while (iProv < provs.length && provs[iProv].data <= p.data) proventos += provs[iProv++].valor;
+    return { ...p, entradas, saidas, proventos };
+  });
+  const patrimonio = amostrar(comAcumulados.filter((p) => p.valor > 0 || (p.custo ?? 0) > 0), 400).map((p) => ({
     data: p.data, valorMercado: round2(p.valor), custo: round2(p.custo ?? 0),
+    entradasAcum: round2(p.entradas), saidasAcum: round2(p.saidas), proventosAcum: round2(p.proventos),
   }));
   let provAcum = 0;
   let lucroAcum = 0;

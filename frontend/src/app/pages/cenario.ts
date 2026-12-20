@@ -60,6 +60,9 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
             <div class="valor">{{ v.resumo.patrimonio | brl }}</div>
             @if (noPeriodo(); as p) {
               <div class="variacao"><span [class]="cls(p.resultado)">{{ p.resultado | brl: true }} · {{ p.rentabilidade | pct: true }}</span> <span class="suave">{{ p.parcial ? 'desde ' + (p.desde | dataBr) : nomePeriodo[periodo()] }}</span></div>
+              @if (p.fluxo) {
+                <div class="pequeno" style="opacity: .85">{{ p.valorInicio | brl }} no início {{ p.fluxo > 0 ? '+' : '−' }} {{ (p.fluxo > 0 ? p.fluxo : -p.fluxo) | brl }} de {{ p.fluxo > 0 ? 'aportes' : 'retiradas' }} {{ p.resultado >= 0 ? '+' : '−' }} {{ (p.resultado >= 0 ? p.resultado : -p.resultado) | brl }} de resultado. O % não conta aportes nem retiradas.</div>
+              }
               <div class="faixa">
                 <div><span>CDI</span><b>{{ cdiPeriodo() | pct: true }}</b></div>
                 <div><span>Maior queda</span><b class="neg">{{ p.queda | pct }}</b></div>
@@ -210,8 +213,17 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
         <app-folha [titulo]="p.ticker" (fechar)="tickerAberto.set(null)">
           @if (p.nome) { <p class="suave">{{ p.nome }}</p> }
           <dl class="pares">
-            <div><dt>Valor</dt><dd>{{ p.valor | brl }}</dd></div>
-            <div><dt>Resultado {{ nomePeriodo[periodo()] }}</dt><dd [class]="cls(p.noPeriodo?.resultado)">{{ p.noPeriodo?.resultado | brl: true }} · {{ p.noPeriodo?.rentabilidade | pct: true }}</dd></div>
+            @if (p.noPeriodo; as n) {
+              <div><dt>Valor no início do período</dt><dd>{{ n.valorInicio | brl }}</dd></div>
+              @if (n.nCompras) { <div><dt>+ Compras ({{ n.nCompras }})</dt><dd>{{ n.compras | brl }}</dd></div> }
+              @if (n.nVendas) { <div><dt>− Vendas ({{ n.nVendas }})</dt><dd>{{ n.vendas | brl }}</dd></div> }
+              <div><dt>Valor hoje</dt><dd>{{ n.valorFim | brl }}</dd></div>
+              <div><dt>Resultado {{ nomePeriodo[periodo()] }}</dt><dd [class]="cls(n.resultado)">{{ n.resultado | brl: true }} · {{ n.rentabilidade | pct: true }}</dd></div>
+              @if (n.proventos) { <div><dt>Proventos (fora do resultado)</dt><dd>{{ n.proventos | brl }}</dd></div> }
+            }
+          </dl>
+          <p class="pequeno suave">Resultado = valor hoje − valor no início − compras + vendas. O % é o resultado sobre o capital médio que ficou aplicado no ativo durante o período (cada compra e venda pesa pelo tempo que ficou).</p>
+          <dl class="pares">
             <div><dt>Sobre o preço médio</dt><dd [class]="cls(p.resultado)">{{ p.resultado | brl: true }} · {{ p.rentabilidade | pct: true }}</dd></div>
             <div><dt>Quantidade</dt><dd>{{ p.quantidade | qtd }}</dd></div>
             <div><dt>Preço médio</dt><dd>{{ p.precoMedio | brl }}</dd></div>
@@ -508,6 +520,7 @@ export class CenarioPage {
     return {
       rentabilidade: fim.cota / ini.cota - 1, queda, desde: inteiro ? v.carteira.dataInicio : ini.data, parcial: !!base && ini.data > base,
       resultado: inteiro && v.metricas ? v.metricas.resultado : fim.valor - ini.valor - fluxo,
+      fluxo, valorInicio: ini.valor,
     };
   });
 
@@ -522,26 +535,38 @@ export class CenarioPage {
   });
   protected readonly rendimentoCaixa = computed(() => this.evolucao()?.rendimentoCaixa.at(-1) ?? null);
   /**
-   * Posições com o que cada ativo rendeu no período. A porcentagem compõe o rendimento de cada dia sobre o que estava
-   * aplicado nele (mesma ideia da cota do cenário): estratégias que compram e vendem várias vezes não a distorcem.
+   * Posições com o que cada ativo rendeu no período, e de onde veio: valor no início + compras − vendas → valor hoje.
+   * % = resultado ÷ capital médio aplicado no período: sempre com o sinal do R$.
    */
   protected readonly posicoes = computed(() => {
     const v = this.res.value();
     const d = this.evolucao();
     if (!v || !d) return [];
     const haviaAntes = indiceBase(v.evolucaoAtivos, baseDoPeriodo(this.periodo())) >= 0;
+    const ops = this.operacoesNoPeriodo();
     return v.posicoes.map((p) => {
       const a = d.ativos.find((x) => x.ticker === p.ticker);
       if (!a) return { ...p, noPeriodo: null };
-      const compras = this.operacoesNoPeriodo().filter((o) => o.tipo === 'COMPRA' && o.ticker === p.ticker);
-      let fator = 1;
-      for (let k = haviaAntes ? 1 : 0; k < d.datas.length; k++) {
-        const anterior = k ? d.datas[k - 1] : '';
-        const entrou = compras.reduce((s, o) => (o.data > anterior && o.data <= d.datas[k] ? s + o.valor + o.taxas : s), 0);
-        const aplicado = (k ? a.valor[k - 1] : 0) + entrou;
-        if (aplicado > 0) fator *= 1 + (a.resultado[k] - (k ? a.resultado[k - 1] : 0)) / aplicado;
-      }
-      return { ...p, noPeriodo: { resultado: a.resultado.at(-1) ?? 0, rentabilidade: fator - 1 } };
+      const doAtivo = ops.filter((o) => o.ticker === p.ticker);
+      const soma = (tipo: string, f: (o: OperacaoVirtual) => number) => doAtivo.filter((o) => o.tipo === tipo).reduce((s, o) => s + f(o), 0);
+      const valorInicio = haviaAntes ? (a.valor[0] ?? 0) : 0;
+      const compras = soma('COMPRA', (o) => o.valor + o.taxas);
+      const vendas = soma('VENDA', (o) => o.valor - o.taxas);
+      const resultado = a.resultado.at(-1) ?? 0;
+      // Capital médio aplicado (Dietz modificado): cada compra/venda pesa pelo tempo que ficou no período. Com giro alto,
+      // somar todas as compras inflaria a base e o % sumiria; assim o % acompanha o R$ e não depende do giro.
+      const [ini, fim] = [Date.parse(d.datas[0]), Date.parse(d.datas[d.datas.length - 1])];
+      const peso = (data: string) => (fim > ini ? Math.min(1, Math.max(0, (fim - Date.parse(data)) / (fim - ini))) : 1);
+      const medio = valorInicio + doAtivo.reduce((t, o) => t + (o.tipo === 'COMPRA' ? (o.valor + o.taxas) * peso(o.data) : o.tipo === 'VENDA' ? -(o.valor - o.taxas) * peso(o.data) : 0), 0);
+      const base = medio > 0.01 ? medio : valorInicio + compras;
+      return {
+        ...p,
+        noPeriodo: {
+          resultado, rentabilidade: base > 0 ? resultado / base : null,
+          valorInicio, compras, vendas, valorFim: a.valor.at(-1) ?? 0, proventos: soma('PROVENTO', (o) => o.valor),
+          nCompras: doAtivo.filter((o) => o.tipo === 'COMPRA').length, nVendas: doAtivo.filter((o) => o.tipo === 'VENDA').length,
+        },
+      };
     });
   });
   /** Estratégias com o que fizeram no período. */
