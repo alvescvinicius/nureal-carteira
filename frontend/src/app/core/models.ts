@@ -107,3 +107,21 @@ export interface Importacao {
 export interface PaginaMovimentacoes { total: number; itens: Movimentacao[]; }
 
 export interface Cotacao { ticker: string; preco: number; fonte: string; atualizado_em: string; }
+
+/** Ordem já executada por uma estratégia num cenário (GET /laboratorio/ordens-executadas). */
+export interface OrdemExecutada {
+  id: number;
+  cenarioId: number;
+  cenario: string;
+  estrategia: string;
+  data: string;
+  tipo: 'APORTE' | 'RETIRADA' | 'COMPRA' | 'VENDA' | 'PROVENTO';
+  ticker: string | null;
+  quantidade: number;
+  preco: number | null;
+  valor: number;
+  taxas: number;
+  motivo: string | null;
+  /** Ausente em respostas antigas = EXECUTADA. */
+  status?: 'EXECUTADA' | 'CANCELADA';
+}

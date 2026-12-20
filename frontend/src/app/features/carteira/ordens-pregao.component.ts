@@ -7,22 +7,8 @@ import { Opcao } from '../../core/periodo';
 import { SinaisService } from '../../core/sinais';
 import { SegmentosComponent } from '../../ui/segmentos.component';
 import { IconeComponent } from '../../ui/icone.component';
+import { OrdemExecutada } from '../../core/models';
 
-/** Ordem já executada por uma estratégia num cenário (GET /laboratorio/ordens-executadas). */
-export interface OrdemExecutada {
-  id: number;
-  cenarioId: number;
-  cenario: string;
-  estrategia: string;
-  data: string;
-  tipo: 'APORTE' | 'RETIRADA' | 'COMPRA' | 'VENDA' | 'PROVENTO';
-  ticker: string | null;
-  quantidade: number;
-  preco: number | null;
-  valor: number;
-  taxas: number;
-  motivo: string | null;
-}
 
 type Aba = 'pendentes' | 'executadas';
 type FiltroTipo = 'TODOS' | 'COMPRA' | 'VENDA' | 'APORTE';

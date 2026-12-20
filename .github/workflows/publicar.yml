@@ -25,9 +25,9 @@ jobs:
       - name: Backend (tipos e testes)
         working-directory: backend
         run: npm ci && npm run typecheck && npm test
-      - name: Frontend (build)
+      - name: Frontend (testes e build)
         working-directory: frontend
-        run: npm ci && npx ng build
+        run: npm ci && npx tsc -p tsconfig.spec.json --noEmit && npm test && npx ng build
 
   publicar:
     needs: testes
