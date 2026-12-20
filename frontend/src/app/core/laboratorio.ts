@@ -480,6 +480,8 @@ export interface CandidataOtimizacao {
   vizinhos: number | null;
   /** Bateu o "manter" nas duas metades do período. */
   robusta: boolean;
+  /** Melhor ponto do ajuste um a um (cada parâmetro testado em toda a faixa, um por vez). */
+  ajustada?: boolean;
 }
 
 export interface ResultadoOtimizacao {
@@ -494,6 +496,8 @@ export interface ResultadoOtimizacao {
   quantasBatem: number;
   quantasRobustas: number;
   recomendada: CandidataOtimizacao | null;
+  /** Buscas um a um feitas (uma por ponto de partida de cada tipo). */
+  ajustes?: number;
   avisos: string[];
 }
 
@@ -515,6 +519,8 @@ export interface CombinacaoTestada {
   vizinhos: number | null;
   /** Bateu o "manter" na escolha e na prova. */
   robusta: boolean;
+  /** Melhor ponto do ajuste um a um de todos os parâmetros desta combinação. */
+  ajustada?: boolean;
 }
 
 export interface ResultadoCombinacao {
@@ -524,6 +530,9 @@ export interface ResultadoCombinacao {
   simulacoes: number;
   ajustouParametros: boolean;
   ajustouCenario: boolean;
+  /** Combinações com todos os parâmetros ajustados um a um, de quantas havia. */
+  combinacoesAjustadas?: number;
+  combinacoesParaAjustar?: number;
   /** Configuração do cenário como está hoje. */
   cenario: { valorMinimo: number; carencia: number };
   ativos: string[];

@@ -296,7 +296,7 @@ laboratorioRoutes.post('/combinar', async (req, res) => {
       config: configBacktest,
       versaoIds: z.array(z.number().int().positive()).min(1).max(BUSCA.maximoCombinar),
       aplicarAosAtivos: z.boolean().default(true),
-      ajustarParametros: z.boolean().default(false),
+      ajustarParametros: z.boolean().default(true),
       ajustarCenario: z.boolean().default(false),
       atuais: z.array(z.number().int().positive()).max(50).optional(),
     }),

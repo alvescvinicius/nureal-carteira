@@ -148,6 +148,11 @@ backend/src/services/backtest.service.ts   backtest, cartão dos cenários, otim
   `registro.ts`. `otimizacao: { rotulo, marcada }` a coloca no otimizador; `vendeForaDaLista` aplica a regra de
   venda aos outros ativos da carteira.
 - **Padrões das simulações e tamanho das buscas**: `PADRAO_BACKTEST` e `BUSCA` em `domain/backtest.ts`.
+- **Busca da melhor estratégia** (`estrategias/busca.ts`): além da grade com os valores sugeridos, cada parâmetro é
+  testado em toda a faixa que aceita, um por vez, com refino em volta do melhor ponto e voltas até parar de melhorar.
+  No otimizador, para cada tipo (saindo do padrão e dos melhores da grade); no combinador, para cada estratégia e
+  depois para cada combinação, com todos os parâmetros de todas elas (as mais promissoras primeiro, até o limite de
+  tempo). A escolha olha só a primeira parte do período; a parte final é a prova. Tamanho em `BUSCA_UM_A_UM`.
 - **Testar**: `test/kit.ts` monta cotações sintéticas e roda o motor sem banco:
   `rodarEstrategias(cenarioDeTeste(), [{ tipo: 'MEDIA_MOVEL', parametros: { janela: 50 } }])`.
   `estrategias.definicoes.test.ts` confere toda estratégia do catálogo (padrão válido, campos, limites, otimizador) e

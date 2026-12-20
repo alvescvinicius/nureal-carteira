@@ -49,7 +49,7 @@ export interface CombinacaoEscolhida {
     </label>
     <label class="pequeno" style="display: flex; gap: 6px; align-items: center; margin-top: 6px">
       <input type="checkbox" [checked]="ajustarParametros()" (change)="ajustarParametros.set(!ajustarParametros())" />
-      Testar também os parâmetros de cada estratégia (mais demorado: até alguns minutos)
+      Testar os parâmetros: cada um em toda a faixa, um por vez, em cada combinação (mais demorado: até 20 minutos)
     </label>
     <label class="pequeno" style="display: flex; gap: 6px; align-items: center; margin-top: 6px">
       <input type="checkbox" [checked]="ajustarCenario()" (change)="ajustarCenario.set(!ajustarCenario())" />
@@ -75,6 +75,7 @@ export interface CombinacaoEscolhida {
         <div class="pequeno" style="margin-top: 4px">{{ r.simulacoes }} simulações em {{ r.segundos }} s
           @if (r.aplicouAosAtivos) { sobre {{ r.ativos.join(', ') }} } · {{ r.quantasBatem }} renderam mais que manter ·
           <strong>{{ r.quantasRobustas }} bateram o manter na escolha e na prova</strong>.
+          @if (r.combinacoesParaAjustar) { {{ r.combinacoesAjustadas }} de {{ r.combinacoesParaAjustar }} combinações com todos os parâmetros ajustados um a um. }
           A busca escolhe olhando só até {{ r.corte | dataBr }} (2/3 do período); o que vem depois é a prova, que ela não viu.</div>
         @for (a of r.avisos; track $index) { <div class="pequeno">• {{ a }}</div> }
       </div>
@@ -109,6 +110,7 @@ export interface CombinacaoEscolhida {
               <td>{{ i + 1 }}</td>
               <td class="pequeno">{{ nomes(c) }}
                 @if (c.robusta) { <span class="badge badge-ok">escolha e prova ✓</span> }
+                @if (c.ajustada) { <span class="badge" title="Todos os parâmetros desta combinação testados em toda a faixa, um por vez">ajuste fino</span> }
                 @for (a of ajustes(c); track $index) { <div class="suave">{{ a }}</div> }
                 @if (ehAtual(c)) { <span class="badge">no cenário</span> }</td>
               <td class="num" [class]="cls(c.rentabilidade)"><strong>{{ c.rentabilidade | pct: true }}</strong></td>
@@ -167,7 +169,7 @@ export class CombinadorComponent {
   });
   protected readonly combinacoes = computed(() => 2 ** this.escolhidas().length - 1);
   protected readonly aplicarAosAtivos = signal(true);
-  protected readonly ajustarParametros = signal(false);
+  protected readonly ajustarParametros = signal(true);
   protected readonly ajustarCenario = signal(false);
   protected readonly andamento = signal<EstadoBusca['progresso'] | null>(null);
   protected readonly rodando = signal(false);

@@ -123,8 +123,15 @@ export const BUSCA = {
   finalistasPorEstrategia: 3,
   /** Combinador: acima disto, a 2ª etapa deixa de testar tudo e faz busca coordenada. */
   maximoExaustivo: 4000,
-  /** Combinador: a busca para e devolve o que achou depois disto. */
-  limiteMs: 8 * 60_000,
+  /**
+   * Combinador: a busca para e devolve o que achou depois disto. O ajuste um a um de todos os parâmetros leva ~15 s por
+   * combinação de 5 a 7 estratégias: 20 min cobrem ~80 combinações (todas, com até 6 estratégias).
+   */
+  limiteMs: 20 * 60_000,
+  /** Otimizador: idem (a tela espera a resposta; o servidor corta pedidos de mais de 5 minutos). */
+  limiteOtimizadorMs: 4 * 60_000,
+  /** Otimizador: de quantos pontos de partida (o padrão e os melhores da grade) sai o ajuste um a um de cada tipo. */
+  partidasUmAUm: 3,
   /** Combinador com "ajustar o cenário": R$ mínimos por operação testados. */
   valoresMinimos: [0, 100, 250, 500, 1000, 2000],
   /** Combinador com "ajustar o cenário": dias de carência das vendas testados. */

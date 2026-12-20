@@ -80,7 +80,7 @@ export function numero(o: OpcoesNumero): Parametro<number> {
     padrao: o.padrao,
     campo: semVazios({
       rotulo: o.rotulo, tipo: 'numero' as const, sufixo: o.sufixo, ajuda: o.ajuda, efeito: o.efeito, sugestoes: o.sugestoes,
-      otimizar: o.otimizar, passo: o.passo, minimo: o.min, maximo: o.max,
+      otimizar: o.otimizar, passo: o.passo, minimo: o.min, maximo: o.max, inteiro: o.inteiro || undefined, acimaDe: o.acimaDe,
     }),
   };
 }

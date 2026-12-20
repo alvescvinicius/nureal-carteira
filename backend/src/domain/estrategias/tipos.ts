@@ -53,6 +53,10 @@ export interface Campo {
   passo?: number;
   minimo?: number;
   maximo?: number;
+  /** Só inteiros (pregões, meses…). */
+  inteiro?: true;
+  /** Tem de ser maior que isto (o mínimo não entra). */
+  acimaDe?: number;
 }
 
 /** A estratégia em português, com os parâmetros dela: o que faz, um exemplo com números e cuidados. */

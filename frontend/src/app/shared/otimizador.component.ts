@@ -34,7 +34,8 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
         de {{ r.inicio | dataBr }} a {{ r.fim | dataBr }} (1ª metade {{ r.manter.h1 | pct: true }}, 2ª metade {{ r.manter.h2 | pct: true }}; maior queda {{ r.manter.drawdown | pct }}).
         CDI no período {{ r.cdi | pct: true }}.
         <div class="pequeno" style="margin-top: 4px">{{ r.simulacoes }} simulações · {{ r.quantasBatem }} combinações renderam mais que manter ·
-          <strong>{{ r.quantasRobustas }} bateram o manter nas duas metades</strong> do período (divididas em {{ r.meio | dataBr }}).</div>
+          <strong>{{ r.quantasRobustas }} bateram o manter nas duas metades</strong> do período (divididas em {{ r.meio | dataBr }}).
+          @if (r.ajustes) { Cada tipo teve os parâmetros ajustados um a um em toda a faixa ({{ r.ajustes }} buscas), escolhendo pela 1ª metade; a 2ª é a prova. }</div>
         @for (a of r.avisos; track $index) { <div class="pequeno">• {{ a }}</div> }
       </div>
 
@@ -66,7 +67,7 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
           @for (c of r.melhores; track $index; let i = $index) {
             <tr [class.robusta]="c.robusta">
               <td>{{ i + 1 }}</td>
-              <td class="pequeno"><strong>{{ c.nomeTipo }}</strong>@if (c.robusta) { <span class="badge badge-ok">2 metades ✓</span> }<div>{{ resumo(c) }}</div></td>
+              <td class="pequeno"><strong>{{ c.nomeTipo }}</strong>@if (c.robusta) { <span class="badge badge-ok">2 metades ✓</span> }@if (c.ajustada) { <span class="badge" title="Melhor ponto achado testando cada parâmetro em toda a faixa, um por vez">ajuste fino</span> }<div>{{ resumo(c) }}</div></td>
               <td class="num" [class]="cls(c.rentabilidade)"><strong>{{ c.rentabilidade | pct: true }}</strong></td>
               <td class="num" [class]="cls(c.rentabilidade - r.manter.rentabilidade)">{{ pp(c.rentabilidade - r.manter.rentabilidade) }}</td>
               <td class="num" [class]="cls(c.h1 - r.manter.h1)">{{ c.h1 | pct: true }}</td>

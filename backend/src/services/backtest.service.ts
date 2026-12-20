@@ -7,7 +7,10 @@ import { randomUUID } from 'node:crypto';
 import { pool } from '../db/pool';
 import { calcularCarteira } from '../domain/carteira';
 import { ConfigFatia, Fatia, LIVRE, reproduzirFatiado, validarFatias } from '../domain/fatias';
-import { comEventosDaSerie, definicao, DefinicaoEstrategia, executarEstrategias, gerarCombinacoes, camposOtimizaveis, TIPOS_OTIMIZAVEIS } from '../domain/estrategias';
+import {
+  ajustarUmAUm, camposOtimizaveis, comEventosDaSerie, definicao, DefinicaoEstrategia, Dimensao, executarEstrategias, gerarCombinacoes, TIPOS_OTIMIZAVEIS,
+  valoresDoCampo,
+} from '../domain/estrategias';
 import {
   amostrar, auditarSimulacao, decomporResultado, evolucaoAtivos, calcularCotas, calcularMetricas, comPontoDePartida, criarIndiceCdi,
   diasUteis, diaUtilAnterior, Livro, OperacaoVirtual, ordenarOps, PontoCota, serieCdi, reproduzir, serieVirtual,
@@ -503,34 +506,87 @@ export async function otimizar(p: PedidoOtimizacao) {
   const mSem = calcularMetricas(sem, prep.base.cdi100)!;
   const hSem = metade(sem);
 
-  const resultados: {
+  type Resultado = {
     tipo: string; nomeTipo: string; parametros: Record<string, unknown>; indices: Record<string, number>;
     rentabilidade: number; h1: number; h2: number; drawdown: number; operacoes: number; vizinhos: number | null; robusta: boolean;
-  }[] = [];
+    /** Melhor ponto achado pelo ajuste um a um (cada parâmetro testado em toda a faixa, um por vez). */
+    ajustada?: boolean;
+  };
+  const resultados: Resultado[] = [];
   let simulacoes = 0;
+  const t0 = Date.now();
+  const tempoAcabou = () => Date.now() - t0 > BUSCA.limiteOtimizadorMs;
+  let interrompida = false;
+  let ajustes = 0;
   for (const tipo of p.tipos.filter((t) => TIPOS_OTIMIZAVEIS.includes(t))) {
     const d = definicao(tipo);
     const base: Record<string, unknown> = { ...(d.padrao as Record<string, unknown>) };
     if ('ativos' in base) base.ativos = ativosAlvo;
     if ('alocacao' in base) base.alocacao = ativosAlvo.map((t) => ({ ticker: t, percentual: Math.floor((100 / ativosAlvo.length) * 100) / 100 }));
-    const doTipo: typeof resultados = [];
-    for (const k of gerarCombinacoes(d, base, p.maximoPorTipo ?? BUSCA.combinacoesPorTipo)) {
-      const r = sim.rodar([{ definicao: d, parametros: k.parametros }]);
-      simulacoes++;
+    const doTipo: Resultado[] = [];
+    // Uma simulação por conjunto de parâmetros (a busca um a um repete pontos)
+    const cache = new Map<string, Resultado | null>();
+    const avaliar = async (parametros: Record<string, unknown>, indices: Record<string, number> = {}): Promise<Resultado | null> => {
+      const k = JSON.stringify(parametros);
+      if (cache.has(k)) return cache.get(k)!;
+      const r = sim.rodar([{ definicao: d, parametros }]);
+      if (++simulacoes % 16 === 0) await new Promise((ok) => setImmediate(ok)); // não trava o servidor
       const com = serie([...r.operacoes, ...r.novas]);
       const m = calcularMetricas(com, prep.base.cdi100);
-      if (!m) continue;
-      const h = metade(com);
-      doTipo.push({
-        tipo, nomeTipo: d.nome, parametros: d.schema.parse(k.parametros) as Record<string, unknown>, indices: k.indices,
-        rentabilidade: m.rentabilidade, h1: h.h1, h2: h.h2, drawdown: m.drawdownMaximo, operacoes: r.novas.length, vizinhos: null,
-        robusta: h.h1 >= hSem.h1 - 1e-9 && h.h2 >= hSem.h2 - 1e-9 && r.novas.length > 0 && m.rentabilidade > mSem.rentabilidade,
-      });
+      let x: Resultado | null = null;
+      if (m) {
+        const h = metade(com);
+        x = {
+          tipo, nomeTipo: d.nome, parametros: d.schema.parse(parametros) as Record<string, unknown>, indices,
+          rentabilidade: m.rentabilidade, h1: h.h1, h2: h.h2, drawdown: m.drawdownMaximo, operacoes: r.novas.length, vizinhos: null,
+          robusta: h.h1 >= hSem.h1 - 1e-9 && h.h2 >= hSem.h2 - 1e-9 && r.novas.length > 0 && m.rentabilidade > mSem.rentabilidade,
+        };
+        doTipo.push(x);
+      }
+      cache.set(k, x);
+      return x;
+    };
+    // 1) Grade com os valores sugeridos (dá a visão geral e os vizinhos de cada combinação)
+    for (const k of gerarCombinacoes(d, base, p.maximoPorTipo ?? BUSCA.combinacoesPorTipo)) {
+      if (tempoAcabou()) { interrompida = true; break; }
+      await avaliar(k.parametros, k.indices);
+    }
+    // 2) Ajuste um a um: cada parâmetro testado em toda a faixa, um por vez, saindo do padrão e dos melhores da grade.
+    //    Escolhe olhando só a 1ª metade do período; a 2ª fica como prova (ver `robusta`).
+    const campos = camposOtimizaveis(d);
+    const dimensoes: Dimensao<Record<string, unknown>>[] = campos.map((c) => ({
+      rotulo: c.rotulo, campo: c, valor: (x) => Number(x[c.chave]),
+      com: (x, v) => (d.schema.safeParse({ ...x, [c.chave]: v }).success ? { ...x, [c.chave]: v } : null),
+    }));
+    const partidas = [base, ...[...doTipo].sort((a, b) => b.h1 - a.h1).map((x) => x.parametros)]
+      .filter((x, i, l) => l.findIndex((y) => JSON.stringify(y) === JSON.stringify(x)) === i).slice(0, BUSCA.partidasUmAUm);
+    for (const inicial of dimensoes.length && !interrompida ? partidas : []) {
+      const r = await ajustarUmAUm({ inicial, dimensoes, parar: tempoAcabou, nota: async (x) => (await avaliar(x))?.h1 ?? null });
+      ajustes++;
+      const melhor = cache.get(JSON.stringify(r.melhor));
+      // partidas diferentes podem chegar ao mesmo resultado (empate): marca só uma
+      const igual = (a: Resultado, b: Resultado) => a.rentabilidade === b.rentabilidade && a.h1 === b.h1 && a.h2 === b.h2 && a.operacoes === b.operacoes;
+      if (melhor && !doTipo.some((y) => y.ajustada && igual(y, melhor))) melhor.ajustada = true;
+      if (r.interrompida) { interrompida = true; break; }
+    }
+    // Vizinhos dos melhores pontos do ajuste: cada parâmetro um ponto da varredura acima e abaixo
+    for (const x of doTipo.filter((y) => y.ajustada)) {
+      const viz: number[] = [];
+      for (const c of campos) {
+        const vals = valoresDoCampo(c, [Number(x.parametros[c.chave])]);
+        const i = vals.indexOf(Number(x.parametros[c.chave]));
+        for (const v of [vals[i - 1], vals[i + 1]]) {
+          if (v === undefined || !d.schema.safeParse({ ...x.parametros, [c.chave]: v }).success) continue;
+          const y = await avaliar({ ...x.parametros, [c.chave]: v });
+          if (y) viz.push(y.rentabilidade);
+        }
+      }
+      x.vizinhos = viz.length ? viz.reduce((a, b) => a + b, 0) / viz.length : null;
     }
     // Vizinhos: um parâmetro um passo para cima ou para baixo
     const chave = (ix: Record<string, number>) => JSON.stringify(Object.entries(ix).sort());
     const porIndice = new Map(doTipo.map((x) => [chave(x.indices), x]));
-    for (const x of doTipo) {
+    for (const x of doTipo.filter((y) => !y.ajustada && Object.keys(y.indices).length)) {
       const viz: number[] = [];
       for (const [c, i] of Object.entries(x.indices)) {
         for (const dlt of [-1, 1]) {
@@ -541,7 +597,9 @@ export async function otimizar(p: PedidoOtimizacao) {
       x.vizinhos = viz.length ? viz.reduce((a, b) => a + b, 0) / viz.length : null;
     }
     resultados.push(...doTipo);
+    if (interrompida) break;
   }
+  if (interrompida) prep.avisos.push(`A busca parou depois de ${Math.round(BUSCA.limiteOtimizadorMs / 60000)} minutos, com ${simulacoes} simulações; escolha menos tipos para testar tudo.`);
   resultados.sort((a, b) => b.rentabilidade - a.rentabilidade);
   // Recomendação: entre as robustas, a de melhor média com os vizinhos (menos chance de ser sorte)
   const robustas = resultados.filter((x) => x.robusta);
@@ -551,7 +609,9 @@ export async function otimizar(p: PedidoOtimizacao) {
     inicio, fim: sem[sem.length - 1].data, meio, simulacoes, ativos: ativosAlvo,
     manter: { rentabilidade: mSem.rentabilidade, h1: hSem.h1, h2: hSem.h2, drawdown: mSem.drawdownMaximo },
     cdi: mSem.cdiPeriodo,
-    melhores: resultados.slice(0, 25).map(limpar),
+    melhores: [...resultados.slice(0, 25), ...resultados.filter((x, i) => x.ajustada && i >= 25)].map(limpar),
+    /** Buscas um a um feitas (cada uma ajusta todos os parâmetros de um tipo, a partir de um ponto de partida). */
+    ajustes,
     quantasBatem: resultados.filter((x) => x.rentabilidade > mSem.rentabilidade).length,
     quantasRobustas: robustas.length,
     recomendada: recomendada ? limpar(recomendada) : null,
@@ -598,6 +658,8 @@ interface CombinacaoAvaliada {
   vizinhos: number | null;
   /** Bateu o "manter" na escolha e na prova. */
   robusta: boolean;
+  /** Melhor ponto do ajuste um a um de todos os parâmetros das estratégias desta combinação. */
+  ajustada?: boolean;
 }
 
 /**
@@ -696,8 +758,29 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
     if (mascara % 8 === 0) progresso({ fase: 'Combinando as estratégias como estão', feitas: mascara, total: totalSub });
   }
 
+  const escolhaDaCombinacao = (c: CombinacaoAvaliada): Escolha =>
+    new Map(c.versaoIds.map((v) => { const i = estrategias.findIndex((e) => e.versaoId === v); return [i, c.parametros[v] ?? estrategias[i].base] as const; }));
+  let combinacoesAjustadas = 0;
+  let combinacoesParaAjustar = 0;
+
   if (p.ajustarParametros && !interrompida) {
-    // 1ª etapa: cada estratégia sozinha com as variações; finalistas pela média com as vizinhas no período de escolha
+    // Os parâmetros das estratégias de uma combinação, um a um; a nota é o rendimento no período de escolha
+    const dimensoesDe = (indices: number[]): Dimensao<Escolha>[] => indices.flatMap((i) => {
+      const d = estrategias[i].definicao;
+      return camposOtimizaveis(d).map((c) => ({
+        rotulo: `${estrategias[i].codigo} ${c.rotulo}`, campo: c,
+        valor: (x: Escolha) => Number(x.get(i)![c.chave]),
+        com: (x: Escolha, v: number) => {
+          const r = d.schema.safeParse({ ...x.get(i)!, [c.chave]: v });
+          return r.success ? new Map([...x, [i, r.data as Params]]) : null;
+        },
+      }));
+    });
+    const notaEscolha = async (x: Escolha) => (await avaliar(x))?.escolha ?? null;
+    const semRepetir = (l: Params[]) => l.filter((x, j) => l.findIndex((y) => JSON.stringify(y) === JSON.stringify(x)) === j);
+
+    // 1ª etapa: cada estratégia sozinha com as variações e com o ajuste um a um (saindo de como está salva e da melhor
+    // variação); finalistas: os pontos do ajuste e as melhores variações pela média com as vizinhas
     const finalistas: Params[][] = [];
     let feitas = 0;
     for (const [i, e] of estrategias.entries()) {
@@ -718,7 +801,15 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
         }
         return v.reduce((s, y) => s + y, 0) / v.length;
       };
-      finalistas.push(notas.filter((x) => x.r.operacoes > 0).sort((a, b) => suavizada(b) - suavizada(a)).slice(0, BUSCA.finalistasPorEstrategia).map((x) => x.k.parametros));
+      const ranqueadas = notas.filter((x) => x.r.operacoes > 0).sort((a, b) => suavizada(b) - suavizada(a)).map((x) => x.k.parametros);
+      const ajustadas: Params[] = [];
+      for (const inicial of interrompida ? [] : semRepetir([e.base, ...ranqueadas.slice(0, 1)])) {
+        progresso({ fase: `Ajustando um a um os parâmetros de ${e.codigo} ${e.nome}`, feitas: i + 1, total: N });
+        const r = await ajustarUmAUm({ inicial: new Map([[i, inicial]]), dimensoes: dimensoesDe([i]), nota: notaEscolha, parar: tempoAcabou });
+        ajustadas.push(r.melhor.get(i)!);
+        if (r.interrompida) { interrompida = true; break; }
+      }
+      finalistas.push(semRepetir([...ajustadas, ...ranqueadas]).slice(0, BUSCA.finalistasPorEstrategia));
     }
 
     // 2ª etapa: cada estratégia fica fora, como está ou com uma das finalistas
@@ -760,12 +851,35 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
         }
       }
     }
+
+    // 3ª etapa: cada combinação de estratégias com todos os parâmetros de todas elas ajustados um a um, da mais
+    // promissora para a menos, até o limite de tempo
+    const melhorPorConjunto = new Map<string, CombinacaoAvaliada>();
+    for (const c of cache.values()) {
+      if (!c) continue;
+      const k = [...c.versaoIds].sort((a, b) => a - b).join(',');
+      const atual = melhorPorConjunto.get(k);
+      if (!atual || c.escolha > atual.escolha) melhorPorConjunto.set(k, c);
+    }
+    const fila = [...melhorPorConjunto.values()].sort((a, b) => b.escolha - a.escolha);
+    combinacoesParaAjustar = fila.length;
+    for (const [n0, c] of fila.entries()) {
+      if (interrompida || tempoAcabou()) { interrompida = true; break; }
+      progresso({ fase: 'Ajustando um a um todos os parâmetros de cada combinação', feitas: n0, total: fila.length });
+      const x = escolhaDaCombinacao(c);
+      const r = await ajustarUmAUm({ inicial: x, dimensoes: dimensoesDe([...x.keys()]), nota: notaEscolha, parar: tempoAcabou });
+      const melhor = cache.get(chaveDe(r.melhor));
+      if (melhor) melhor.ajustada = true;
+      if (r.interrompida) { interrompida = true; break; }
+      combinacoesAjustadas++;
+    }
+    if (combinacoesAjustadas < combinacoesParaAjustar) {
+      prep.avisos.push(`${combinacoesAjustadas} de ${combinacoesParaAjustar} combinações tiveram todos os parâmetros ajustados um a um (as mais promissoras primeiro); as outras ficaram com as variações das etapas anteriores.`);
+    }
   }
 
   // Configuração do cenário: as melhores combinações com cada valor mínimo por operação e carência das vendas.
   // A escolha é feita, como o resto, olhando só o período de escolha.
-  const escolhaDaCombinacao = (c: CombinacaoAvaliada): Escolha =>
-    new Map(c.versaoIds.map((v) => { const i = estrategias.findIndex((e) => e.versaoId === v); return [i, c.parametros[v] ?? estrategias[i].base] as const; }));
   if (p.ajustarCenario && !interrompida) {
     const porEscolha = (a: CombinacaoAvaliada, b: CombinacaoAvaliada) => b.escolha - a.escolha;
     const topo = [...cache.values()].filter((x): x is CombinacaoAvaliada => !!x && x.operacoes > 0).sort(porEscolha).slice(0, BUSCA.combinacoesAjusteCenario);
@@ -785,8 +899,11 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
   const todas = [...cache.values()].filter((x): x is CombinacaoAvaliada => !!x);
   // Com parâmetros ajustados a ordem é pelo período de escolha (o de prova é a checagem honesta); sem ajuste, pelo total
   const ordem = p.ajustarParametros ? (a: CombinacaoAvaliada, b: CombinacaoAvaliada) => b.escolha - a.escolha : (a: CombinacaoAvaliada, b: CombinacaoAvaliada) => b.rentabilidade - a.rentabilidade;
-  todas.sort((a, b) => ordem(a, b) || a.versaoIds.length - b.versaoIds.length);
-  const melhores = todas.slice(0, 30);
+  todas.sort((a, b) => ordem(a, b) || a.versaoIds.length - b.versaoIds.length || Number(!!b.ajustada) - Number(!!a.ajustada));
+  // Parâmetros diferentes com o mesmo resultado (empate): mostra um só
+  const assinatura = (c: CombinacaoAvaliada) => JSON.stringify([[...c.versaoIds].sort((a, b) => a - b), c.rentabilidade, c.escolha, c.prova, c.operacoes, c.valorMinimo, c.carencia]);
+  const vistas = new Set<string>();
+  const melhores = todas.filter((c) => !vistas.has(assinatura(c)) && vistas.add(assinatura(c))).slice(0, 30);
 
   // Recomendação: a de melhor resultado entre as que bateram o manter na escolha e na prova
   const recomendada = todas.filter((x) => x.robusta).sort((a, b) => b.rentabilidade - a.rentabilidade)[0] ?? null;
@@ -803,7 +920,7 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
       const vals: number[] = [];
       for (const [i, par] of escolha) {
         for (const campo of camposOtimizaveis(estrategias[i].definicao)) {
-          const s = campo.sugestoes!;
+          const s = valoresDoCampo(campo, [par[campo.chave] as number]);
           const atual = s.indexOf(par[campo.chave] as number);
           if (atual < 0) continue;
           for (const dl of [-1, 1]) {
@@ -822,7 +939,7 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
   const atual = atuais.length ? (cache.get(chaveDe(new Map(atuais))) ?? null) : null;
   if (interrompida) prep.avisos.push(`A busca parou depois de ${Math.round(BUSCA.limiteMs / 60000)} minutos; os resultados são das ${simulacoes} simulações feitas até ali. Escolha menos estratégias para testar tudo.`);
   return {
-    inicio, fim: sem[sem.length - 1].data, corte, simulacoes, ajustouParametros: !!p.ajustarParametros, ajustouCenario: !!p.ajustarCenario,
+    inicio, fim: sem[sem.length - 1].data, corte, simulacoes, ajustouParametros: !!p.ajustarParametros, ajustouCenario: !!p.ajustarCenario, combinacoesAjustadas, combinacoesParaAjustar,
     cenario: cfgCenario, ativos: ativosCarteira, aplicouAosAtivos: p.aplicarAosAtivos && ativosCarteira.length > 0,
     manter: { rentabilidade: mSem.rentabilidade, escolha: pSem.escolha, prova: pSem.prova, drawdown: mSem.drawdownMaximo },
     cdi: mSem.cdiPeriodo,
