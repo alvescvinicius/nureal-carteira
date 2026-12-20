@@ -14,6 +14,7 @@ import { recurso } from './core/atualizacao';
 import { GRUPOS_MENU, ITENS_MENU, ondeEstou } from './shell/navegacao';
 import { PaletaComponent } from './shell/paleta.component';
 import { SinaisFaixaComponent } from './shared/sinais-faixa.component';
+import { SinaisService } from './core/sinais';
 import { alternarValoresOcultos, valoresOcultos } from './core/privacidade';
 
 @Component({
@@ -27,6 +28,7 @@ export class App {
   private readonly router = inject(Router);
   private readonly dados = inject(AtualizacaoService);
   protected readonly tela = inject(TelaService);
+  protected readonly sinais = inject(SinaisService);
   protected readonly atalhos = computed(() => this.tela.config().atalhos?.() ?? []);
   protected readonly opcoes = computed(() => this.tela.config().menu?.() ?? []);
   protected readonly principal = computed(() => this.tela.config().principal?.() ?? null);

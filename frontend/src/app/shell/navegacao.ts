@@ -25,10 +25,16 @@ export const GRUPOS_MENU: GrupoMenu[] = [
     ],
   },
   {
-    rotulo: 'Análise',
+    rotulo: 'Execução',
+    itens: [
+      { rota: '/ordens', rotulo: 'Ordens', icone: 'ordens', atalho: true, busca: 'ordens próximo pregão fila executadas sinais estratégias' },
+    ],
+  },
+  {
+    rotulo: 'Laboratório',
     itens: [
       { rota: '/laboratorio', rotulo: 'Laboratório', icone: 'laboratorio', atalho: true, busca: 'estratégias cenários backtest' },
-      { rota: '/comparador', rotulo: 'Comparador', icone: 'comparar', atalho: true, busca: 'comparar estratégias' },
+      { rota: '/comparador', rotulo: 'Comparar', icone: 'comparar', atalho: false, busca: 'comparar estratégias comparador cenários' },
     ],
   },
   {

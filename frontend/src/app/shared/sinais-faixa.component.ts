@@ -18,7 +18,7 @@ import { descreverSinal, SinaisService, SinalEstrategia } from '../core/sinais';
           <p><strong>Prévia de hoje</strong>@if (hora(); as h) { (cotações das {{ h }})}: o que as estratégias decidiriam se o pregão fechasse agora. Só vira ordem com o fechamento, às 19h.</p>
           <ul>@for (s of d.previa; track $index) { <li><a [routerLink]="['/laboratorio', s.cenarioId]">{{ s.cenario }}</a> · {{ s.estrategia }}: <b>{{ texto(s) }}</b> <small>{{ s.motivo }}</small></li> }</ul>
         }
-        <div class="acoes"><button class="btn btn-mini" type="button" (click)="sinais.ciente()">Ciente</button></div>
+        <div class="acoes"><a class="btn btn-mini" routerLink="/ordens" (click)="sinais.ciente()">Ver fila</a><button class="btn btn-mini" type="button" (click)="sinais.ciente()">Ciente</button></div>
       </details>
     }
   `,

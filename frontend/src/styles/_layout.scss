@@ -186,3 +186,13 @@ dialog.paleta { width: min(620px, calc(100vw - 32px)); margin: 12vh auto auto; p
 .topo-desktop .btn-olho { width: 38px; height: 38px; border-radius: var(--raio-p); color: var(--cor-texto-suave);
   &:hover { background: var(--cor-hover); color: var(--cor-texto); }
   &[aria-pressed="true"] { color: var(--cor-acao-forte); } }
+
+/* Selo com a contagem de ordens novas (barra inferior e menu lateral) */
+.com-selo { position: relative; display: inline-flex; }
+.barra-inferior .com-selo { overflow: visible; max-width: none; }
+.selo-contagem {
+  display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px;
+  background: var(--cor-alerta); color: var(--cor-superficie-solida); font-size: 10px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
+}
+.com-selo .selo-contagem { position: absolute; top: -4px; right: -9px; box-shadow: 0 0 0 2px var(--cor-barra-vidro); }
+.selo-contagem.lateral { margin-left: auto; }

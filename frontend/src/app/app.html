@@ -42,7 +42,7 @@
             <span class="rotulo-grupo">{{ g.rotulo }}</span>
             @for (item of g.itens; track item.rota) {
               <a [routerLink]="item.rota" routerLinkActive="ativo" (click)="menuAberto.set(false)" [class.so-desktop]="item.atalho">
-                <svg [appIcone]="item.icone"></svg><span>{{ item.rotulo }}</span>
+                <svg [appIcone]="item.icone"></svg><span>{{ item.rotulo }}</span>@if (item.rota === '/ordens' && sinais.confirmadasNovas(); as n) { <b class="selo-contagem lateral">{{ n }}</b> }
               </a>
             }
           </div>
@@ -99,13 +99,13 @@
         <svg appIcone="carteira"></svg>
         <span>Carteira</span>
       </a>
+      <a routerLink="/ordens" routerLinkActive="ativo" (click)="aoTopo('/ordens')" [attr.aria-label]="sinais.confirmadasNovas() ? 'Ordens, ' + sinais.confirmadasNovas() + ' novas' : null">
+        <span class="com-selo"><svg appIcone="ordens"></svg>@if (sinais.confirmadasNovas(); as n) { <b class="selo-contagem">{{ n }}</b> }</span>
+        <span>Ordens</span>
+      </a>
       <a routerLink="/laboratorio" routerLinkActive="ativo" (click)="aoTopo('/laboratorio')">
         <svg appIcone="laboratorio"></svg>
         <span>Laboratório</span>
-      </a>
-      <a routerLink="/comparador" routerLinkActive="ativo" (click)="aoTopo('/comparador')">
-        <svg appIcone="comparar"></svg>
-        <span>Comparar</span>
       </a>
       <a routerLink="/ir" routerLinkActive="ativo" (click)="aoTopo('/ir')">
         <svg appIcone="recibo"></svg>

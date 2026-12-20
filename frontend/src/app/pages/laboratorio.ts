@@ -20,6 +20,7 @@ import { OrdensPregaoComponent } from '../features/carteira/ordens-pregao.compon
     <header class="page-header so-desktop">
       <div><h1>Laboratório</h1><p class="suave">Carteiras virtuais com cotações reais. Nada aqui mexe na sua carteira.</p></div>
       <div class="acoes">
+        <a class="btn" routerLink="/comparador">Comparar</a>
         <button class="btn" type="button" (click)="atualizarTudo()" [disabled]="ocupado()">{{ ocupado() ? 'Atualizando…' : 'Atualizar' }}</button>
         @if (visao() === 'cenarios') { <button class="btn btn-primario" type="button" (click)="abrirCenario()">Novo cenário</button> }
         @else { <button class="btn btn-primario" type="button" (click)="novaEstrategia()">Nova estratégia</button> }
@@ -369,7 +370,10 @@ export class LaboratorioPage {
   constructor() {
     this.tela.usar({
       atualizar: () => this.atualizarTudo(),
-      atalhos: () => [{ rotulo: 'Atualizar cotações e estratégias', icone: 'atualizar', fn: () => this.atualizarTudo(), desabilitada: this.ocupado() }],
+      atalhos: () => [
+        { rotulo: 'Comparar cenários', icone: 'comparar', fn: () => this.router.navigate(['/comparador']) },
+        { rotulo: 'Atualizar cotações e estratégias', icone: 'atualizar', fn: () => this.atualizarTudo(), desabilitada: this.ocupado() },
+      ],
       menu: () =>
         this.visao() === 'cenarios' && (this.cenarios.value() ?? []).some((c) => c.arquivada)
           ? [{ rotulo: this.verArquivados() ? 'Esconder arquivados' : 'Mostrar arquivados', fn: () => this.verArquivados.set(!this.verArquivados()) }]

@@ -10,6 +10,7 @@ const telas: Routes = [
   { path: 'ir', title: 'Imposto de renda', loadComponent: () => import('./pages/ir').then((m) => m.IrPage) },
   { path: 'laboratorio', title: 'Laboratório', loadComponent: () => import('./pages/laboratorio').then((m) => m.LaboratorioPage) },
   { path: 'laboratorio/:id', title: 'Cenário', loadComponent: () => import('./pages/cenario').then((m) => m.CenarioPage) },
+  { path: 'ordens', title: 'Ordens', loadComponent: () => import('./pages/ordens').then((m) => m.OrdensPage) },
   { path: 'comparador', title: 'Comparador', loadComponent: () => import('./pages/comparador').then((m) => m.ComparadorPage) },
   { path: 'movimentacoes', title: 'Movimentações', loadComponent: () => import('./pages/movimentacoes').then((m) => m.MovimentacoesPage) },
   { path: 'conta', title: 'Configurações', loadComponent: () => import('./pages/conta').then((m) => m.ContaPage) },

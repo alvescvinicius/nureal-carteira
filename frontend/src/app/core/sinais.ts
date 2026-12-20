@@ -23,6 +23,8 @@ export interface Sinais {
   confirmados: SinalEstrategia[];
   /** O que as estratégias decidiriam se o pregão fechasse agora. */
   previa: SinalEstrategia[];
+  /** Há pelo menos um cenário promovido (que manda ordens para a carteira real). Ausente em servidores antigos. */
+  temCenarioPromovido?: boolean;
 }
 
 const CHAVE_VISTOS = 'sinais-vistos';
@@ -41,6 +43,8 @@ export class SinaisService {
   private readonly http = inject(HttpClient);
   private readonly tela = inject(TelaService);
   readonly dados = signal<Sinais | null>(null);
+  /** Quando a última conferência chegou (ms). */
+  readonly conferidoEm = signal<number | null>(null);
   private readonly vistos = signal(localStorage.getItem(CHAVE_VISTOS) ?? '');
   private ultimaConferencia = 0;
   private avisado = '';
@@ -49,6 +53,12 @@ export class SinaisService {
   readonly pendentes = computed(() => {
     const d = this.dados();
     return !!d && (d.confirmados.length > 0 || d.previa.length > 0) && assinatura(d) !== this.vistos();
+  });
+
+  /** Selo do item Ordens na barra: confirmadas para o próximo pregão que a pessoa ainda não viu (a prévia não conta). */
+  readonly confirmadasNovas = computed(() => {
+    const d = this.dados();
+    return d && d.confirmados.length && this.pendentes() ? d.confirmados.length : 0;
   });
 
   constructor() {
@@ -66,8 +76,10 @@ export class SinaisService {
     this.http.get<Sinais>(`${API}/laboratorio/sinais`).subscribe({
       next: (s) => {
         this.dados.set(s);
+        this.conferidoEm.set(Date.now());
         const a = assinatura(s);
-        if (!this.pendentes() || a === this.avisado) return;
+        // Na própria fila de ordens o aviso é redundante
+        if (!this.pendentes() || a === this.avisado || location.pathname.endsWith('/ordens')) return;
         this.avisado = a;
         const partes = [
           s.confirmados.length ? `${s.confirmados.length} ordem(ns) para o próximo pregão` : '',

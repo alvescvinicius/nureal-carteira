@@ -3,7 +3,7 @@ import { Component, input } from '@angular/core';
 /** Todos os ícones do app. Traço de 24×24; espessura e tamanho vêm do CSS de quem usa. */
 export type NomeIcone =
   | 'voltar' | 'avancar' | 'fechar' | 'mais' | 'atualizar' | 'recarregar' | 'buscar' | 'filtro' | 'ajustes' | 'editar'
-  | 'opcoes' | 'menu' | 'carteira' | 'laboratorio' | 'comparar' | 'recibo'
+  | 'opcoes' | 'menu' | 'carteira' | 'laboratorio' | 'comparar' | 'recibo' | 'ordens'
   | 'inicio' | 'movimentacoes' | 'importar' | 'configuracoes' | 'sair' | 'tendencia' | 'percentual' | 'moeda' | 'etiqueta'
   | 'patrimonio' | 'relogio' | 'ordenar' | 'acima' | 'abaixo' | 'olho' | 'olho-fechado';
 
@@ -31,6 +31,7 @@ export type NomeIcone =
       @case ('menu') { <svg:circle cx="5" cy="12" r="1.4" /><svg:circle cx="12" cy="12" r="1.4" /><svg:circle cx="19" cy="12" r="1.4" /> }
       @case ('carteira') { <svg:path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h13A2.5 2.5 0 0 1 21 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5z" /><svg:path d="M16 12h2" /><svg:path d="M3 9h18" /> }
       @case ('laboratorio') { <svg:path d="M9 3h6" /><svg:path d="M10 3v6L4.6 18.2A1.9 1.9 0 0 0 6.2 21h11.6a1.9 1.9 0 0 0 1.6-2.8L14 9V3" /><svg:path d="M7 15h10" /> }
+      @case ('ordens') { <svg:path d="M9 6h11" /><svg:path d="M9 12h11" /><svg:path d="M9 18h11" /><svg:path d="m3 6 1.5 1.5L7 5" /><svg:path d="m3 12 1.5 1.5L7 11" /><svg:path d="M4 18h1" /> }
       @case ('comparar') { <svg:path d="M4 20V10" /><svg:path d="M10 20V4" /><svg:path d="M16 20v-7" /><svg:path d="M22 20H2" /> }
       @case ('inicio') { <svg:path d="M3 10.5 12 3l9 7.5" /><svg:path d="M5 9.5V20h5v-6h4v6h5V9.5" /> }
       @case ('movimentacoes') { <svg:path d="M7 4 3 8l4 4" /><svg:path d="M3 8h14" /><svg:path d="m17 12 4 4-4 4" /><svg:path d="M21 16H7" /> }
