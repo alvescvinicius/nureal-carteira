@@ -81,7 +81,7 @@ const ESPERA_MS = 800;
         <div class="campo" style="margin-top: 10px">
           <label for="bt-ativos">Ativos para comprar <span class="suave">(vale para todas as estratégias; separados por vírgula)</span></label>
           <input id="bt-ativos" type="text" style="text-transform: uppercase" placeholder="Vazio = a lista de cada estratégia" [value]="ativosCompra().join(', ')" #ac (change)="setAtivosCompra(ac.value)" />
-          <div class="pequeno suave">As estratégias só compram estes ativos. Os outros da carteira continuam nas regras de venda.</div>
+          <div class="pequeno suave">As estratégias só compram estes ativos. Os outros da carteira continuam nas regras de venda. Ao aplicar, a lista vai para as estratégias que têm o campo Ativos.</div>
         </div>
         <button class="btn-link pequeno partida" type="button" (click)="partindo.set(true)">Começa com {{ rotuloPartida[partida()] }} · mudar</button>
       </section>
@@ -464,12 +464,16 @@ export class BacktestComponent {
       if (!e) return [];
       const tipo = this.tipoDe(e.tipo);
       const ajuste = this.ajustes()[versaoId];
-      const parametros = ajuste ?? e.parametros;
+      // "Ativos para comprar" troca a lista de ativos das estratégias na simulação: é uma mudança como as outras, e
+      // precisa ir para o cenário ao aplicar (antes ficava só na simulação e o cenário seguia com a lista antiga)
+      const proprios = ajuste ?? e.parametros;
+      const ativosSim = this.ativosCompra();
+      const parametros = ativosSim.length && Array.isArray(proprios['ativos']) ? { ...proprios, ativos: ativosSim } : proprios;
       const fatiaCenario = this.doCenario().find((x) => x.versaoId === versaoId)?.fatia ?? null;
       const fatia = this.fatiasAjuste()[versaoId] ?? formDaFatia(fatiaCenario);
       return [{
         id: e.id, versaoId, nome: e.nome, tipo, parametros, salvos: e.parametros, resumo: resumoParametros(tipo, parametros), ativa: e.ativa, pausadas: e.pausadas,
-        ajustada: !!ajuste && JSON.stringify(ajuste) !== JSON.stringify(e.parametros), noCenario: noCenario.has(versaoId), ligada: this.ligadas().includes(versaoId),
+        ajustada: JSON.stringify(parametros) !== JSON.stringify(e.parametros), noCenario: noCenario.has(versaoId), ligada: this.ligadas().includes(versaoId),
         fatia, fatiaMudou: JSON.stringify(fatiaDoForm(fatia)) !== JSON.stringify(fatiaDoForm(formDaFatia(fatiaCenario))),
       }];
     });
