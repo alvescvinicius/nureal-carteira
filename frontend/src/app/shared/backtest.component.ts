@@ -2,7 +2,7 @@ import { Component, computed, DestroyRef, effect, inject, input, signal, untrack
 import { msgErro } from '../core/api.service';
 import { recurso } from '../core/atualizacao';
 import {
-  Campo, CenarioResumo, ConfigBacktest, Estrategia, EstrategiaDoCenario, LAB, LaboratorioService, ResultadoBacktest, resumoParametros, TipoEstrategia,
+  Campo, CenarioResumo, ConfigBacktest, ConfigFatia, Estrategia, EstrategiaDoCenario, LAB, LaboratorioService, ResultadoBacktest, resumoParametros, TipoEstrategia,
 } from '../core/laboratorio';
 import { MESES_BACKTEST, Opcao } from '../core/periodo';
 import { TelaService } from '../core/tela.service';
@@ -22,6 +22,13 @@ type Partida = 'CENARIO' | 'REAL' | 'CAPITAL';
 const PERIODO_DA_JANELA: Record<string, NonNullable<ConfigBacktest['periodo']>> = { '1': '1m', '3': '3m', '6': '6m', '12': '1a' };
 const MESES_DO_PERIODO: Record<string, number> = { '1m': 1, '3m': 3, '6m': 6, '1a': 12, '2a': 24, '3a': 36, '5a': 60 };
 type Params = Record<string, unknown>;
+type AcaoAplicar = 'alterar' | 'adicionar' | 'fatia' | 'desativar';
+/** Como gravar parâmetros alterados: na estratégia salva (vale em todos os cenários que a usam) ou numa cópia só para este cenário. */
+type ModoGravar = 'estrategia' | 'copia';
+type EstadoPasso = 'pendente' | 'andando' | 'ok' | 'erro';
+const ROTULO_ACAO: Record<AcaoAplicar, string> = { alterar: 'Parâmetros alterados', adicionar: 'Entra no cenário', fatia: 'Fatia alterada', desativar: 'Sai do cenário' };
+const descreverFatia = (f: ConfigFatia | null) =>
+  !f ? 'sem fatia (usa o caixa livre)' : f.tipo === 'PCT' ? `${f.valor.toLocaleString('pt-BR')}% do patrimônio` : `R$ ${f.valor.toLocaleString('pt-BR')} fixos`;
 
 /** Espera depois da última mudança antes de simular de novo. */
 const ESPERA_MS = 800;
@@ -43,6 +50,12 @@ const ESPERA_MS = 800;
           <div><span>CDI</span><strong>{{ x.comEstrategias.metricas?.cdiPeriodo | pct: true }}</strong></div>
         } @else { <div><span>Resultado</span><strong>{{ rodando() ? 'Simulando…' : '—' }}</strong></div> }
       </div>
+      @if (r(); as x) {
+        <p class="contexto pequeno suave" [class.velho]="velho()">
+          {{ x.inicio | dataBr }} a {{ x.fim | dataBr }} · {{ x.operacoes.length | plural: 'operação' : 'operações' }} · maior queda {{ x.comEstrategias.metricas?.drawdownMaximo | pct }}
+          @if (x.precisao.aportesEstrategias) { · {{ x.precisao.aportesEstrategias | brl }} de aportes (aumentam o patrimônio, não contam como rentabilidade) }
+        </p>
+      }
 
       <section class="card">
         <div class="titulo-lista">
@@ -55,9 +68,11 @@ const ESPERA_MS = 800;
               <label class="chave"><input type="checkbox" role="switch" [checked]="e.ligada" (change)="alternar(e.versaoId)" [attr.aria-label]="'Usar ' + e.nome + ' na simulação'" /><span></span></label>
               <button class="item" type="button" (click)="alternarEdicao(e.versaoId)">
                 <span class="t">@if (e.id) { <span class="codigo">E{{ e.id }}</span> }{{ e.nome }}</span><span class="v seta">›</span>
-                <span class="s" style="grid-column: 1 / -1">
-                  @if (e.ajustada) { <span class="badge badge-aviso">alterada</span> }
-                  @if (!e.noCenario) { <span class="badge badge-ok">só na simulação</span> }
+                <span class="s etiquetas" style="grid-column: 1 / -1">
+                  @if (!e.ativa) { <span class="badge badge-neg">Desativada</span> }
+                  @if (e.noCenario) { <span class="badge">No cenário</span> } @else { <span class="badge badge-ok">Só na simulação</span> }
+                  @if (e.ajustada) { <span class="badge badge-aviso">Parâmetros alterados</span> }
+                  @if (e.ligada && e.fatiaMudou) { <span class="badge badge-aviso">Fatia alterada</span> }
                   {{ e.tipo?.nome }}</span>
               </button>
             </li>
@@ -72,10 +87,16 @@ const ESPERA_MS = 800;
       </section>
 
       @if (temMudancas()) {
-        <section class="card aplicar">
-          <div><strong>Simulação diferente do cenário</strong>
-            <div class="pequeno suave">{{ mudancas().alteradas.length + mudancas().novas.length + mudancas().removidas.length | plural: 'mudança' : 'mudanças' }}, nada aplicado ainda</div></div>
-          <div class="acoes"><button class="btn" type="button" (click)="descartar()" [disabled]="ocupado()">Descartar</button><button class="btn btn-primario" type="button" (click)="aplicando.set(true)">Aplicar</button></div>
+        <section class="card aplicar" aria-labelledby="bt-pendentes">
+          <div class="aplicar-cab"><span class="badge badge-aviso">Não gravado</span><strong id="bt-pendentes">Simulação diferente do cenário salvo</strong></div>
+          <ul class="lista-mudancas pequeno">
+            @for (i of itensAplicar(); track i.chave) {
+              <li><span class="codigo">E{{ i.id }}</span>{{ i.nome }}: {{ rotuloAcao[i.acao].toLowerCase() }}@if (i.bloqueio) { · <b class="neg">desativada, precisa de ação antes de aplicar</b> }</li>
+            }
+            @if (mudaCenario() && ajusteCenario(); as a) { <li>Cenário: valor mínimo R$ {{ a.valorMinimoOperacao }} · carência {{ a.carenciaVendaDias }} dias</li> }
+          </ul>
+          <p class="pequeno suave">{{ quantasMudancas() | plural: 'mudança' : 'mudanças' }} só nesta simulação. O cenário salvo segue como estava até você aplicar.</p>
+          <div class="acoes"><button class="btn" type="button" (click)="descartar()" [disabled]="ocupado()">Descartar simulação</button><button class="btn btn-primario" type="button" (click)="abrirAplicar()">Revisar e aplicar</button></div>
         </section>
       }
     </div>
@@ -128,6 +149,13 @@ const ESPERA_MS = 800;
           } @else { <div><span>Resultado</span><strong>{{ rodando() ? 'Simulando…' : '—' }}</strong></div> }
           @if (velho()) { <span class="calculando">simulando…</span> }
         </div>
+        @if (!e.ativa) {
+          <div class="aviso aviso-alerta" style="margin-bottom: 12px">
+            <b>E{{ e.id }} está desativada</b> (Laboratório › Estratégias, grupo "Desativadas"). Dá para simular com ela, mas para levar ao cenário é preciso reativá-la ou usar uma cópia ativa.
+            <div class="acoes-inline"><button class="btn btn-mini" type="button" (click)="reativar(e.id)" [disabled]="ocupado()">Reativar E{{ e.id }}</button>
+              <button class="btn btn-mini" type="button" (click)="escolherModo(e.versaoId, 'copia')" [disabled]="modoDe(e.versaoId) === 'copia'">{{ modoDe(e.versaoId) === 'copia' ? 'Vai como cópia ao aplicar' : 'Usar uma cópia ao aplicar' }}</button></div>
+          </div>
+        }
         @if (e.tipo; as t) {
           <app-parametros [campos]="t.campos" [valor]="e.parametros" (valorChange)="ajustar(e.versaoId, $event)" />
           <app-explicacao [tipo]="t.tipo" [parametros]="e.parametros" [compacto]="true" />
@@ -148,7 +176,7 @@ const ESPERA_MS = 800;
         }
         @if (e.ligada) {
           <div style="margin-top: 14px"><app-fatia id="bt-fatia" [valor]="e.fatia" (valorChange)="ajustarFatia(e.versaoId, $event)" /></div>
-          <p class="pequeno suave">A fatia aqui vale só para a simulação. Para usar no cenário, defina-a na estratégia, na aba Estratégias.</p>
+          <p class="pequeno suave">A fatia é deste cenário (não muda a estratégia salva). Ao aplicar a simulação, ela vai junto.</p>
           @if (parteDe(e.versaoId); as pt) {
             <p class="pequeno" style="margin-top: 6px">Na simulação, a fatia recebeu {{ pt.recebido | brl }} e terminou com {{ pt.patrimonio | brl }}
               (<span [class]="cls(pt.resultado)">{{ pt.resultado | brl: true }}@if (pt.metricas) { · {{ pt.metricas.rentabilidade | pct: true }} }</span>).</p>
@@ -169,9 +197,19 @@ const ESPERA_MS = 800;
       <app-folha [titulo]="criando() ? 'Nova estratégia' : 'Adicionar à simulação'" (fechar)="adicionando.set(false)">
         @if (!criando()) {
           <ul class="menu-acoes">
-            @for (d of disponiveis(); track d.versaoId) { <li><button type="button" (click)="incluir(d.versaoId)">{{ d.nome }}<small>{{ tipoDe(d.tipo)?.nome }}</small></button></li> }
+            @for (d of disponiveis(); track d.versaoId) {
+              @if (d.ativa) { <li><button type="button" (click)="incluir(d.versaoId)"><span><span class="codigo">E{{ d.id }}</span>{{ d.nome }}</span><small>{{ tipoDe(d.tipo)?.nome }} · {{ resumoDe(d) }}</small></button></li> }
+            }
             <li><button type="button" (click)="abrirNova()" style="color: var(--cor-acao-forte)">Criar uma nova</button></li>
           </ul>
+          @if (desativadasDisponiveis().length) {
+            <h3 class="sub-lista">Desativadas <span class="suave pequeno">simulam, mas para aplicar é preciso reativar ou usar uma cópia</span></h3>
+            <ul class="menu-acoes">
+              @for (d of desativadasDisponiveis(); track d.versaoId) {
+                <li><button type="button" (click)="incluir(d.versaoId)"><span><span class="codigo">E{{ d.id }}</span>{{ d.nome }} <span class="badge badge-neg">Desativada</span></span><small>{{ tipoDe(d.tipo)?.nome }} · {{ resumoDe(d) }}</small></button></li>
+              }
+            </ul>
+          }
         } @else {
           <div class="form-linha">
             <div class="campo"><label for="bn-nome">Nome</label><input id="bn-nome" type="text" maxlength="120" placeholder="ex.: Escalonada IVVB11" [value]="nova().nome" #nn (input)="nova.set({ ...nova(), nome: nn.value })" /></div>
@@ -197,23 +235,84 @@ const ESPERA_MS = 800;
     }
 
     @if (aplicando()) {
-      <app-folha titulo="Aplicar ao cenário" (fechar)="aplicando.set(false)">
-        <ul class="lista-simples">
-          @for (x of mudancas().alteradas; track x.versaoId) { <li>Alterar parâmetros de {{ x.nome }}</li> }
-          @for (x of mudancas().novas; track x.versaoId) { <li>Adicionar {{ x.nome }}{{ x.ajustada ? ' com os parâmetros novos' : '' }}</li> }
-          @for (x of mudancas().removidas; track x.versaoId) { <li>Desativar {{ x.nome }}</li> }
-          @if (mudaCenario() && ajusteCenario(); as a) {
-            <li>Valor mínimo por operação: R$ {{ a.valorMinimoOperacao }} · dinheiro das vendas volta a comprar {{ a.carenciaVendaDias }} dias após liquidar
-              <button class="btn-link pequeno" type="button" (click)="ajusteCenario.set(null)">não mudar</button></li>
+      <app-folha [titulo]="aplicado() ? 'Aplicado ao cenário' : passos() ? 'Gravando no cenário' : 'Revisar e aplicar ao cenário'" (fechar)="fecharAplicar()">
+        @if (passos(); as ps) {
+          <ol class="passos" aria-live="polite">
+            @for (p of ps; track $index) {
+              <li [class]="'p-' + p.estado">
+                <span class="marca" aria-hidden="true">{{ p.estado === 'ok' ? '✓' : p.estado === 'erro' ? '✕' : p.estado === 'andando' ? '…' : '○' }}</span>
+                <div><span>{{ p.texto }}</span> <span class="estado-passo">{{ rotuloPasso[p.estado] }}</span>
+                  @if (p.erro) { <div class="aviso aviso-erro" role="alert" style="margin: 6px 0 0">{{ p.erro }}</div> }</div>
+              </li>
+            }
+          </ol>
+          @if (aplicado()) {
+            <p class="pequeno" style="margin-top: 12px">Tudo gravado. {{ desde() === 'inicio' ? 'O cenário foi refeito desde o começo com a nova configuração.' : 'A nova configuração vale daqui para frente.' }}</p>
+          } @else if (falhou()) {
+            <p class="pequeno" style="margin-top: 12px">O que está com ✓ já foi gravado. O resto continua pendente na simulação, com os parâmetros que você escolheu: nada se perdeu. Revise o problema e tente de novo.</p>
           }
-        </ul>
-        @if (outrosAfetados().length) { <p class="pequeno" style="color: var(--cor-alerta); margin-top: 10px">A alteração de parâmetros também vale em {{ outrosAfetados().join(', ') }}.</p> }
-        <div class="campo" style="margin-top: 14px"><label for="bt-desde">Valer</label>
-          <select id="bt-desde" #de (change)="desde.set($any(de.value))">
-            <option value="inicio" [selected]="desde() === 'inicio'">Desde o começo (refaz o cenário)</option>
-            <option value="hoje" [selected]="desde() === 'hoje'">Daqui para frente</option>
-          </select></div>
-        <div rodape class="acoes"><button class="btn btn-primario" type="button" (click)="aplicar()" [disabled]="ocupado()">{{ ocupado() ? 'Aplicando…' : 'Aplicar ao cenário' }}</button></div>
+          <ng-container ngProjectAs="[rodape]"><div rodape class="acoes">
+            @if (aplicado()) { <button class="btn btn-primario" type="button" (click)="fecharAplicar()">Fechar</button> }
+            @else if (falhou()) { <button class="btn btn-primario" type="button" (click)="passos.set(null)">Revisar e tentar de novo</button> }
+            @else { <button class="btn btn-primario" type="button" disabled>Gravando…</button> }
+          </div></ng-container>
+        } @else {
+          @if (bloqueios().length) {
+            <div class="aviso aviso-erro" role="alert" style="margin-bottom: 12px">
+              {{ bloqueios().length === 1 ? 'Uma estratégia impede' : bloqueios().length + ' estratégias impedem' }} a gravação: {{ nomesBloqueios() }}. Resolva abaixo para liberar o botão.
+            </div>
+          }
+          @if (!itensAplicar().length && !mudaCenario()) { <p class="vazio">A simulação já é igual ao cenário.</p> }
+          <ul class="itens-aplicar">
+            @for (i of itensAplicar(); track i.chave) {
+              <li [class.bloqueado]="!!i.bloqueio">
+                <div class="cab"><span class="codigo">E{{ i.id }}</span><strong>{{ i.nome }}</strong>
+                  <span class="badge" [class.badge-ok]="i.acao === 'adicionar'" [class.badge-aviso]="i.acao === 'alterar' || i.acao === 'fatia'">{{ rotuloAcao[i.acao] }}</span>
+                  @if (!i.ativa) { <span class="badge badge-neg">Desativada</span> }</div>
+                @if (i.diffs.length) {
+                  <ul class="diffs pequeno">
+                    @for (d of i.diffs; track d.rotulo) { <li>{{ d.rotulo }}: <span class="de">{{ d.de }}</span> → <b>{{ d.para }}</b></li> }
+                  </ul>
+                } @else if (i.acao === 'adicionar') { <p class="pequeno suave">Com os parâmetros salvos: {{ i.resumo }}</p> }
+                @if (i.fatiaTexto) { <p class="pequeno">Fatia: <b>{{ i.fatiaTexto }}</b> <span class="suave">· vale só neste cenário</span></p> }
+                @if (i.bloqueio) {
+                  <div class="aviso aviso-alerta" style="margin: 8px 0 0">
+                    E{{ i.id }} está desativada em Laboratório › Estratégias, então não pode entrar em cenários.
+                    <div class="acoes-inline">
+                      <button class="btn btn-mini" type="button" (click)="reativar(i.id)" [disabled]="ocupado()">Reativar E{{ i.id }}</button>
+                      <button class="btn btn-mini" type="button" (click)="escolherModo(i.versaoId, 'copia')">Usar uma cópia ativa</button>
+                    </div>
+                    <small class="suave">Reativar{{ i.pausadas ? ' também volta a ligá-la em ' + i.pausadas + ' cenário(s) onde foi pausada' : ' a devolve à lista de estratégias' }}. A cópia nasce ativa, com os parâmetros desta simulação, e a original fica como está.</small>
+                  </div>
+                } @else if (i.escolheModo) {
+                  <fieldset class="modo">
+                    <legend class="pequeno">Onde gravar {{ i.diffs.length ? 'os parâmetros' : 'a estratégia' }}</legend>
+                    <label class="check"><input type="radio" [name]="'modo-' + i.versaoId" [checked]="i.modo === 'estrategia'" (change)="escolherModo(i.versaoId, 'estrategia')" [disabled]="!i.ativa" />
+                      <span>Na estratégia salva E{{ i.id }}<small>{{ !i.ativa ? 'Indisponível: está desativada' : i.outros.length ? 'Também muda em ' + i.outros.join(', ') : 'Nenhum outro cenário a usa' }}</small></span></label>
+                    <label class="check"><input type="radio" [name]="'modo-' + i.versaoId" [checked]="i.modo === 'copia'" (change)="escolherModo(i.versaoId, 'copia')" />
+                      <span>Numa cópia só para este cenário<small>Cria uma estratégia nova (ativa){{ i.acao === 'alterar' ? ' e troca E' + i.id + ' por ela aqui' : '' }}; E{{ i.id }} não muda</small></span></label>
+                  </fieldset>
+                } @else { <p class="pequeno suave">{{ i.destino }}</p> }
+              </li>
+            }
+            @if (mudaCenario() && ajusteCenario(); as a) {
+              <li><div class="cab"><strong>Configuração do cenário</strong><span class="badge badge-aviso">Alterada</span></div>
+                <p class="pequeno">Valor mínimo por operação: <b>R$ {{ a.valorMinimoOperacao }}</b> · dinheiro das vendas volta a comprar <b>{{ a.carenciaVendaDias }} dias</b> após liquidar
+                  <button class="btn-link pequeno" type="button" (click)="ajusteCenario.set(null)">não mudar</button></p></li>
+            }
+          </ul>
+          <div class="campo" style="margin-top: 14px"><label for="bt-desde">Valer</label>
+            <select id="bt-desde" #de (change)="desde.set($any(de.value))">
+              <option value="inicio" [selected]="desde() === 'inicio'">Desde o começo (refaz o cenário)</option>
+              <option value="hoje" [selected]="desde() === 'hoje'">Daqui para frente</option>
+            </select></div>
+          @if (temFatia() && desde() === 'hoje') { <p class="pequeno suave">Mudança de fatia sempre refaz o cenário desde o começo.</p> }
+          <ng-container ngProjectAs="[rodape]"><div rodape class="acoes">
+            <button class="btn" type="button" (click)="fecharAplicar()">Voltar à simulação</button>
+            <button class="btn btn-primario" type="button" (click)="aplicar()" [disabled]="ocupado() || !!bloqueios().length || !temMudancas()">
+              {{ ocupado() ? 'Gravando…' : bloqueios().length ? 'Resolva o bloqueio acima' : 'Gravar ' + (quantasMudancas() | plural: 'mudança' : 'mudanças') }}</button>
+          </div></ng-container>
+        }
       </app-folha>
     }
   `,
@@ -239,7 +338,32 @@ const ESPERA_MS = 800;
     .chave input:checked + span { background: var(--cor-acao); }
     .chave input:checked + span::after { transform: translateX(18px); }
     .chave input:focus-visible + span { box-shadow: 0 0 0 3px var(--cor-foco-chave); }
-    .aplicar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--cor-acao) !important; }
+    .aplicar { border: 2px dashed var(--cor-destaque) !important; background: var(--cor-alerta-suave); }
+    .aplicar-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .aplicar .lista-mudancas { margin: 8px 0 4px; padding-left: 18px; }
+    .aplicar .lista-mudancas li { margin: 2px 0; }
+    .aplicar .acoes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+    .contexto { margin: -6px 0 12px; }
+    .etiquetas .badge { margin-right: 4px; }
+    .sub-lista { margin: 14px 0 4px; font-size: 13px; }
+    .acoes-inline { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 4px; }
+    .itens-aplicar { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+    .itens-aplicar > li { padding: 10px 12px; border: 1px solid var(--cor-borda); border-radius: var(--raio); }
+    .itens-aplicar > li.bloqueado { border: 2px solid var(--cor-negativo); }
+    .itens-aplicar .cab { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 4px; }
+    .diffs { margin: 4px 0; padding-left: 18px; }
+    .diffs .de { text-decoration: line-through; color: var(--cor-texto-suave); }
+    .modo { border: 0; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+    .modo legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
+    .modo label { align-items: flex-start; }
+    .modo small { display: block; color: var(--cor-texto-suave); }
+    .passos { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    .passos li { display: flex; gap: 10px; align-items: flex-start; }
+    .passos .marca { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--cor-neutro-suave); }
+    .passos .p-ok .marca { background: var(--cor-positivo-suave); color: var(--cor-positivo-texto); }
+    .passos .p-erro .marca { background: var(--cor-negativo-suave); color: var(--cor-negativo); }
+    .passos .p-pendente { color: var(--cor-texto-suave); }
+    .estado-passo { font-size: 11px; font-weight: 600; color: var(--cor-texto-suave); }
     /* No painel de edição: fica preso no alto enquanto os parâmetros rolam, sempre à vista */
     .placar.placar-folha { position: sticky; top: -4px; z-index: 2; margin: 0 -8px 14px; padding: 8px 14px; box-shadow: var(--sombra-alta); }
     .placar-folha .calculando { position: absolute; right: 12px; top: 4px; font-size: 10px; color: var(--cor-sobre-escuro-suave); }
@@ -322,7 +446,11 @@ export class BacktestComponent {
   protected readonly carregado = computed(() => !!this.estrategias.value() && !!this.tipos.value());
 
   private readonly catalogo = computed(() =>
-    (this.estrategias.value() ?? []).filter((e) => e.atual).map((e) => ({ id: e.id, versaoId: e.atual!.id, nome: e.nome, tipo: e.tipo, parametros: e.atual!.parametros as Params })),
+    (this.estrategias.value() ?? []).filter((e) => e.atual).map((e) => ({
+      id: e.id, versaoId: e.atual!.id, nome: e.nome, tipo: e.tipo, parametros: e.atual!.parametros as Params, ativa: e.ativa !== false,
+      /** Cenários em que ela foi pausada ao ser desativada (reativar volta a ligá-la neles). */
+      pausadas: (e.cenarios ?? []).filter((c) => !c.arquivado && !c.ativa).length,
+    })),
   );
   /** Estratégias salvas que o combinador pode juntar. */
   protected readonly combinaveis = computed<EstrategiaCombinavel[]>(() =>
@@ -337,10 +465,12 @@ export class BacktestComponent {
       const tipo = this.tipoDe(e.tipo);
       const ajuste = this.ajustes()[versaoId];
       const parametros = ajuste ?? e.parametros;
+      const fatiaCenario = this.doCenario().find((x) => x.versaoId === versaoId)?.fatia ?? null;
+      const fatia = this.fatiasAjuste()[versaoId] ?? formDaFatia(fatiaCenario);
       return [{
-        id: e.id, versaoId, nome: e.nome, tipo, parametros, resumo: resumoParametros(tipo, parametros),
+        id: e.id, versaoId, nome: e.nome, tipo, parametros, salvos: e.parametros, resumo: resumoParametros(tipo, parametros), ativa: e.ativa, pausadas: e.pausadas,
         ajustada: !!ajuste && JSON.stringify(ajuste) !== JSON.stringify(e.parametros), noCenario: noCenario.has(versaoId), ligada: this.ligadas().includes(versaoId),
-        fatia: this.fatiasAjuste()[versaoId] ?? formDaFatia(this.doCenario().find((x) => x.versaoId === versaoId)?.fatia),
+        fatia, fatiaMudou: JSON.stringify(fatiaDoForm(fatia)) !== JSON.stringify(fatiaDoForm(formDaFatia(fatiaCenario))),
       }];
     });
   });
@@ -348,6 +478,10 @@ export class BacktestComponent {
     const ja = new Set(this.cartoes().map((c) => c.versaoId));
     return this.catalogo().filter((e) => !ja.has(e.versaoId));
   });
+  protected readonly desativadasDisponiveis = computed(() => this.disponiveis().filter((d) => !d.ativa));
+  protected resumoDe(d: { tipo: string; parametros: Params }) {
+    return resumoParametros(this.tipoDe(d.tipo), d.parametros);
+  }
 
   /** Valor mínimo por operação e carência das vendas que a busca encontrou ("Usar"), até aplicar ou desfazer. */
   protected readonly ajusteCenario = signal<{ valorMinimoOperacao: number; carenciaVendaDias: number } | null>(null);
@@ -366,16 +500,86 @@ export class BacktestComponent {
     const c = this.cartoes();
     return {
       alteradas: c.filter((e) => e.noCenario && e.ligada && e.ajustada),
+      fatias: c.filter((e) => e.noCenario && e.ligada && e.fatiaMudou),
       novas: c.filter((e) => !e.noCenario && e.ligada),
       removidas: c.filter((e) => e.noCenario && !e.ligada),
     };
   });
   protected readonly temMudancas = computed(() => this.mudaCenario() || Object.values(this.mudancas()).some((l) => l.length > 0));
-  /** Outros cenários que usam as estratégias cujos parâmetros seriam alterados. */
-  protected readonly outrosAfetados = computed(() => {
+
+  /* ---------- Aplicar ao cenário ---------- */
+
+  protected readonly rotuloAcao = ROTULO_ACAO;
+  protected readonly rotuloPasso: Record<EstadoPasso, string> = { pendente: 'pendente', andando: 'gravando…', ok: 'gravado', erro: 'falhou' };
+  /** Onde gravar cada estratégia com parâmetros novos (ou desativada): escolha da pessoa, por versaoId. */
+  protected readonly modos = signal<Record<number, ModoGravar>>({});
+  protected modoDe(v: number): ModoGravar {
+    return this.modos()[v] ?? 'estrategia';
+  }
+  protected escolherModo(v: number, m: ModoGravar) {
+    this.modos.update((x) => ({ ...x, [v]: m }));
+  }
+  /** Cada mudança da simulação, como vai ser gravada: diferenças de parâmetros, fatia, onde grava e o que impede. */
+  protected readonly itensAplicar = computed(() => {
     const m = this.mudancas();
-    return this.cenariosQueUsam([...m.alteradas, ...m.novas.filter((e) => e.ajustada)].map((e) => e.id));
+    const alterar = new Set(m.alteradas.map((e) => e.versaoId));
+    const lista = this.cartoes();
+    const item = (e: (typeof lista)[number], acao: AcaoAplicar) => {
+      const grava = acao === 'alterar' || acao === 'adicionar';
+      const modo = grava ? this.modoDe(e.versaoId) : 'estrategia';
+      const outros = grava && e.ajustada ? this.cenariosQueUsam([e.id]) : [];
+      const fatiaNova = fatiaDoForm(e.fatia);
+      return {
+        chave: `${acao}-${e.versaoId}`, acao, id: e.id, versaoId: e.versaoId, nome: e.nome, ativa: e.ativa, pausadas: e.pausadas, parametros: e.parametros,
+        resumo: e.resumo, fatia: fatiaNova, modo, outros,
+        diffs: grava && e.ajustada ? this.diferencas(e.tipo?.campos ?? [], e.salvos, e.parametros) : [],
+        fatiaTexto: (acao === 'fatia' || (acao === 'adicionar' && fatiaNova) || (acao === 'alterar' && modo === 'copia' && e.fatiaMudou)) ? descreverFatia(fatiaNova) : null,
+        // desativada: só entra no cenário como cópia (ou depois de reativar)
+        bloqueio: acao === 'adicionar' && !e.ativa && modo !== 'copia' ? 'desativada' : null,
+        escolheModo: (acao === 'alterar') || (acao === 'adicionar' && (!e.ativa || (e.ajustada && outros.length > 0))),
+        destino: acao === 'desativar' ? `Para de decidir neste cenário (as operações já feitas ficam). E${e.id} continua salva.`
+          : acao === 'fatia' ? `Muda só a fatia deste cenário; a estratégia salva E${e.id} não muda. Refaz o cenário desde o começo.`
+          : e.ajustada ? `Grava os parâmetros novos na estratégia salva E${e.id}; nenhum outro cenário a usa.`
+          : `Entra no cenário como está salva.`,
+      };
+    };
+    return [
+      ...m.removidas.map((e) => item(e, 'desativar')),
+      ...m.alteradas.map((e) => item(e, 'alterar')),
+      // fatia de quem vai como cópia já segue junto com a cópia
+      ...m.fatias.filter((e) => !(alterar.has(e.versaoId) && this.modoDe(e.versaoId) === 'copia')).map((e) => item(e, 'fatia')),
+      ...m.novas.map((e) => item(e, 'adicionar')),
+    ];
   });
+  protected readonly quantasMudancas = computed(() => this.itensAplicar().length + (this.mudaCenario() ? 1 : 0));
+  protected readonly bloqueios = computed(() => this.itensAplicar().filter((i) => i.bloqueio));
+  protected readonly nomesBloqueios = computed(() => this.bloqueios().map((i) => `E${i.id} ${i.nome} (desativada)`).join(', '));
+  protected readonly temFatia = computed(() => this.itensAplicar().some((i) => i.acao === 'fatia'));
+  /** Passos da gravação em andamento ou da última (null = ainda revisando). */
+  protected readonly passos = signal<{ texto: string; estado: EstadoPasso; erro?: string }[] | null>(null);
+  protected readonly aplicado = computed(() => !!this.passos()?.length && this.passos()!.every((p) => p.estado === 'ok'));
+  protected readonly falhou = computed(() => !!this.passos()?.some((p) => p.estado === 'erro'));
+
+  private diferencas(campos: Campo[], antes: Params, depois: Params) {
+    const chaves = [...new Set([...campos.map((c) => c.chave), ...Object.keys(depois)])];
+    return chaves.flatMap((k) => {
+      if (JSON.stringify(antes?.[k]) === JSON.stringify(depois?.[k])) return [];
+      const c = campos.find((x) => x.chave === k);
+      return [{ rotulo: c?.rotulo ?? k, de: this.formatar(c, antes?.[k]), para: this.formatar(c, depois?.[k]) }];
+    });
+  }
+  private formatar(c: Campo | undefined, v: unknown): string {
+    if (v === null || v === undefined || v === '') return '—';
+    if (c?.tipo === 'alocacao' && Array.isArray(v)) return (v as { ticker: string; percentual: number }[]).map((a) => `${a.ticker} ${a.percentual}%`).join(' · ') || '—';
+    if (c?.tipo === 'ativos' && Array.isArray(v)) return v.length ? v.join(', ') : 'todos os ativos';
+    if (c?.tipo === 'opcao') return c.opcoes?.find((o) => o.valor === v)?.rotulo ?? String(v);
+    if (typeof v === 'number') {
+      const n = v.toLocaleString('pt-BR', { maximumFractionDigits: 4 });
+      return c?.sufixo === 'R$' ? `R$ ${n}` : c?.sufixo?.startsWith('%') ? `${n}%` : c?.sufixo ? `${n} ${c.sufixo}` : n;
+    }
+    if (typeof v === 'boolean') return v ? 'sim' : 'não';
+    return typeof v === 'object' ? JSON.stringify(v) : String(v);
+  }
 
   private readonly base = computed<Omit<ConfigBacktest, 'versaoIds'> | null>(() => {
     if (!this.inicio() || (this.partida() === 'CAPITAL' && !(this.capital() > 0))) return null;
@@ -563,7 +767,7 @@ export class BacktestComponent {
     this.ajustes.set(Object.fromEntries(Object.entries(c.parametros).map(([v, p]) => [Number(v), p])));
     this.ajusteCenario.set(c.cenario ?? null);
     this.editando.set(null);
-    if (this.temMudancas()) this.aplicando.set(true);
+    if (this.temMudancas()) this.abrirAplicar();
     else this.tela.avisar('Essa já é a combinação do cenário.');
   }
   private async criarETrazer(d: { nome: string; tipo: string; parametros: Params }) {
@@ -585,39 +789,158 @@ export class BacktestComponent {
     });
   }
 
-  /** Leva para o cenário o que está diferente na simulação. */
-  protected aplicar() {
-    const { alteradas, novas, removidas } = this.mudancas();
+  protected abrirAplicar() {
+    this.passos.set(null);
+    this.aplicando.set(true);
+  }
+  protected fecharAplicar() {
+    if (this.ocupado() && this.passos()) return; // gravando: espera terminar
+    this.aplicando.set(false);
+    if (!this.falhou()) this.passos.set(null);
+  }
+
+  /** Reativa a estratégia (em todos os cenários onde foi pausada) para poder levá-la ao cenário. */
+  protected async reativar(id: number) {
+    const e = this.catalogo().find((x) => x.id === id);
+    if (!e) return;
+    if (e.pausadas && !(await this.tela.confirmar(`Reativar E${id}?`,
+      `"${e.nome}" também volta a decidir em ${e.pausadas} cenário(s) onde foi pausada, a partir do próximo pregão.`, 'Reativar', false))) return;
+    return this.gravar(async () => {
+      await this.lab.ativarEstrategia(id, true);
+      this.modos.update(({ [e.versaoId]: _, ...resto }) => resto);
+      return `E${id} "${e.nome}" reativada. Já pode ir para o cenário.`;
+    });
+  }
+
+  /**
+   * Leva para o cenário o que está diferente na simulação, um passo por vez. Cada passo que dá certo sai da simulação;
+   * se um falha, os seguintes ficam pendentes e a simulação continua com tudo o que faltou, para corrigir e tentar de novo.
+   */
+  protected async aplicar() {
+    if (this.bloqueios().length || this.ocupado()) return;
+    const itens = this.itensAplicar();
     const desde = this.desde();
     const id = this.cenarioId();
-    const ativas = this.doCenario();
-    const ceId = (v: number) => ativas.find((e) => e.versaoId === v)!.id;
+    const ceId = (v: number) => {
+      const ce = this.doCenario().find((e) => e.versaoId === v);
+      if (!ce) throw new Error('A estratégia não está mais ativa neste cenário. Recarregue a tela.');
+      return ce.id;
+    };
     const cenario = this.mudaCenario() ? this.ajusteCenario() : null;
-    return this.gravar(async () => {
-      // a configuração do cenário vai antes: o que vier depois já é refeito com ela
-      if (cenario) {
-        const soCenario = !removidas.length && !alteradas.length && !novas.length;
-        await this.lab.atualizarCenario(id, { ...cenario, reprocessar: desde === 'inicio' && soCenario });
-        this.ajusteCenario.set(null);
+    const soFatiaOuNada = itens.every((i) => i.acao === 'fatia');
+    const esquecer = (v: number) => {
+      this.desfazer(v);
+      this.fatiasAjuste.update(({ [v]: _, ...resto }) => resto);
+      this.modos.update(({ [v]: _, ...resto }) => resto);
+    };
+    const tirarDaSimulacao = (v: number) => {
+      this.trazidas.update((l) => l.filter((x) => x !== v));
+      esquecer(v);
+    };
+    /**
+     * Cópia criada: na simulação ela entra no lugar da original (com a mesma fatia). Se um passo seguinte falhar, o que
+     * falta já aparece certo para tentar de novo (pôr a cópia, tirar a original), sem criar outra cópia.
+     */
+    const trocarPelaCopia = (v: number, copia: number, fatia: ConfigFatia | null) => {
+      esquecer(v);
+      this.trazidas.update((l) => [...new Set([...l.filter((x) => x !== v), copia])]);
+      this.ligadas.update((l) => [...new Set([...l.filter((x) => x !== v), copia])]);
+      this.fatiasAjuste.update((a) => ({ ...a, [copia]: formDaFatia(fatia) }));
+    };
+    const plano: { texto: string; fazer: () => Promise<unknown> }[] = [];
+    // a configuração do cenário vai antes: o que vier depois já é refeito com ela
+    if (cenario) {
+      plano.push({
+        texto: `Configuração do cenário: mínimo R$ ${cenario.valorMinimoOperacao}, carência ${cenario.carenciaVendaDias} dias`,
+        fazer: async () => {
+          await this.lab.atualizarCenario(id, { ...cenario, reprocessar: desde === 'inicio' && soFatiaOuNada && !itens.length });
+          this.ajusteCenario.set(null);
+        },
+      });
+    }
+    for (const i of itens) {
+      const rot = `E${i.id} ${i.nome}`;
+      if (i.acao === 'desativar') {
+        plano.push({ texto: `Tirar ${rot} do cenário`, fazer: () => this.lab.desativarEstrategia(id, ceId(i.versaoId)) });
+      } else if (i.acao === 'alterar' && i.modo === 'copia') {
+        plano.push({
+          texto: `Criar uma cópia de ${rot} com os parâmetros novos e trocá-la neste cenário`,
+          fazer: async () => {
+            const ce = ceId(i.versaoId);
+            const c = await this.lab.duplicarEstrategia(i.id, undefined, i.parametros);
+            trocarPelaCopia(i.versaoId, c.versaoId, i.fatia);
+            // com fatia, a original sai antes (as fatias somadas não podem passar do patrimônio)
+            if (i.fatia) await this.lab.desativarEstrategia(id, ce);
+            await this.lab.adicionarEstrategia(id, c.versaoId, desde, i.fatia);
+            tirarDaSimulacao(c.versaoId);
+            if (!i.fatia) await this.lab.desativarEstrategia(id, ce);
+          },
+        });
+      } else if (i.acao === 'alterar') {
+        plano.push({
+          texto: `Gravar os parâmetros novos na estratégia ${rot}${i.outros.length ? ` (também em ${i.outros.join(', ')})` : ''}`,
+          fazer: async () => {
+            await this.lab.trocarParametros(id, ceId(i.versaoId), i.parametros, desde);
+            this.desfazer(i.versaoId);
+          },
+        });
+      } else if (i.acao === 'fatia') {
+        plano.push({
+          texto: `Fatia de ${rot}: ${i.fatiaTexto}`,
+          fazer: async () => {
+            await this.lab.definirFatia(id, ceId(i.versaoId), i.fatia);
+            this.fatiasAjuste.update(({ [i.versaoId]: _, ...resto }) => resto);
+          },
+        });
+      } else if (i.modo === 'copia') {
+        plano.push({
+          texto: `Criar uma cópia ativa de ${rot}${i.diffs.length ? ' com os parâmetros da simulação' : ''} e pôr no cenário`,
+          fazer: async () => {
+            const c = await this.lab.duplicarEstrategia(i.id, undefined, i.parametros);
+            trocarPelaCopia(i.versaoId, c.versaoId, i.fatia);
+            await this.lab.adicionarEstrategia(id, c.versaoId, desde, i.fatia);
+            tirarDaSimulacao(c.versaoId);
+          },
+        });
+      } else {
+        plano.push({
+          texto: `${i.diffs.length ? `Gravar os parâmetros novos em ${rot} e pôr` : `Pôr ${rot}`} no cenário${i.fatia ? ` com fatia de ${i.fatiaTexto}` : ''}`,
+          fazer: async () => {
+            if (i.diffs.length && this.cartoes().find((c) => c.versaoId === i.versaoId)?.ajustada) {
+              await this.lab.atualizarEstrategia(i.id, { parametros: i.parametros, reprocessar: desde === 'inicio' });
+              this.desfazer(i.versaoId);
+            }
+            await this.lab.adicionarEstrategia(id, i.versaoId, desde, i.fatia);
+            tirarDaSimulacao(i.versaoId);
+          },
+        });
       }
-      for (const e of removidas) await this.lab.desativarEstrategia(id, ceId(e.versaoId));
-      for (const e of alteradas) {
-        await this.lab.trocarParametros(id, ceId(e.versaoId), e.parametros, desde);
-        this.desfazer(e.versaoId);
-      }
-      for (const e of novas) {
-        if (e.ajustada) {
-          await this.lab.atualizarEstrategia(e.id, { parametros: e.parametros, reprocessar: desde === 'inicio' });
-          this.desfazer(e.versaoId);
+    }
+    if (desde === 'inicio' && itens.length && itens.every((i) => i.acao === 'desativar')) {
+      plano.push({ texto: 'Refazer o cenário desde o começo', fazer: () => this.lab.reprocessar(id) });
+    }
+
+    const marcar = (k: number, estado: EstadoPasso, erro?: string) =>
+      this.passos.update((ps) => ps && ps.map((p, j) => (j === k ? { ...p, estado, erro } : p)));
+    this.passos.set(plano.map((p) => ({ texto: p.texto, estado: 'pendente' as EstadoPasso })));
+    this.ocupado.set(true);
+    try {
+      for (let k = 0; k < plano.length; k++) {
+        marcar(k, 'andando');
+        try {
+          await plano[k].fazer();
+          marcar(k, 'ok');
+        } catch (e) {
+          marcar(k, 'erro', msgErro(e));
+          this.tela.avisar('Nem tudo foi gravado: veja o que ficou pendente.', 'aviso-erro');
+          return;
         }
-        await this.lab.adicionarEstrategia(id, e.versaoId, desde);
       }
-      if (desde === 'inicio' && removidas.length && !alteradas.length && !novas.length) await this.lab.reprocessar(id);
-      this.trazidas.set([]);
       this.editando.set(null);
-      this.aplicando.set(false);
-      return desde === 'inicio' ? 'Aplicado: o cenário foi refeito desde o começo.' : 'Aplicado: vale daqui para frente.';
-    });
+      this.tela.avisar(desde === 'inicio' ? 'Aplicado: o cenário foi refeito desde o começo.' : 'Aplicado: vale daqui para frente.');
+    } finally {
+      this.ocupado.set(false);
+    }
   }
 
   /** Depois de gravar, o cenário e as estratégias recarregam: se algo do ponto de partida mudou, a simulação refaz sozinha. */

@@ -340,7 +340,15 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
             <p class="pequeno suave" style="margin-top: 8px">A mudança vale em todos os cenários que usam esta estratégia. Para testar antes, use o Backtest.</p>
             <div style="margin-top: 16px"><app-fatia id="ep-fatia" [(valor)]="fatiaEdicao" /></div>
             <button class="btn" style="margin-top: 8px" type="button" (click)="salvarFatia()" [disabled]="ocupado()">Salvar fatia (refaz o cenário)</button>
-          } @else { <p>{{ resumo(e.tipo, e.parametros) }}</p> }
+          } @else {
+            <p>{{ resumo(e.tipo, e.parametros) }}</p>
+            @if (desativadaEmTodos(e.estrategiaId)) {
+              <div class="aviso aviso-alerta">E{{ e.estrategiaId }} foi desativada em Laboratório › Estratégias e parou em todos os cenários.
+                <div style="margin-top: 8px"><button class="btn btn-mini" type="button" (click)="reativarEstrategia(e.estrategiaId, e.nome, 1)" [disabled]="ocupado()">Reativar E{{ e.estrategiaId }}</button></div></div>
+            } @else {
+              <p class="pequeno suave">Desativada só neste cenário. Para voltar a usá-la aqui, adicione de novo em "Adicionar estratégia".</p>
+            }
+          }
           <ul class="menu-acoes">
             <li><button type="button" (click)="verOperacoes(e.id)">Ver as operações dela</button></li>
             @if (e.ativa) { <li><button type="button" class="perigo" (click)="desativar(e.id, e.nome)">Desativar neste cenário</button></li> }
@@ -359,9 +367,20 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
           @if (modoAdicionar() === 'existente') {
             <ul class="lista">
               @for (d of disponiveis(); track d.versaoId) {
-                <li><label class="item" style="grid-template-columns: auto minmax(0, 1fr)"><input type="radio" name="estr" [checked]="novaEstr().versao === '' + d.versaoId" (change)="novaEstr.set({ ...novaEstr(), versao: '' + d.versaoId })" /><span class="t">{{ d.nome }}</span></label></li>
-              } @empty { <li class="sem-nada">Todas as suas estratégias já estão neste cenário.</li> }
+                <li><label class="item" style="grid-template-columns: auto minmax(0, 1fr)"><input type="radio" name="estr" [checked]="novaEstr().versao === '' + d.versaoId" (change)="novaEstr.set({ ...novaEstr(), versao: '' + d.versaoId })" /><span class="t"><span class="codigo">E{{ d.id }}</span>{{ d.nome }}</span></label></li>
+              } @empty { <li class="sem-nada">{{ desativadasFora().length ? 'As ativas já estão todas neste cenário.' : 'Todas as suas estratégias já estão neste cenário.' }}</li> }
             </ul>
+            @if (desativadasFora().length) {
+              <h3 class="pequeno" style="margin: 14px 0 4px">Desativadas <span class="suave">· reative para poder adicionar</span></h3>
+              <ul class="lista">
+                @for (d of desativadasFora(); track d.id) {
+                  <li><div class="item" style="grid-template-columns: minmax(0, 1fr) auto; align-items: center">
+                    <span class="t"><span class="codigo">E{{ d.id }}</span>{{ d.nome }} <span class="badge badge-neg">Desativada</span></span>
+                    <button class="btn btn-mini" type="button" (click)="reativarEstrategia(d.id, d.nome, d.pausadas)" [disabled]="ocupado()">Reativar</button>
+                  </div></li>
+                }
+              </ul>
+            }
             @if (escolhida(); as e) { <p class="pequeno suave">{{ e.resumo }}</p> }
           } @else {
             <div class="form-linha">
@@ -651,8 +670,23 @@ export class CenarioPage {
     const ativasNoCenario = new Set((this.res.value()?.estrategias ?? []).filter((e) => e.ativa).map((e) => e.versaoId));
     return (this.todasEstrategias.value() ?? [])
       .filter((s) => s.atual && s.ativa !== false && !ativasNoCenario.has(s.atual.id))
-      .map((s) => ({ versaoId: s.atual!.id, versao: s.atual!.versao, nome: s.nome, tipo: s.tipo, parametros: s.atual!.parametros }));
+      .map((s) => ({ id: s.id, versaoId: s.atual!.id, versao: s.atual!.versao, nome: s.nome, tipo: s.tipo, parametros: s.atual!.parametros }));
   });
+  /** Desativadas em Laboratório › Estratégias: aparecem aqui com "Reativar", para não sumirem sem explicação. */
+  protected readonly desativadasFora = computed(() =>
+    (this.todasEstrategias.value() ?? [])
+      .filter((s) => s.atual && s.ativa === false)
+      .map((s) => ({ id: s.id, nome: s.nome, pausadas: (s.cenarios ?? []).filter((c) => !c.arquivado && !c.ativa).length })),
+  );
+  /** A estratégia salva está desativada (em todo lugar), e não só neste cenário. */
+  protected desativadaEmTodos(estrategiaId: number) {
+    return (this.todasEstrategias.value() ?? []).some((s) => s.id === estrategiaId && s.ativa === false);
+  }
+  protected async reativarEstrategia(id: number, nome: string, pausadas: number) {
+    if (pausadas && !(await this.tela.confirmar(`Reativar E${id}?`,
+      `"${nome}" também volta a decidir em ${pausadas} cenário(s) onde foi pausada, a partir do próximo pregão.`, 'Reativar', false))) return;
+    await this.acao(() => this.lab.ativarEstrategia(id, true), `E${id} "${nome}" reativada.${pausadas ? ` Voltou a decidir em ${pausadas} cenário(s).` : ' Já pode adicioná-la.'}`);
+  }
   protected readonly escolhida = computed(() => {
     const d = this.disponiveis().find((x) => '' + x.versaoId === this.novaEstr().versao);
     return d ? { resumo: resumoParametros(this.tipos.value()?.find((t) => t.tipo === d.tipo), d.parametros) } : null;
@@ -730,7 +764,7 @@ export class CenarioPage {
   protected abrirAdicionar() {
     this.folha.set('adicionar');
     this.erroEstr.set(null);
-    this.modoAdicionar.set(this.disponiveis().length ? 'existente' : 'nova');
+    this.modoAdicionar.set(this.disponiveis().length || this.desativadasFora().length ? 'existente' : 'nova');
     if (!Object.keys(this.paramsCriar()).length) this.escolherTipo(this.criar().tipo);
   }
 

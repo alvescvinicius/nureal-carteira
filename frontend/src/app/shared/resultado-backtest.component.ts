@@ -38,7 +38,7 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
           <div class="card kpi"><div class="rotulo">Partida</div><div class="valor">{{ r.capitalInicial | brl }}</div><div class="sub">{{ nomePartida[r.partida] }}</div></div>
           <div class="card kpi"><div class="rotulo">Com as estratégias</div>
             <div class="valor" [class]="cls(r.comEstrategias.metricas?.rentabilidade)">{{ r.comEstrategias.metricas?.rentabilidade | pct: true }}</div>
-            <div class="sub">final {{ r.patrimonioFinal | brl }}@if (r.precisao.aportesEstrategias) { (com {{ r.precisao.aportesEstrategias | brl }} de aportes) } · maior queda {{ r.comEstrategias.metricas?.drawdownMaximo | pct }}</div></div>
+            <div class="sub">final {{ r.patrimonioFinal | brl }}@if (r.precisao.aportesEstrategias) { (com {{ r.precisao.aportesEstrategias | brl }} de aportes, que aumentam o patrimônio mas não contam como rentabilidade) } · maior queda {{ r.comEstrategias.metricas?.drawdownMaximo | pct }}</div></div>
           <div class="card kpi"><div class="rotulo">Sem estratégias (manter)</div>
             <div class="valor" [class]="cls(r.semEstrategias.metricas?.rentabilidade)">{{ r.semEstrategias.metricas?.rentabilidade | pct: true }}</div>
             <div class="sub">maior queda {{ r.semEstrategias.metricas?.drawdownMaximo | pct }}</div></div>

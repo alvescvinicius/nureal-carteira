@@ -50,8 +50,8 @@ laboratorioRoutes.put('/estrategias/:id', async (req, res) => {
 
 /** Cópia da estratégia (mesmo tipo e parâmetros), com nome "<nome> (cópia)" se não vier outro. */
 laboratorioRoutes.post('/estrategias/:id/duplicar', async (req, res) => {
-  const body = validar(z.object({ nome: nome.optional() }), req.body ?? {});
-  res.status(201).json(await lab.duplicarEstrategia(validar(id, req.params.id), body.nome));
+  const body = validar(z.object({ nome: nome.optional(), parametros: z.record(z.string(), z.unknown()).optional() }), req.body ?? {});
+  res.status(201).json(await lab.duplicarEstrategia(validar(id, req.params.id), body.nome, body.parametros));
 });
 
 /** Desativa/reativa a estratégia em todos os cenários que a usam. */

@@ -72,8 +72,15 @@ import { OrdensPregaoComponent } from '../features/carteira/ordens-pregao.compon
       }
     } @else {
       <app-estado [carregando]="estrategias.isLoading() && !estrategias.value()" [erro]="estrategias.error()" />
+      @if ((estrategias.value() ?? []).length > 3) {
+        <div class="filtros-estr">
+          <div class="campo"><label for="busca-estr">Buscar</label>
+            <input id="busca-estr" type="search" placeholder="Nome, código (E7) ou ativo" [value]="busca()" #bq (input)="busca.set(bq.value)" /></div>
+          <app-segmentos rotulo="Mostrar" [opcoes]="filtrosStatus" [valor]="filtroStatus()" (valorChange)="filtroStatus.set($any($event))" />
+        </div>
+      }
       @for (g of grupos(); track g.titulo) {
-        @if (g.itens.length || g.titulo === 'Ativas') {
+        @if (g.itens.length || (g.titulo === 'Ativas' && !busca() && filtroStatus() !== 'desativadas')) {
           <h2 class="grupo">{{ g.titulo }} <span class="suave">{{ g.itens.length }}</span></h2>
           <section class="card">
             <ul class="lista quebra">
@@ -193,6 +200,8 @@ import { OrdensPregaoComponent } from '../features/carteira/ordens-pregao.compon
     }
   `,
   styles: `
+    .filtros-estr { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 12px; }
+    .filtros-estr .campo { flex: 1 1 220px; margin: 0; }
     .ordens-lab { margin-top: 16px; }
     .cartoes { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
     .cenario { display: block; margin: 0; color: inherit; text-decoration: none; font-weight: 400; }
@@ -376,11 +385,17 @@ export class LaboratorioPage {
     return this.tipos.value()?.find((t) => t.tipo === tipo);
   }
   protected readonly acoes = signal<Estrategia | null>(null);
+  protected readonly busca = signal('');
+  protected readonly filtrosStatus: Opcao<'todas' | 'ativas' | 'desativadas'>[] = [{ id: 'todas', rotulo: 'Todas' }, { id: 'ativas', rotulo: 'Ativas' }, { id: 'desativadas', rotulo: 'Desativadas' }];
+  protected readonly filtroStatus = signal<'todas' | 'ativas' | 'desativadas'>('todas');
   protected readonly grupos = computed(() => {
-    const l = this.estrategias.value() ?? [];
+    const termo = this.busca().trim().toLowerCase();
+    const l = (this.estrategias.value() ?? []).filter((s) => !termo
+      || `e${s.id} ${s.nome} ${this.tipoDe(s.tipo)?.nome ?? s.tipo} ${this.resumo(s)}`.toLowerCase().includes(termo));
+    const f = this.filtroStatus();
     return [
-      { titulo: 'Ativas', itens: l.filter((s) => s.ativa !== false) },
-      { titulo: 'Desativadas', itens: l.filter((s) => s.ativa === false) },
+      { titulo: 'Ativas', itens: f === 'desativadas' ? [] : l.filter((s) => s.ativa !== false) },
+      { titulo: 'Desativadas', itens: f === 'ativas' ? [] : l.filter((s) => s.ativa === false) },
     ];
   });
   protected resumo(s: Estrategia) {

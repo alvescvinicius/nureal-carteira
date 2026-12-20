@@ -317,12 +317,13 @@ async function nomeDeCopia(c: Conn, tabela: 'estrategias' | 'carteiras_virtuais'
 }
 
 /** Nova estratégia com o mesmo tipo e parâmetros (para variar uma que já está em uso sem mexer nos cenários dela). */
-export async function duplicarEstrategia(id: number, nome?: string) {
+export async function duplicarEstrategia(id: number, nome?: string, parametros?: unknown) {
   const [[e]] = await pool.query<RowDataPacket[]>('SELECT * FROM estrategias WHERE id = ?', [id]);
   if (!e) throw erro(404, 'Estratégia não encontrada.');
   const [[v]] = await pool.query<RowDataPacket[]>('SELECT parametros FROM estrategia_versoes WHERE estrategia_id = ? ORDER BY id DESC LIMIT 1', [id]);
   const novo = nome?.trim() || (await nomeDeCopia(pool, 'estrategias', e.nome));
-  const r = await criarEstrategia({ nome: novo, tipo: e.tipo, descricao: e.descricao, parametros: json(v?.parametros) ?? definicao(e.tipo).padrao });
+  // A cópia nasce ativa, com os parâmetros pedidos (ex.: os ajustados numa simulação) ou os da estratégia original
+  const r = await criarEstrategia({ nome: novo, tipo: e.tipo, descricao: e.descricao, parametros: parametros ?? json(v?.parametros) ?? definicao(e.tipo).padrao });
   return { ...r, nome: novo, codigo: codigoEstrategia(r.id) };
 }
 
@@ -360,7 +361,10 @@ async function exigirAtivas(versaoIds: number[]) {
   const [rows] = await pool.query<RowDataPacket[]>(
     'SELECT e.id, e.nome FROM estrategia_versoes v JOIN estrategias e ON e.id = v.estrategia_id WHERE v.id IN (?) AND e.ativa = 0', [versaoIds],
   );
-  if (rows.length) throw erro(409, `${rows.map((r) => `${codigoEstrategia(r.id)} ${r.nome}`).join(', ')}: estratégia desativada. Reative na tela de Estratégias para usar.`);
+  if (rows.length) {
+    const nomes = rows.map((r) => `${codigoEstrategia(r.id)} ${r.nome}`).join(', ');
+    throw erro(409, `${nomes}: ${rows.length > 1 ? 'estratégias desativadas' : 'estratégia desativada'}. Reative em Laboratório › Estratégias (grupo "Desativadas") ou use uma cópia ativa dela.`);
+  }
 }
 
 export async function excluirEstrategia(id: number) {

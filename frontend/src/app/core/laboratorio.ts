@@ -315,8 +315,9 @@ export class LaboratorioService {
   atualizarEstrategia(id: number, d: { nome?: string; descricao?: string | null; parametros: unknown; reprocessar?: boolean }) {
     return firstValueFrom(this.http.put<{ id: number; mudou: boolean; cenarios: number[]; reprocessados: number[] }>(`${LAB}/estrategias/${id}`, d));
   }
-  duplicarEstrategia(id: number, nome?: string) {
-    return firstValueFrom(this.http.post<{ id: number; versaoId: number; nome: string; codigo: string }>(`${LAB}/estrategias/${id}/duplicar`, nome ? { nome } : {}));
+  /** Cópia ativa da estratégia; com `parametros`, a cópia já nasce com eles (ex.: os ajustados numa simulação). */
+  duplicarEstrategia(id: number, nome?: string, parametros?: unknown) {
+    return firstValueFrom(this.http.post<{ id: number; versaoId: number; nome: string; codigo: string }>(`${LAB}/estrategias/${id}/duplicar`, { ...(nome ? { nome } : {}), ...(parametros ? { parametros } : {}) }));
   }
   ativarEstrategia(id: number, ativa: boolean) {
     return firstValueFrom(this.http.post<{ id: number; ativa: boolean; cenarios: number[] }>(`${LAB}/estrategias/${id}/${ativa ? 'reativar' : 'desativar'}`, {}));
