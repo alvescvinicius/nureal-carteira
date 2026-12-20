@@ -202,8 +202,51 @@ async function carregarRendaFixa(): Promise<RendaFixaManual> {
  * fechamentos do histórico, nunca a última cotação salva, que pode ser do meio da tarde.
  */
 export async function carregarPrecos(hoje: string, preferirFechamento = false): Promise<TabelaPrecos> {
-  const [hist, atuais] = await Promise.all([repo.listarHistoricoCotacoes(), repo.listarCotacoesComData()]);
+  const [hist, atuais] = await Promise.all([tickersDeInteresse().then((t) => repo.listarHistoricoCotacoes(t)), repo.listarCotacoesComData()]);
   return new TabelaPrecos(juntarCotacaoAtual(hist, atuais, hoje, preferirFechamento, temFonte('historico')));
+}
+
+/** Ativos pedidos nesta execução do servidor (backtests, buscas, comparações) além dos que o banco já cita. */
+const tickersPedidos = new Set<string>();
+/** Marca ativos como usados; devolve os que ainda não estavam (o histórico deles precisa ser carregado). */
+function registrarTickers(tickers: Iterable<string>): string[] {
+  const novos: string[] = [];
+  for (const t of tickers) {
+    const x = String(t ?? '').trim().toUpperCase();
+    if (x && !tickersPedidos.has(x)) {
+      tickersPedidos.add(x);
+      novos.push(x);
+    }
+  }
+  return novos;
+}
+
+/** Códigos de ativo citados dentro de um JSON (parâmetros de estratégia, simulações salvas). */
+function tickersNoJson(v: unknown): string[] {
+  const texto = typeof v === 'string' ? v : JSON.stringify(v ?? null);
+  return [...texto.matchAll(/"([A-Z]{4}\d{1,2}[A-Z]?)"/g)].map((m) => m[1]);
+}
+
+/**
+ * Ativos cujo histórico as telas e simulações podem precisar: os da carteira real, dos cenários, das cotações, das
+ * buscas já feitas, os citados em estratégias e simulações salvas e os pedidos desde que o servidor subiu.
+ * O resto da série da B3 fica no banco e entra assim que algum desses caminhos pedir o ativo.
+ */
+async function tickersDeInteresse(): Promise<string[]> {
+  const [[linhas], [jsons]] = await Promise.all([
+    pool.query<RowDataPacket[]>(
+      `SELECT ticker FROM movimentacoes UNION SELECT ticker FROM operacoes_virtuais WHERE ticker IS NOT NULL
+       UNION SELECT ticker FROM cotacoes UNION SELECT ticker FROM historico_cobertura UNION SELECT ticker FROM buscas_historico`,
+    ),
+    pool.query<RowDataPacket[]>(
+      `SELECT parametros AS j FROM estrategia_versoes UNION ALL SELECT config FROM backtests
+       UNION ALL SELECT config_backtest FROM carteiras_virtuais WHERE config_backtest IS NOT NULL`,
+    ),
+  ]);
+  const todos = new Set<string>(tickersPedidos);
+  for (const r of linhas) if (r.ticker) todos.add(String(r.ticker).toUpperCase());
+  for (const r of jsons) for (const t of tickersNoJson(r.j)) todos.add(t);
+  return [...todos];
 }
 
 /* ---------- Estratégias ---------- */
@@ -390,6 +433,7 @@ function inicioCotacoes(inicio: string, estrategias: { tipo: string; parametros:
  * Sem token, não faz nada (as telas usam o que já houver no banco).
  */
 export async function atualizarDadosMercado(tickers: string[], inicio: string, hoje = hojeISO(), desdeCotacoes = inicio) {
+  registrarTickers(tickers);
   const avisos: string[] = [];
   let historico = null;
   let cdi = null;
@@ -1586,6 +1630,8 @@ function cdiCobre(obs: ObsCdi[], inicio: string, hoje: string): boolean {
  * `esperaMaxMs`: passado o prazo, segue com o que há no banco e a busca termina em segundo plano.
  */
 async function garantirDados(tickers: string[], inicio: string, base: Base, desdeCotacoes = inicio, esperaMaxMs?: number): Promise<{ base: Base; avisos: string[] }> {
+  // Ativo que ninguém tinha pedido: a base veio sem o histórico dele (que pode já estar no banco, pela série da B3)
+  if (registrarTickers(tickers).length) base = await carregarBase();
   const hoje = base.hoje;
   const faltam = () => [...new Set(tickers.filter(Boolean))].filter((t) => {
     if (Date.now() - (falhasHistorico.get(t.toUpperCase()) ?? 0) < REPETIR_FALHA_MS) return false;

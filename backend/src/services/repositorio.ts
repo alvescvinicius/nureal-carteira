@@ -207,13 +207,32 @@ export async function salvarHistoricoCotacoes(ticker: string, pontos: { data: st
   }
 }
 
-export async function listarHistoricoCotacoes(): Promise<Map<string, { data: string; preco: number }[]>> {
-  const [rows] = await pool.query<RowDataPacket[]>('SELECT ticker, data, preco FROM cotacoes_historico ORDER BY ticker, data');
+/**
+ * Histórico de fechamentos por ativo. Com `tickers`, só deles (usa a chave primária ticker+data): com a série da B3
+ * inteira no banco (todos os ativos da bolsa, milhões de linhas), carregar tudo a cada tela levava segundos e centenas
+ * de MB de memória. Sem `tickers`, tudo.
+ */
+export async function listarHistoricoCotacoes(tickers?: string[]): Promise<Map<string, { data: string; preco: number }[]>> {
   const mapa = new Map<string, { data: string; preco: number }[]>();
-  for (const r of rows) {
-    const lista = mapa.get(r.ticker) ?? [];
-    lista.push({ data: String(r.data).slice(0, 10), preco: Number(r.preco) });
-    mapa.set(r.ticker, lista);
+  const juntar = (rows: RowDataPacket[]) => {
+    for (const r of rows) {
+      const lista = mapa.get(r.ticker) ?? [];
+      lista.push({ data: String(r.data).slice(0, 10), preco: Number(r.preco) });
+      mapa.set(r.ticker, lista);
+    }
+  };
+  if (!tickers) {
+    const [rows] = await pool.query<RowDataPacket[]>('SELECT ticker, data, preco FROM cotacoes_historico ORDER BY ticker, data');
+    juntar(rows);
+    return mapa;
+  }
+  const lista = [...new Set(tickers.map((t) => t.trim().toUpperCase()).filter(Boolean))].sort();
+  const LOTE = 200;
+  for (let i = 0; i < lista.length; i += LOTE) {
+    const [rows] = await pool.query<RowDataPacket[]>(
+      'SELECT ticker, data, preco FROM cotacoes_historico WHERE ticker IN (?) ORDER BY ticker, data', [lista.slice(i, i + LOTE)],
+    );
+    juntar(rows);
   }
   return mapa;
 }

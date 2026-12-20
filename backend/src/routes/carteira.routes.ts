@@ -121,7 +121,7 @@ carteiraRoutes.get('/carteira', async (req, res) => {
   const proventos = somarPorTicker(
     carteira.proventos.filter((p) => p.categoria !== 'AMORTIZACAO'), periodo, (p) => p.valor,
   );
-  const historicoPrecos = id === 'total' ? new Map() : await repo.listarHistoricoCotacoes();
+  const historicoPrecos = id === 'total' ? new Map() : await repo.listarHistoricoCotacoes([...new Set(ctx.movimentacoes.map((m) => m.ticker))]);
   const movsPorTicker = new Map<string, typeof ctx.movimentacoes>();
   for (const m of ctx.movimentacoes) {
     const l = movsPorTicker.get(m.ticker) ?? [];
