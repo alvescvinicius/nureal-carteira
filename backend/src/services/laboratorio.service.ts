@@ -13,6 +13,7 @@ import {
 } from '../domain/laboratorio';
 import { RegistroRF, TituloRF } from '../domain/rendaFixa';
 import { movimentosReaisDepois, planoClone, prepararRendaFixa, RendaFixaManual, serieReal } from '../domain/serieReal';
+import { geraOrdens, regrasAtivas } from '../domain/ordens';
 import { hojeISO, round2 } from '../domain/util';
 import { conferirIndependente } from '../domain/verificacao';
 import { env } from '../config/env';
@@ -41,6 +42,8 @@ export interface EstrategiaDoCenario {
   parametros: unknown;
   desde: string;
   ativa: boolean;
+  /** Desligada porque a estratégia foi desativada na tela de Estratégias (volta junto com ela). */
+  pausadaPelaEstrategia: boolean;
   memoria: MemoriaExecucao | null;
   /** Parte do patrimônio só desta estratégia (null = divide a parte livre com as outras sem fatia). */
   fatia: ConfigFatia | null;
@@ -60,6 +63,8 @@ export interface CarteiraVirtual {
   valorMinimoOperacao: number;
   processadoAte: string | null;
   arquivada: boolean;
+  /** Promovido: as estratégias ativas mandam ordens para a carteira real (tela Ordens). */
+  promovido: boolean;
   estrategias: EstrategiaDoCenario[];
   /** Última configuração usada na tela de backtest do cenário (o cartão mostra o mesmo backtest). */
   configBacktest: ConfigBacktest | null;
@@ -77,6 +82,7 @@ const mapCarteira = (r: RowDataPacket, estrategias: EstrategiaDoCenario[]): Cart
   valorMinimoOperacao: Number(r.valor_minimo_operacao ?? 0),
   processadoAte: dataStr(r.processado_ate),
   arquivada: !!r.arquivada,
+  promovido: !!r.promovido,
   estrategias,
   configBacktest: json<ConfigBacktest>(r.config_backtest),
 });
@@ -114,7 +120,7 @@ async function estrategiasDosCenarios(ids: number[], conn: Conn = pool): Promise
     const l = mapa.get(r.carteira_id) ?? [];
     l.push({
       id: r.id, versaoId: r.estrategia_versao_id, estrategiaId: r.estrategia_id, nome: r.estrategia_nome, tipo: r.estrategia_tipo,
-      versao: r.versao, parametros: json(r.parametros), desde: dataStr(r.desde)!, ativa: !!r.ativa, memoria: json<MemoriaExecucao>(r.memoria),
+      versao: r.versao, parametros: json(r.parametros), desde: dataStr(r.desde)!, ativa: !!r.ativa, pausadaPelaEstrategia: !!r.pausada_pela_estrategia, memoria: json<MemoriaExecucao>(r.memoria),
       fatia: r.fatia_tipo ? { tipo: r.fatia_tipo, valor: Number(r.fatia_valor) } : null,
     });
     mapa.set(r.carteira_id, l);
@@ -1055,7 +1061,9 @@ export async function previaSinais(agora = new Date()) {
     cenarioId: cv.id, cenario: cv.nome, estrategia: nomeDe(cv, id), tipo: o.tipo, ticker: o.ticker || null, quantidade: o.quantidade, valor: o.valor ?? null, motivo: o.motivo,
   });
   const usados = new Set<string>();
-  for (const cv of await listarCarteiras()) {
+  // Só os cenários promovidos mandam ordens para a carteira real; os outros seguem rodando no Laboratório
+  const promovidos = (await listarCarteiras()).filter(geraOrdens);
+  for (const cv of promovidos) {
     const lista = ativas(cv);
     if (!lista.length) continue;
     // Decididas no último fechamento já processado: valem para o próximo pregão
@@ -1086,17 +1094,30 @@ export async function previaSinais(agora = new Date()) {
   }
   // Hora das cotações usadas na prévia (a mais antiga): diz quão "ao vivo" ela está
   const horas = [...usados].map((t) => cotacoes.get(t)?.atualizadoEm).filter((x): x is string => !!x).sort();
-  return { pregaoAberto, cotacoesDe: horas[0] ?? null, confirmados, previa };
+  return { pregaoAberto, cotacoesDe: horas[0] ?? null, confirmados, previa, temCenarioPromovido: promovidos.length > 0 };
 }
 
-/** Histórico das ordens que as estratégias executaram nos cenários (não arquivados), da mais recente para a mais antiga. */
+/** Regras (estratégias) que valem nos cenários promovidos: aba Regras ativas da tela Ordens. */
+export async function listarRegrasAtivas() {
+  return regrasAtivas(await listarCarteiras(), codigoEstrategia);
+}
+
+/** Promove o cenário (as estratégias dele passam a mandar ordens para a carteira real) ou desfaz. */
+export async function promoverCarteira(carteiraId: number, promovido: boolean) {
+  const cv = await buscarCarteira(carteiraId);
+  if (promovido && cv.arquivada) throw erro(400, 'Desarquive o cenário antes de promover.');
+  await pool.query('UPDATE carteiras_virtuais SET promovido = ? WHERE id = ?', [promovido ? 1 : 0, carteiraId]);
+  return { ...cv, promovido };
+}
+
+/** Histórico das ordens que as estratégias executaram nos cenários promovidos, da mais recente para a mais antiga. */
 export async function ordensExecutadas(desde: string, limite = 500) {
   await pendentesSemTravar();
   const [rows] = await pool.query<RowDataPacket[]>(
     `SELECT o.id, o.carteira_id, o.data, o.tipo, o.ticker, o.quantidade, o.preco, o.valor, o.taxas, o.motivo,
             cv.nome AS cenario, e.id AS estrategia_id, e.nome AS estrategia_nome
      FROM operacoes_virtuais o
-     JOIN carteiras_virtuais cv ON cv.id = o.carteira_id AND cv.arquivada = 0
+     JOIN carteiras_virtuais cv ON cv.id = o.carteira_id AND cv.arquivada = 0 AND cv.promovido = 1
      LEFT JOIN cenario_estrategias ce ON ce.id = o.cenario_estrategia_id
      LEFT JOIN estrategia_versoes v ON v.id = ce.estrategia_versao_id
      LEFT JOIN estrategias e ON e.id = v.estrategia_id

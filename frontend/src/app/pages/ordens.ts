@@ -4,7 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { API } from '../core/api.service';
 import { recurso } from '../core/atualizacao';
-import { OrderItem, OrderSide } from '../core/contratos';
+import { OrderItem, OrderSide, StrategyRule } from '../core/contratos';
 import { filaDeOrdens, historicoDeOrdens } from '../core/contratos.adaptadores';
 import { FORMATOS } from '../core/formatos';
 import { OrdemExecutada } from '../core/models';
@@ -14,11 +14,12 @@ import { TelaService } from '../core/tela.service';
 import { FolhaComponent } from '../ui/folha.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
 
-export type AbaOrdens = 'proximo' | 'executadas';
+export type AbaOrdens = 'proximo' | 'executadas' | 'regras';
 type FiltroLado = 'todas' | OrderSide;
 type Janela = '7' | '30' | '90' | '365';
 
-const ABAS: Opcao<AbaOrdens>[] = [{ id: 'proximo', rotulo: 'Próximo pregão' }, { id: 'executadas', rotulo: 'Executadas' }];
+const ABAS: Opcao<AbaOrdens>[] = [{ id: 'proximo', rotulo: 'Próximo pregão' }, { id: 'executadas', rotulo: 'Executadas' }, { id: 'regras', rotulo: 'Regras ativas' }];
+const NOME_STATUS: Record<StrategyRule['status'], string> = { active: 'Ativa', paused_by_strategy: 'Pausada', paused_by_user: 'Desligada' };
 const LADOS: Opcao<FiltroLado>[] = [{ id: 'todas', rotulo: 'Todas' }, { id: 'buy', rotulo: 'Compras' }, { id: 'sell', rotulo: 'Vendas' }, { id: 'contribution', rotulo: 'Aportes' }];
 const JANELAS: Opcao<Janela>[] = [{ id: '7', rotulo: '7 dias' }, { id: '30', rotulo: '30 dias' }, { id: '90', rotulo: '90 dias' }, { id: '365', rotulo: '1 ano' }];
 const NOME_LADO: Record<OrderSide, string> = { buy: 'Compra', sell: 'Venda', contribution: 'Aporte' };
@@ -46,6 +47,27 @@ const diasAtras = (n: number) => {
 
     <app-segmentos rotulo="Ordens" [opcoes]="abas" [valor]="aba()" (valorChange)="trocarAba($event)" />
 
+    @if (aba() === 'regras') {
+      <section class="card">
+        <p class="pequeno suave topo-lista">Estratégias dos cenários promovidos. Para mudar parâmetros ou fatias, abra o cenário no Laboratório.</p>
+        @if (regras.isLoading() && !regras.value()) { <p class="pequeno suave">Carregando…</p> }
+        @else if (regras.error()) { <p class="pequeno suave">Não deu para carregar as regras agora.</p> }
+        @else {
+          <ul class="lista">
+            @for (g of regras.value() ?? []; track g.id) {
+              <li [class.inativa]="g.status !== 'active'"><a class="item" [routerLink]="['/laboratorio', g.scenarioId]">
+                <span class="t">{{ g.name }}</span>
+                <span class="v"><span class="badge" [class.badge-ok]="g.status === 'active'" [class.badge-aviso]="g.status !== 'active'">{{ nomeStatus[g.status] }}</span></span>
+                <span class="s">{{ g.scenarioName }}@if (g.slice; as f) { · {{ f.type === 'pct' ? f.value + '% do patrimônio' : (f.value | brl) }} }</span>
+                <span class="x">desde {{ g.since | dataBr }}</span>
+              </a></li>
+            } @empty {
+              <li class="sem-nada">Nenhuma regra ativa.<br /><span class="pequeno suave">No Laboratório, abra um cenário e use "Promover para a carteira".</span><br /><a class="btn btn-primario" routerLink="/laboratorio">Ir ao Laboratório</a></li>
+            }
+          </ul>
+        }
+      </section>
+    } @else {
     <div class="filtros-ordens">
       <div class="chips chips-compactos">
         @for (t of lados; track t.id) { <button class="chip" type="button" [class.ativo]="lado() === t.id" (click)="lado.set(t.id)">{{ t.rotulo }}</button> }
@@ -97,7 +119,7 @@ const diasAtras = (n: number) => {
       } @else {
         <div class="sem-nada">
           @if (filtrando()) { Nenhuma ordem com esses filtros.<br /><button class="btn" type="button" (click)="limpar()">Limpar filtros</button> }
-          @else if (aba() === 'proximo' && semCenarios()) { Nenhuma estratégia está ligada à sua carteira.<br /><a class="btn btn-primario" routerLink="/laboratorio">Ir ao Laboratório</a> }
+          @else if (aba() === 'proximo' && semCenarios()) { Nenhuma estratégia está ligada à sua carteira.<br /><span class="pequeno suave">No Laboratório, abra um cenário e use "Promover para a carteira".</span><br /><a class="btn btn-primario" routerLink="/laboratorio">Ir ao Laboratório</a> }
           @else if (aba() === 'proximo') { Nada para o próximo pregão.@if (conferidoAs(); as h) { <br /><span class="pequeno suave">Conferido às {{ h }}.</span> } }
           @else {
             Nenhuma ordem executada nos últimos {{ janelaRotulo() }}.
@@ -106,6 +128,8 @@ const diasAtras = (n: number) => {
         </div>
       }
     </section>
+
+    }
 
     @if (filtrosAbertos()) {
       <app-folha titulo="Filtrar ordens" (fechar)="filtrosAbertos.set(false)">
@@ -150,9 +174,11 @@ export class OrdensPage {
   protected readonly janelas = JANELAS;
   protected readonly nomeLado = NOME_LADO;
   protected readonly limite = LIMITE;
+  protected readonly nomeStatus = NOME_STATUS;
+  protected readonly regras = recurso<StrategyRule[]>(() => (this.aba() === 'regras' ? `${API}/laboratorio/regras-ativas` : undefined));
 
   /** A aba fica na URL (/ordens?aba=executadas), para o voltar e os links do card da Carteira. */
-  protected readonly aba = toSignal(this.rota.queryParamMap.pipe(map((q): AbaOrdens => (q.get('aba') === 'executadas' ? 'executadas' : 'proximo'))), { initialValue: 'proximo' as AbaOrdens });
+  protected readonly aba = toSignal(this.rota.queryParamMap.pipe(map((q): AbaOrdens => { const a = q.get('aba'); return a === 'executadas' || a === 'regras' ? a : 'proximo'; })), { initialValue: 'proximo' as AbaOrdens });
   protected readonly lado = signal<FiltroLado>('todas');
   protected readonly janela = signal<Janela>('30');
   protected readonly busca = signal('');
@@ -215,7 +241,7 @@ export class OrdensPage {
 
   constructor() {
     inject(TelaService).usar({
-      atalhos: () => [{ rotulo: 'Filtrar', icone: 'filtro', fn: () => this.filtrosAbertos.set(true) }],
+      atalhos: () => (this.aba() === 'regras' ? [] : [{ rotulo: 'Filtrar', icone: 'filtro', fn: () => this.filtrosAbertos.set(true) }]),
       atualizar: () => this.sinais.conferir(),
     });
     // Abrir a fila conta como "ver": some o selo da barra e a faixa de aviso

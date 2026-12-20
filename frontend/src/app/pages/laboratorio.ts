@@ -47,7 +47,7 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
               <a class="card cenario" [class.inativa]="c.arquivada" [class.melhor]="melhorBacktest() === c.id" [routerLink]="['/laboratorio', c.id]">
                 @if (melhorBacktest() === c.id) { <span class="selo">Melhor backtest</span> }
                 <div class="linha-dupla"><strong class="nome-cenario">{{ c.nome }}</strong><strong class="grande" [class]="cls(noPeriodo(c)?.rentabilidade)">{{ noPeriodo(c)?.rentabilidade | pct: true }}</strong></div>
-                <div class="linha-dupla pequeno suave"><span>{{ c.arquivada ? 'Arquivado' : ativasDe(c).length ? (ativasDe(c).length | plural: 'estratégia' : 'estratégias') : 'Operado à mão' }}</span><span><b [class]="cls(noPeriodo(c)?.resultado)">{{ noPeriodo(c)?.resultado | brl: true }}</b> {{ desdeQuando(c) }}</span></div>
+                <div class="linha-dupla pequeno suave"><span>{{ c.arquivada ? 'Arquivado' : ativasDe(c).length ? (ativasDe(c).length | plural: 'estratégia' : 'estratégias') : 'Operado à mão' }}@if (c.promovido && !c.arquivada) { · <b class="promovido">manda ordens</b> }</span><span><b [class]="cls(noPeriodo(c)?.resultado)">{{ noPeriodo(c)?.resultado | brl: true }}</b> {{ desdeQuando(c) }}</span></div>
                 <div class="faixa">
                   <div><span>Patrimônio</span><b>{{ c.patrimonio | brl }}</b></div>
                   <div><span>CDI</span><b>{{ noPeriodo(c)?.cdiPeriodo | pct: true }}</b></div>
@@ -62,7 +62,7 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
                     } @else { <small>sem dados para simular</small> }
                   } @else { <small>{{ backtests.error() ? 'não calculado' : 'calculando…' }}</small> }
                 </div>
-                @if (c.pendentes) { <div class="pequeno aprox" style="margin: 8px 0 0">{{ c.pendentes | plural: 'ordem' : 'ordens' }} para o próximo pregão</div> }
+                @if (c.pendentes && c.promovido) { <div class="pequeno aprox" style="margin: 8px 0 0">{{ c.pendentes | plural: 'ordem' : 'ordens' }} para o próximo pregão</div> }
               </a>
             }
           </section>
@@ -204,6 +204,7 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
     .filtros-estr { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 12px; }
     .filtros-estr .campo { flex: 1 1 220px; margin: 0; }
     .execucao-lab { display: block; margin-top: 16px; }
+    .promovido { color: var(--cor-positivo-texto); font-weight: 600; }
     .cartoes { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
     .cenario { display: block; margin: 0; color: inherit; text-decoration: none; font-weight: 400; }
     .cenario:active { opacity: 0.7; }

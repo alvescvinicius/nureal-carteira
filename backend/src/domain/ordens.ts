@@ -1,0 +1,78 @@
+/**
+ * Ponte entre o Laboratório e a carteira real: quais cenários mandam ordens e quais regras (estratégias) estão
+ * valendo neles. Funções puras, testadas em test/ordens.test.ts.
+ */
+import type { ConfigFatia } from './fatias';
+
+export interface EstrategiaDaRegra {
+  id: number;
+  estrategiaId: number;
+  nome: string;
+  tipo: string;
+  parametros: unknown;
+  desde: string;
+  ativa: boolean;
+  pausadaPelaEstrategia: boolean;
+  fatia: ConfigFatia | null;
+}
+export interface CenarioDaRegra {
+  id: number;
+  nome: string;
+  arquivada: boolean;
+  promovido: boolean;
+  estrategias: EstrategiaDaRegra[];
+}
+
+export type StatusRegra = 'active' | 'paused_by_user' | 'paused_by_strategy';
+
+/** Mesmo formato de StrategyRule no frontend (core/contratos.ts). */
+export interface RegraAtiva {
+  id: number;
+  strategyId: number;
+  name: string;
+  kind: string;
+  params: Record<string, unknown>;
+  scenarioId: number;
+  scenarioName: string;
+  status: StatusRegra;
+  since: string;
+  slice: { type: 'pct' | 'brl'; value: number } | null;
+  promoted: boolean;
+}
+
+/** Só cenários promovidos e não arquivados mandam ordens para a carteira real. */
+export const geraOrdens = (c: Pick<CenarioDaRegra, 'promovido' | 'arquivada'>) => c.promovido && !c.arquivada;
+
+export function statusDaRegra(e: Pick<EstrategiaDaRegra, 'ativa' | 'pausadaPelaEstrategia'>): StatusRegra {
+  if (e.ativa) return 'active';
+  return e.pausadaPelaEstrategia ? 'paused_by_strategy' : 'paused_by_user';
+}
+
+/**
+ * Regras dos cenários promovidos: as ativas primeiro, depois as pausadas pela própria estratégia
+ * (voltam sozinhas quando ela é reativada). As desligadas à mão no cenário ficam fora.
+ */
+export function regrasAtivas(cenarios: CenarioDaRegra[], codigo: (estrategiaId: number) => string): RegraAtiva[] {
+  const ordem: Record<StatusRegra, number> = { active: 0, paused_by_strategy: 1, paused_by_user: 2 };
+  return cenarios
+    .filter(geraOrdens)
+    .flatMap((c) =>
+      c.estrategias
+        .map((e) => ({ c, e, status: statusDaRegra(e) }))
+        .filter((x) => x.status !== 'paused_by_user')
+        .map(({ c, e, status }): RegraAtiva => ({
+          id: e.id,
+          strategyId: e.estrategiaId,
+          name: `${codigo(e.estrategiaId)} ${e.nome}`,
+          kind: e.tipo,
+          params: (e.parametros ?? {}) as Record<string, unknown>,
+          scenarioId: c.id,
+          scenarioName: c.nome,
+          status,
+          since: e.desde,
+          slice: e.fatia ? { type: e.fatia.tipo === 'PCT' ? 'pct' : 'brl', value: e.fatia.valor } : null,
+          promoted: true,
+        })),
+    )
+    .sort((a, b) => ordem[a.status] - ordem[b.status] || a.scenarioName.localeCompare(b.scenarioName) || a.name.localeCompare(b.name));
+}

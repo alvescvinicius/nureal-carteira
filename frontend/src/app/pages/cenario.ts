@@ -6,6 +6,7 @@ import { DetalheCenario, Estrategia, EstrategiaNoCenario, LAB, LaboratorioServic
 import { comprarPorValor, ModoCompra, MODOS_COMPRA, numero } from '../core/compra';
 import { baseDoPeriodo, NOME_PERIODO, Opcao, PERIODO_PADRAO, PERIODOS_TELA, PeriodoTela } from '../core/periodo';
 import { AcaoTela, TelaService } from '../core/tela.service';
+import { SinaisService } from '../core/sinais';
 import { EstadoComponent } from '../ui/estado.component';
 import { FolhaComponent } from '../ui/folha.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
@@ -31,12 +32,13 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
       <header class="page-header so-desktop">
         <div>
           <p class="pequeno"><a routerLink="/laboratorio">← Laboratório</a></p>
-          <h1>{{ v.carteira.nome }} @if (v.carteira.arquivada) { <span class="badge">arquivado</span> }</h1>
+          <h1>{{ v.carteira.nome }} @if (v.carteira.arquivada) { <span class="badge">arquivado</span> }@if (v.carteira.promovido) { <span class="badge badge-ok" title="As estratégias deste cenário mandam ordens para a carteira real">manda ordens</span> }</h1>
           <p class="suave">{{ descricao() }}</p>
         </div>
         <div class="acoes">
           <button class="btn" type="button" (click)="comparar()">Comparar com a real</button>
           <button class="btn" type="button" (click)="verProposta()">Aplicar na carteira real</button>
+          @if (!v.carteira.arquivada) { <button class="btn" [class.btn-primario]="!v.carteira.promovido" type="button" (click)="promover(!v.carteira.promovido)" [disabled]="ocupado()">{{ v.carteira.promovido ? 'Parar ordens na carteira' : 'Promover para a carteira' }}</button> }
           <button class="btn" type="button" (click)="abrirEdicao()">Editar</button>
           @if (v.carteira.origem === 'CLONE') { <button class="btn" type="button" (click)="acompanharReal()" [disabled]="ocupado()" title="Traz as compras, vendas e eventos da carteira real depois da data de início">Atualizar com a carteira real</button> }
           @if (v.carteira.origem === 'CLONE') { <button class="btn" type="button" (click)="tornarFicticio()" [disabled]="ocupado()" title="As posições copiadas da carteira viram operações editáveis">Tornar fictício</button> }
@@ -459,6 +461,7 @@ export class CenarioPage {
   protected readonly tiposOp: Opcao<TipoOpVirtual>[] = (['COMPRA', 'VENDA', 'APORTE', 'RETIRADA', 'PROVENTO'] as const).map((id) => ({ id, rotulo: NOME_OP[id] }));
   protected readonly ocupado = signal(false);
   private readonly tela = inject(TelaService);
+  private readonly sinais = inject(SinaisService);
 
   protected readonly abas = [
     { id: 'resumo', rotulo: 'Resumo' }, { id: 'estrategias', rotulo: 'Estratégias' }, { id: 'backtest', rotulo: 'Backtest' },
@@ -611,6 +614,9 @@ export class CenarioPage {
     return [
       { rotulo: 'Comparar com a carteira real', fn: () => this.comparar() },
       { rotulo: 'Aplicar na carteira real', detalhe: 'Mostra o que comprar e vender', fn: () => this.verProposta() },
+      ...(!c.arquivada ? [c.promovido
+        ? { rotulo: 'Parar ordens na carteira', detalhe: 'As estratégias seguem rodando só aqui', fn: () => this.promover(false), desabilitada: this.ocupado() }
+        : { rotulo: 'Promover para a carteira', detalhe: 'As estratégias passam a mandar ordens (tela Ordens)', fn: () => this.promover(true), desabilitada: this.ocupado() }] : []),
       ...(livro ? [{ rotulo: 'Copiar operações', fn: () => this.copiarLivro() }, { rotulo: 'Baixar operações (CSV)', fn: () => this.baixarLivro() }] : []),
       ...(this.temAtivas() ? [{ rotulo: 'Refazer desde o começo', detalhe: 'Roda as estratégias de novo', fn: () => this.reprocessar(), desabilitada: this.ocupado() }] : []),
       { rotulo: 'Editar cenário', fn: () => this.abrirEdicao() },
@@ -1030,6 +1036,16 @@ export class CenarioPage {
   }
   private refazer() {
     return this.acao(() => this.lab.reprocessar(Number(this.id())), (r) => `Reprocessado: ${r?.novas ?? 0} operação(ões) em ${r?.diasProcessados ?? 0} dia(s) útil(eis).`);
+  }
+
+  /** Promovido: as estratégias ativas deste cenário mandam ordens para a carteira real (tela Ordens). */
+  protected async promover(promovido: boolean) {
+    const ok = promovido
+      ? await this.tela.confirmar('Promover para a carteira real?', 'As estratégias ativas deste cenário passam a mandar ordens para o próximo pregão, na tela Ordens. Nada é comprado sozinho: você executa na corretora.', 'Promover', false)
+      : await this.tela.confirmar('Parar as ordens deste cenário?', 'As estratégias continuam rodando aqui no Laboratório, mas deixam de aparecer na fila de Ordens.', 'Parar ordens', false);
+    if (!ok) return;
+    await this.acao(() => this.lab.promover(Number(this.id()), promovido), promovido ? 'Cenário promovido: as ordens dele aparecem em Ordens.' : 'Este cenário não manda mais ordens para a carteira.');
+    this.sinais.conferir();
   }
 
   protected async arquivar(arquivada: boolean) {

@@ -178,6 +178,8 @@ export interface CenarioResumo {
   valorMinimoOperacao?: number;
   processadoAte: string | null;
   arquivada: boolean;
+  /** Promovido: as estratégias ativas mandam ordens para a carteira real (tela Ordens). */
+  promovido?: boolean;
   estrategias: EstrategiaDoCenario[];
   patrimonio: number;
   caixa: number;
@@ -343,6 +345,9 @@ export class LaboratorioService {
   }
   editarOperacao(id: number, opId: number, d: { data?: string; quantidade?: number; preco?: number; valor?: number; motivo?: string | null }) {
     return firstValueFrom(this.http.put<{ refeito: boolean; execucao: Execucao | null }>(`${LAB}/carteiras/${id}/operacoes/${opId}`, d));
+  }
+  promover(id: number, promovido: boolean) {
+    return firstValueFrom(this.http.post<unknown>(`${LAB}/carteiras/${id}/promover`, { promovido }));
   }
   acompanharReal(id: number) {
     return firstValueFrom(this.http.post<{ operacoes: number; refeito: boolean; avisos: string[]; conferencia: { cenario: number; real: number; diferenca: number }; semMudancas: boolean }>(`${LAB}/carteiras/${id}/acompanhar-real`, {}));

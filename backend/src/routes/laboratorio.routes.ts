@@ -84,6 +84,17 @@ laboratorioRoutes.get('/sinais', async (_req, res) => {
   res.json(await lab.previaSinais());
 });
 
+/** Estratégias que valem nos cenários promovidos (aba Regras ativas da tela Ordens). */
+laboratorioRoutes.get('/regras-ativas', async (_req, res) => {
+  res.json(await lab.listarRegrasAtivas());
+});
+
+/** Promove o cenário para a carteira real (as estratégias dele mandam ordens) ou desfaz: { promovido: boolean }. */
+laboratorioRoutes.post('/carteiras/:id/promover', async (req, res) => {
+  const { promovido } = validar(z.object({ promovido: z.boolean() }), req.body);
+  res.json(await lab.promoverCarteira(validar(id, req.params.id), promovido));
+});
+
 /** Histórico das ordens já executadas pelas estratégias (padrão: últimos 90 dias). */
 laboratorioRoutes.get('/ordens-executadas', async (req, res) => {
   const q = validar(z.object({ desde: data.optional(), limite: z.coerce.number().int().min(1).max(2000).optional() }), req.query);
