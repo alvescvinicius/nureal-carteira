@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { criarIndiceCdi, detectarEventos, diasUteis, juntarCotacaoAtual, OperacaoVirtual, TabelaPrecos } from '../src/domain/laboratorio';
 import { comEventosDaSerie, definicao, ESTRATEGIAS, EVIDENCIAS, executarEstrategia, finsDeMes, volatilidadeCarteira } from '../src/domain/estrategias';
@@ -117,5 +119,38 @@ describe('estratégias com evidência publicada', () => {
     const precos = tabela({ SOBE: (i) => 50 + i * 0.3, CAI: (i) => 200 - i * 0.2 });
     const novas = rodar('ROTACAO_MOMENTO', { ativos: ['SOBE', 'CAI'], janela: 63, pular: 0, quantos: 1, filtroCdi: 'SIM', tolerancia: 5 }, precos, [aporte(inicio, 10_000)], inicio, dias[i0 + 30]);
     expect(novas.map((o) => `${o.tipo} ${o.ticker}`)).toEqual(['COMPRA SOBE']);
+  });
+
+  it('paridade de risco dá mais peso a quem oscila menos', () => {
+    const precos = tabela({ CALMO: (i) => 100 * (1 + 0.004 * Math.sin(i)) + i * 0.02, AGITADO: (i) => 100 * (1 + 0.04 * Math.sin(i)) + i * 0.02 });
+    const novas = rodar('PARIDADE_RISCO', { ativos: ['CALMO', 'AGITADO'], janela: 63, filtroMeses: 0, seguro: [], tolerancia: 2 }, precos, [aporte(inicio, 100_000)], inicio, dias[i0 + 25]);
+    const valor = (t: string) => novas.filter((o) => o.tipo === 'COMPRA' && o.ticker === t).reduce((s, o) => s + o.valor, 0);
+    expect(valor('CALMO')).toBeGreaterThan(valor('AGITADO') * 5);
+    expect(valor('CALMO') + valor('AGITADO')).toBeGreaterThan(95_000);
+  });
+
+  it('paridade de risco com filtro deixa de fora quem está abaixo da média', () => {
+    const precos = tabela({ SOBE: (i) => 50 + i * 0.1, CAI: (i) => 200 - i * 0.2 });
+    const novas = rodar('PARIDADE_RISCO', { ativos: ['SOBE', 'CAI'], janela: 63, filtroMeses: 10, seguro: [], tolerancia: 2 }, precos, [aporte(inicio, 100_000)], inicio, dias[i0 + 25]);
+    expect(novas.map((o) => `${o.tipo} ${o.ticker}`)).toEqual(['COMPRA SOBE']);
+  });
+
+  it('momento acelerado só compra o que bate o momento do CDI', () => {
+    const precos = tabela({ SOBE: (i) => 50 + i * 0.1, CAI: (i) => 200 - i * 0.2 });
+    const novas = rodar('MOMENTO_ACELERADO', { ativos: ['SOBE', 'CAI'], quantos: 2, seguro: [], tolerancia: 2 }, precos, [aporte(inicio, 100_000)], inicio, dias[i0 + 25]);
+    expect(novas.map((o) => `${o.tipo} ${o.ticker}`)).toEqual(['COMPRA SOBE']);
+    expect(novas[0].valor).toBeLessThan(55_000); // metade: a outra vaga fica no caixa
+  });
+
+  it('as estratégias cadastradas pelas migrações têm parâmetros válidos', () => {
+    const dir = join(__dirname, '../src/db/migrations');
+    for (const arq of readdirSync(dir).filter((a) => /estrategias_(comprovadas|backtest)/.test(a))) {
+      const sql = readFileSync(join(dir, arq), 'utf8');
+      const tipos = [...sql.matchAll(/SELECT '([^']+)', '([A-Z_]+)'/g)].map((m) => m[2]);
+      const params = [...sql.matchAll(/SELECT e\.id, 1, '(\{.*\})'/g)].map((m) => JSON.parse(m[1]));
+      expect(tipos.length).toBeGreaterThan(3);
+      expect(tipos.length).toBe(params.length);
+      tipos.forEach((t, i) => expect(definicao(t).schema.safeParse(params[i]).success, `${arq} ${t}`).toBe(true));
+    }
   });
 });

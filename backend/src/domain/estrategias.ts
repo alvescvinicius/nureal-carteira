@@ -1769,10 +1769,144 @@ const volCarteira: DefinicaoEstrategia<ParamsVolCarteira> = {
   },
 };
 
+/* Paridade de risco com filtro de tendência (Qian, 2005; Asness, Frazzini e Pedersen, 2012; Faber, 2007) */
+type ParamsParidade = { ativos: string[]; janela: number; filtroMeses: number; seguro: string[]; tolerancia: number };
+/** Volatilidade anualizada dos retornos diários de uma série de fechamentos (null com menos de 20 retornos). */
+function volatilidadeSerie(f: number[]): number | null {
+  if (f.length < 21) return null;
+  const r = f.slice(1).map((x, i) => x / f[i] - 1);
+  const m = mediaDe(r);
+  return Math.sqrt(r.reduce((s, x) => s + (x - m) ** 2, 0) / (r.length - 1)) * Math.sqrt(252);
+}
+const paridadeRisco: DefinicaoEstrategia<ParamsParidade> = {
+  tipo: 'PARIDADE_RISCO',
+  nome: 'Paridade de risco com tendência',
+  descricao:
+    'Divide o dinheiro para que cada ativo contribua com o mesmo risco: quem oscila menos recebe mais (peso proporcional a ' +
+    '1 ÷ volatilidade). Base: paridade de risco (Qian, 2005; Asness, Frazzini e Pedersen, "Leverage Aversion and Risk ' +
+    'Parity", 2012), que nos estudos rende parecido com a carteira de pesos iguais com bem menos oscilação. Opcionalmente, ' +
+    'como na regra de Faber (2007), o ativo abaixo da média de N meses fica de fora e o peso dele vai para a renda fixa.',
+  schema: z.object({
+    ativos: ativos.refine((l) => l.length >= 2 && l.length <= 10, 'De 2 a 10 ativos.'),
+    janela: z.number().int().min(21).max(252), filtroMeses: z.number().int().min(0).max(24).default(10),
+    seguro: seguroSchema, tolerancia: z.number().min(0).max(20).default(2),
+  }),
+  padrao: { ativos: ['BOVA11', 'IVVB11', 'GOLD11'], janela: 63, filtroMeses: 10, seguro: [], tolerancia: 2 },
+  campos: [
+    { chave: 'ativos', rotulo: 'Ativos', tipo: 'ativos', ajuda: 'Use ativos diferentes entre si: Brasil, exterior, ouro, IPCA+ (IMAB11).' },
+    { chave: 'janela', rotulo: 'Medir a oscilação em', tipo: 'numero', sufixo: 'pregões', ajuda: '63 ≈ 3 meses.', efeito: 'Menor = pesos mudam mais rápido; maior = pesos mais estáveis.', sugestoes: [21, 63, 126, 252] },
+    { chave: 'filtroMeses', rotulo: 'Filtro de tendência', tipo: 'numero', sufixo: 'meses (0 = sem filtro)', ajuda: 'O ativo abaixo da média dos últimos N fechamentos mensais fica de fora.', efeito: 'Com filtro: perde menos nas quedas longas, com algumas entradas atrasadas.', sugestoes: [0, 6, 10, 12] },
+    CAMPO_SEGURO,
+    CAMPO_TOLERANCIA,
+  ],
+  tickers: (p) => [...p.ativos, ...p.seguro],
+  aquecimento: (p) => Math.max(p.janela + 10, p.filtroMeses * 23 + 25),
+  explicar(p) {
+    return {
+      regras: [
+        `No primeiro pregão de cada mês: mede a oscilação anualizada de ${listaAtivos(p.ativos)} nos últimos ${n(p.janela)} pregões.`,
+        'Peso de cada ativo = (1 ÷ oscilação dele) ÷ soma de (1 ÷ oscilação) de todos: quem oscila menos recebe mais.',
+        p.filtroMeses
+          ? `Ativo com o fechamento do mês abaixo da média dos últimos ${n(p.filtroMeses)} meses fica de fora; o peso dele vai ${ondeFica(p.seguro)}.`
+          : 'Sem filtro de tendência: todos ficam sempre com o peso de risco.',
+        `Só ajusta o que se afastar mais de ${n(p.tolerancia)} p.p. As ordens executam no pregão seguinte.`,
+      ],
+      exemplo: ['BOVA11 oscilando 24% ao ano e IVVB11 12%: IVVB11 recebe o dobro do peso de BOVA11 (≈ 67% contra 33%).'],
+      atencao: ['Favorece os ativos calmos: num ano de alta forte da bolsa brasileira, fica atrás de quem está só em BOVA11.', 'Use ETFs que reinvestem os proventos: a rentabilidade do app é só de preço.'],
+    };
+  },
+  decidir(ctx, p, mem) {
+    if (!primeiroPregaoDoMes(ctx, mem, p.ativos)) return [];
+    const inv = new Map<string, number>();
+    const notas = new Map<string, string>();
+    for (const t of p.ativos) {
+      const vol = volatilidadeSerie(ctx.fechamentos(t, p.janela + 1));
+      if (!vol || !(vol > 0)) continue;
+      inv.set(t, 1 / vol);
+      notas.set(t, `oscila ${pctTxt(vol).replace('+', '')} ao ano`);
+    }
+    if (!inv.size) return [];
+    const soma = [...inv.values()].reduce((s, x) => s + x, 0);
+    const alvo = new Map<string, number>();
+    for (const [t, x] of inv) {
+      if (p.filtroMeses) {
+        const f = fechamentosMensais(ctx, t, p.filtroMeses);
+        if (!f || f[f.length - 1] <= mediaDe(f)) {
+          notas.set(t, `${notas.get(t)}, ${f ? 'abaixo' : 'sem histórico para'} a média de ${p.filtroMeses} meses`);
+          continue;
+        }
+      }
+      alvo.set(t, x / soma);
+    }
+    return ordensPesos(ctx, p.ativos, alvo, p.seguro[0], p.tolerancia, (t, peso) =>
+      notas.has(t) ? `${t} ${notas.get(t)}: peso ${pesoTxt(peso)}` : `Fora do risco: ${t} com ${pesoTxt(peso)}`);
+  },
+};
+
+/* Momento acelerado 13612W (Keller e Keuning, "Breadth Momentum and Vigilant Asset Allocation", 2017) */
+type ParamsMomAcel = { ativos: string[]; quantos: number; seguro: string[]; tolerancia: number };
+const momentoAcelerado: DefinicaoEstrategia<ParamsMomAcel> = {
+  tipo: 'MOMENTO_ACELERADO',
+  nome: 'Momento acelerado (13612W)',
+  descricao:
+    'Versão rápida do momento duplo: a nota de cada ativo mistura o rendimento de 1, 3, 6 e 12 meses, com mais peso no ' +
+    'recente (12×1m + 4×3m + 2×6m + 1×12m). Fica com os melhores, desde que a nota deles bata a mesma nota do CDI; senão, ' +
+    'renda fixa. Keller e Keuning ("Breadth Momentum and Vigilant Asset Allocation", 2017) mostram que essa nota reage ' +
+    'antes nas viradas que a de 12 meses, com quedas máximas menores nos testes de 1925 a 2015.',
+  schema: z.object({
+    ativos: ativos.refine((l) => l.length >= 1 && l.length <= 10, 'De 1 a 10 ativos.'),
+    quantos: z.number().int().min(1).max(5).default(1), seguro: seguroSchema, tolerancia: z.number().min(0).max(20).default(2),
+  }).refine((p) => p.quantos <= p.ativos.length, { message: 'Ficar com mais ativos do que a lista tem.', path: ['quantos'] }),
+  padrao: { ativos: ['BOVA11', 'IVVB11', 'GOLD11'], quantos: 1, seguro: [], tolerancia: 2 },
+  campos: [
+    { chave: 'ativos', rotulo: 'Ativos que concorrem', tipo: 'ativos', ajuda: 'Brasil (BOVA11, SMAL11), exterior (IVVB11, NASD11), ouro (GOLD11)...' },
+    { chave: 'quantos', rotulo: 'Ficar com os', tipo: 'numero', sufixo: 'melhores', efeito: 'Maior = mais diversificado, menos concentrado no vencedor.', sugestoes: [1, 2, 3] },
+    CAMPO_SEGURO,
+    CAMPO_TOLERANCIA,
+  ],
+  tickers: (p) => [...p.ativos, ...p.seguro],
+  aquecimento: () => 12 * 23 + 25,
+  explicar(p) {
+    return {
+      regras: [
+        `No primeiro pregão de cada mês: nota de cada um de ${listaAtivos(p.ativos)} = 12 × rendimento de 1 mês + 4 × 3 meses + 2 × 6 meses + 1 × 12 meses (até o fim do mês anterior).`,
+        `Fica com ${p.quantos === 1 ? 'o de maior nota' : `os ${p.quantos} de maior nota, em partes iguais`}, se a nota bater a mesma conta feita com o CDI.`,
+        `O que não passar fica ${ondeFica(p.seguro)}.`,
+      ],
+      exemplo: ['IVVB11 +2% em 1 mês, +5% em 3, +9% em 6 e +20% em 12: nota 12×2 + 4×5 + 2×9 + 20 = 82.'],
+      atencao: ['Troca mais que o momento de 12 meses: veja os custos por operação do cenário.', 'Concentra nos vencedores recentes: numa virada brusca pode trocar no pior momento.'],
+    };
+  },
+  decidir(ctx, p, mem) {
+    if (!primeiroPregaoDoMes(ctx, mem, p.ativos)) return [];
+    const fins = finsDeMes(ctx.data, 13); // fins[12] = fim do mês anterior; fins[12-k] = k meses antes
+    const fim = fins[12];
+    const nota = (ret: (k: number) => number | null) => {
+      const r = [1, 3, 6, 12].map(ret);
+      return r.some((x) => x === null) ? null : 12 * r[0]! + 4 * r[1]! + 2 * r[2]! + r[3]!;
+    };
+    const notaCdi = nota((k) => ctx.rendimentoCdiEntre(fins[12 - k], fim));
+    const notas: { t: string; v: number }[] = [];
+    for (const t of p.ativos) {
+      const b = ctx.precoEm(t, fim);
+      const v = b ? nota((k) => { const a = ctx.precoEm(t, fins[12 - k]); return a ? b / a - 1 : null; }) : null;
+      if (v !== null) notas.push({ t, v });
+    }
+    if (!notas.length) return [];
+    notas.sort((x, y) => y.v - x.v);
+    const escolhidos = notas.slice(0, p.quantos).filter((x) => x.v > (notaCdi ?? 0));
+    const alvo = new Map(escolhidos.map((x) => [x.t, 1 / p.quantos]));
+    const nt = new Map(notas.map((x) => [x.t, x.v]));
+    const txt = (v: number) => n(v * 100, 1);
+    return ordensPesos(ctx, p.ativos, alvo, p.seguro[0], p.tolerancia, (t, peso) =>
+      nt.has(t) ? `${t} nota ${txt(nt.get(t)!)} contra ${txt(notaCdi ?? 0)} do CDI: peso ${pesoTxt(peso)}` : `Fora do risco: ${t} com ${pesoTxt(peso)}`);
+  },
+};
+
 export const ESTRATEGIAS: DefinicaoEstrategia<any>[] = [
   buyAndHold, rebalanceamento, compraEmQuedas, forcaDoMovimento, vendaEscalonada, realizarAcimaCdi, seguirTendencia, aportes,
   mediaMovel, momentoAbsoluto, rotacaoMomento, volatilidadeAlvo, ifrCurto, estacionarCaixa,
-  tendenciaMeses, momentoDuplo, volCarteira,
+  tendenciaMeses, momentoDuplo, volCarteira, paridadeRisco, momentoAcelerado,
 ]; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export function definicao(tipo: string): DefinicaoEstrategia<unknown> {
@@ -2272,5 +2406,15 @@ export const EVIDENCIAS: Record<string, Evidencia> = {
     nivel: 'FORTE',
     resumo: 'Em ações e carteiras com ações, mirar uma volatilidade constante reduz as piores quedas e melhora o retorno por risco.',
     fontes: ['Harvey et al. (2018), "The Impact of Volatility Targeting", Journal of Portfolio Management', 'Moreira e Muir (2017), Journal of Finance'],
+  },
+  PARIDADE_RISCO: {
+    nivel: 'MODERADA',
+    resumo: 'Pesar pelo inverso do risco deu retorno parecido com pesos iguais e bem menos oscilação em décadas de dados; o filtro de tendência reduz as quedas longas.',
+    fontes: ['Qian (2005), "Risk Parity Portfolios"', 'Asness, Frazzini e Pedersen (2012), "Leverage Aversion and Risk Parity", Financial Analysts Journal', 'Faber (2007)'],
+  },
+  MOMENTO_ACELERADO: {
+    nivel: 'MODERADA',
+    resumo: 'A nota que mistura 1, 3, 6 e 12 meses reagiu antes nas viradas e teve quedas menores que o momento de 12 meses em 1925–2015; publicada, mas com menos replicações independentes.',
+    fontes: ['Keller e Keuning (2017), "Breadth Momentum and Vigilant Asset Allocation (VAA)", SSRN 3002624', 'Antonacci (2014)'],
   },
 };

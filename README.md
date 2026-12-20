@@ -92,10 +92,16 @@ Telas **Laboratório** e **Comparador** no menu. Nada aqui mexe na carteira real
   uma estratégia a um cenário também vale desde o começo por padrão.
 - **Estratégias com evidência publicada** (alocadores mensais: investem o caixa e decidem os pesos de todos os ativos
   delas, como nos estudos): **Alocação com tendência de 10 meses** (Faber, 2007/2013), **Momento duplo** (Antonacci,
-  2012/2014) e **Carteira com volatilidade-alvo** (Moreira e Muir, 2017; Harvey et al., 2018). Fora do risco, o dinheiro
+  2012/2014), **Carteira com volatilidade-alvo** (Moreira e Muir, 2017; Harvey et al., 2018), **Paridade de risco**
+  (pesos inversos à oscilação, com filtro de tendência opcional; Qian, 2005; Asness et al., 2012) e **Momento acelerado**
+  (escore 1-3-6-12 meses contra o mesmo escore do CDI; Keller e Keuning, 2017). Fora do risco, o dinheiro
   fica no caixa (CDI) ou num ETF de renda fixa. A migração 023 cria quatro estratégias prontas com BOVA11, IVVB11, GOLD11
   e IMAB11 (e um rebalanceamento de referência). Cada tipo mostra na tela o que os estudos dizem dele (forte, moderada,
-  fraca ou contra) e as fontes.
+  fraca ou contra) e as fontes. A migração 026 cria cinco estratégias com os parâmetros que mais renderam no backtest
+  com cotações reais da B3 (COTAHIST 2015–2026), conferidos com início em 2016, 2018, 2020, 2022 e 2024 e custo de 0,3%
+  por operação: Dividendos + EUA trimestral (DIVO11/IVVB11, 18,7% a.a. desde 2016, CDI 9,4%), Paridade de risco com
+  ouro (17,8%), Volatilidade-alvo 15% (17,0%, pior queda -18%), Paridade de risco com filtro (14,8%, -13%) e Momento
+  acelerado (13,7%, -13%). Resultado passado: boa parte veio da alta do dólar e do S&P 500 no período.
 - **Dados das cotações**: desdobramentos e grupamentos são detectados na série (salto de um dia quase igual a 1/k ou k):
   as estratégias olham a série na base de preço do dia e o cenário recebe o acerto das cotas (valor igual), salvo se a
   carteira real já trouxe o acerto. Uma cotação antiga (ex.: preço manual de semanas atrás) não é mais tratada como o
