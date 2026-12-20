@@ -1,0 +1,44 @@
+/**
+ * O catálogo: toda estratégia disponível está nesta lista. Para criar uma nova, copie um arquivo de `catalogo/`,
+ * mude `tipo`, `nome`, os parâmetros e `decidir`, e inclua aqui. Tudo o mais (tela, validação, otimizador,
+ * evidências) vem da própria definição.
+ */
+import { DefinicaoEstrategia, Evidencia } from './tipos';
+import { buyAndHold } from './catalogo/buyAndHold';
+import { rebalanceamento } from './catalogo/rebalanceamento';
+import { compraEmQuedas } from './catalogo/compraEmQuedas';
+import { forcaDoMovimento } from './catalogo/forcaDoMovimento';
+import { vendaEscalonada } from './catalogo/vendaEscalonada';
+import { realizarAcimaCdi } from './catalogo/realizarAcimaCdi';
+import { seguirTendencia } from './catalogo/seguirTendencia';
+import { aportes } from './catalogo/aportes';
+import { mediaMovel } from './catalogo/mediaMovel';
+import { momentoAbsoluto } from './catalogo/momentoAbsoluto';
+import { rotacaoMomento } from './catalogo/rotacaoMomento';
+import { volatilidadeAlvo } from './catalogo/volatilidadeAlvo';
+import { ifrCurto } from './catalogo/ifrCurto';
+import { estacionarCaixa } from './catalogo/estacionarCaixa';
+import { tendenciaMeses } from './catalogo/tendenciaMeses';
+import { momentoDuplo } from './catalogo/momentoDuplo';
+import { volCarteira } from './catalogo/volCarteira';
+import { paridadeRisco } from './catalogo/paridadeRisco';
+import { momentoAcelerado } from './catalogo/momentoAcelerado';
+
+/** A ordem é a das telas. */
+export const ESTRATEGIAS: DefinicaoEstrategia<any>[] = [ // eslint-disable-line @typescript-eslint/no-explicit-any
+  buyAndHold, rebalanceamento, compraEmQuedas, forcaDoMovimento, vendaEscalonada, realizarAcimaCdi, seguirTendencia, aportes,
+  mediaMovel, momentoAbsoluto, rotacaoMomento, volatilidadeAlvo, ifrCurto, estacionarCaixa,
+  tendenciaMeses, momentoDuplo, volCarteira, paridadeRisco, momentoAcelerado,
+];
+
+export function definicao(tipo: string): DefinicaoEstrategia<unknown> {
+  const d = ESTRATEGIAS.find((e) => e.tipo === tipo);
+  if (!d) throw Object.assign(new Error(`Estratégia desconhecida: ${tipo}`), { status: 400 });
+  return d as DefinicaoEstrategia<unknown>;
+}
+
+/** O que os estudos dizem de cada tipo (os que têm). */
+export const EVIDENCIAS: Record<string, Evidencia> = Object.fromEntries(ESTRATEGIAS.flatMap((e) => (e.evidencia ? [[e.tipo, e.evidencia]] : [])));
+
+/** Tipos que o otimizador sabe testar sozinhos sobre os ativos escolhidos. */
+export const TIPOS_OTIMIZAVEIS: string[] = ESTRATEGIAS.filter((e) => e.otimizacao).map((e) => e.tipo);

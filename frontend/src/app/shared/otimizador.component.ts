@@ -1,24 +1,8 @@
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, linkedSignal, output, signal, untracked } from '@angular/core';
 import { msgErro } from '../core/api.service';
 import { CandidataOtimizacao, ConfigBacktest, LaboratorioService, ResultadoOtimizacao, resumoParametros, TipoEstrategia } from '../core/laboratorio';
 import { ExplicacaoComponent } from './explicacao.component';
 import { FORMATOS, sinalClasse } from '../core/formatos';
-
-const TIPOS = [
-  { tipo: 'TENDENCIA_MESES', rotulo: 'Tendência de 10 meses (Faber)', padrao: true },
-  { tipo: 'MOMENTO_DUPLO', rotulo: 'Momento duplo (Antonacci)', padrao: true },
-  { tipo: 'VOL_ALVO_CARTEIRA', rotulo: 'Carteira com volatilidade-alvo', padrao: true },
-  { tipo: 'SEGUIR_TENDENCIA', rotulo: 'Sair na queda do pico / voltar na subida', padrao: true },
-  { tipo: 'VENDA_ESCALONADA', rotulo: 'Venda escalonada (com recompra)', padrao: false },
-  { tipo: 'REALIZAR_ACIMA_CDI', rotulo: 'Realizar o que passar do CDI', padrao: false },
-  { tipo: 'FORCA_MOVIMENTO', rotulo: 'Força da queda e da alta', padrao: true },
-  { tipo: 'COMPRA_EM_QUEDAS', rotulo: 'Compra em quedas (precisa de caixa)', padrao: false },
-  { tipo: 'MEDIA_MOVEL', rotulo: 'Média móvel', padrao: true },
-  { tipo: 'MOMENTO_ABSOLUTO', rotulo: 'Momento vs. CDI', padrao: true },
-  { tipo: 'ROTACAO_MOMENTO', rotulo: 'Rotação pelos que mais subiram', padrao: false },
-  { tipo: 'VOLATILIDADE_ALVO', rotulo: 'Volatilidade-alvo', padrao: true },
-  { tipo: 'IFR_CURTO', rotulo: 'IFR curto (precisa de caixa)', padrao: false },
-];
 
 /**
  * Otimizador: testa centenas de combinações de estratégia × parâmetros sobre a partida montada e mostra as que mais
@@ -33,7 +17,7 @@ const TIPOS = [
         <input id="ot-ativos" type="text" style="width: 220px; text-transform: uppercase" [value]="ativosTexto()" #oa (change)="ativosEditados.set(oa.value)" placeholder="WRLD11" /></div>
       <div class="campo"><label>Tipos de estratégia</label>
         <div class="chips">
-          @for (t of tipos; track t.tipo) {
+          @for (t of tipos(); track t.tipo) {
             <button class="chip" type="button" [class.ativo]="escolhidos().includes(t.tipo)" (click)="alternar(t.tipo)">{{ t.rotulo }}</button>
           }
         </div>
@@ -120,9 +104,11 @@ export class OtimizadorComponent {
   /** Pede para criar a estratégia com estes parâmetros e marcá-la na simulação. */
   readonly escolher = output<{ tipo: string; nome: string; parametros: Record<string, unknown> }>();
 
-  protected readonly tipos = TIPOS;
+  /** Os tipos que o otimizador sabe testar: vêm do servidor (`otimizacao` de cada estratégia), com o rótulo e se já vêm marcados. */
+  protected readonly tipos = computed(() =>
+    this.tiposEstrategia().flatMap((t) => (t.otimizacao ? [{ tipo: t.tipo, rotulo: t.otimizacao.rotulo, padrao: t.otimizacao.marcada }] : [])));
   protected readonly cls = sinalClasse;
-  protected readonly escolhidos = signal(TIPOS.filter((t) => t.padrao).map((t) => t.tipo));
+  protected readonly escolhidos = linkedSignal(() => this.tipos().filter((t) => t.padrao).map((t) => t.tipo));
   protected readonly ativosEditados = signal<string | null>(null);
   protected readonly ativosTexto = computed(() => this.ativosEditados() ?? this.ativosSugeridos().join(', '));
   protected readonly ativos = computed(() => this.ativosTexto().split(/[,;\s]+/).map((x) => x.trim().toUpperCase()).filter(Boolean));

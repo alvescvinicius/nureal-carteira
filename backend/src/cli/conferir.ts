@@ -5,7 +5,8 @@
  *   no servidor:  docker compose ... exec backend node dist/cli/conferir.js [backtests]
  */
 import { pool } from '../db/pool';
-import { conferirBacktests, conferirCenarios } from '../services/laboratorio.service';
+import { conferirCenarios } from '../services/laboratorio.service';
+import { conferirBacktests } from '../services/backtest.service';
 
 async function main() {
   const r = process.argv[2] === 'backtests' ? await conferirBacktests() : await conferirCenarios();

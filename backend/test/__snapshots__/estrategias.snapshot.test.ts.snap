@@ -1,0 +1,1182 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`snapshot das estratégias > APORTES: padrão e valores sugeridos 1`] = `
+{
+  "extraQueda=10": {
+    "hash": "a12500c4ef4deef6",
+    "operacoes": 39,
+  },
+  "extraQueda=15": {
+    "hash": "a12500c4ef4deef6",
+    "operacoes": 39,
+  },
+  "extraQueda=20": {
+    "hash": "a12500c4ef4deef6",
+    "operacoes": 39,
+  },
+  "extraQueda=30": {
+    "hash": "a12500c4ef4deef6",
+    "operacoes": 39,
+  },
+  "extraQueda=5": {
+    "hash": "a12500c4ef4deef6",
+    "operacoes": 39,
+  },
+  "extraValor=0": {
+    "hash": "a12500c4ef4deef6",
+    "operacoes": 39,
+  },
+  "extraValor=10000": {
+    "hash": "96e081816a0f97b0",
+    "operacoes": 45,
+  },
+  "extraValor=20000": {
+    "hash": "cee3c5cfb9076636",
+    "operacoes": 45,
+  },
+  "extraValor=5000": {
+    "hash": "602daece5eae56f4",
+    "operacoes": 45,
+  },
+  "extraValor=50000": {
+    "hash": "54a751c07e1345a0",
+    "operacoes": 45,
+  },
+  "padrao": {
+    "hash": "a12500c4ef4deef6",
+    "operacoes": 39,
+  },
+  "valorMensal=0": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+  "valorMensal=1000": {
+    "hash": "a12500c4ef4deef6",
+    "operacoes": 39,
+  },
+  "valorMensal=2000": {
+    "hash": "b756b51403b73a09",
+    "operacoes": 39,
+  },
+  "valorMensal=500": {
+    "hash": "4c056dbd9a5e17ed",
+    "operacoes": 39,
+  },
+  "valorMensal=5000": {
+    "hash": "fc276ce9c69865b3",
+    "operacoes": 39,
+  },
+}
+`;
+
+exports[`snapshot das estratégias > BUY_AND_HOLD: padrão e valores sugeridos 1`] = `
+{
+  "padrao": {
+    "hash": "d39be96f2cea5247",
+    "operacoes": 2,
+  },
+}
+`;
+
+exports[`snapshot das estratégias > COMPRA_EM_QUEDAS: padrão e valores sugeridos 1`] = `
+{
+  "aportePorCompra=0": {
+    "hash": "18420204589b4b5c",
+    "operacoes": 5,
+  },
+  "aportePorCompra=1000": {
+    "hash": "452a30a99a1722db",
+    "operacoes": 10,
+  },
+  "aportePorCompra=2000": {
+    "hash": "f56cd37e184dd604",
+    "operacoes": 10,
+  },
+  "aportePorCompra=500": {
+    "hash": "df2723f14e8a8af5",
+    "operacoes": 10,
+  },
+  "aportePorCompra=5000": {
+    "hash": "130bccd3f139e84d",
+    "operacoes": 10,
+  },
+  "padrao": {
+    "hash": "18420204589b4b5c",
+    "operacoes": 5,
+  },
+  "percentualDoCaixa=10": {
+    "hash": "18420204589b4b5c",
+    "operacoes": 5,
+  },
+  "percentualDoCaixa=20": {
+    "hash": "9cd8844c6980b406",
+    "operacoes": 5,
+  },
+  "percentualDoCaixa=30": {
+    "hash": "bb09e9502b41623f",
+    "operacoes": 5,
+  },
+  "percentualDoCaixa=5": {
+    "hash": "af50cfc10469ff43",
+    "operacoes": 5,
+  },
+  "percentualDoCaixa=50": {
+    "hash": "0d47cdb20b406c55",
+    "operacoes": 5,
+  },
+  "queda=10": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+  "queda=15": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+  "queda=2": {
+    "hash": "0a3a3b4b891635db",
+    "operacoes": 9,
+  },
+  "queda=3": {
+    "hash": "18420204589b4b5c",
+    "operacoes": 5,
+  },
+  "queda=5": {
+    "hash": "8d95209c774797ae",
+    "operacoes": 3,
+  },
+  "queda=8": {
+    "hash": "b2f6acfa111fada2",
+    "operacoes": 2,
+  },
+}
+`;
+
+exports[`snapshot das estratégias > ESTACIONAR_CAIXA: padrão e valores sugeridos 1`] = `
+{
+  "janela=126": {
+    "hash": "d009624ff08e6a32",
+    "operacoes": 1,
+  },
+  "janela=21": {
+    "hash": "d009624ff08e6a32",
+    "operacoes": 1,
+  },
+  "janela=252": {
+    "hash": "d009624ff08e6a32",
+    "operacoes": 1,
+  },
+  "janela=63": {
+    "hash": "d009624ff08e6a32",
+    "operacoes": 1,
+  },
+  "margem=0": {
+    "hash": "d009624ff08e6a32",
+    "operacoes": 1,
+  },
+  "margem=1": {
+    "hash": "d009624ff08e6a32",
+    "operacoes": 1,
+  },
+  "margem=2": {
+    "hash": "d009624ff08e6a32",
+    "operacoes": 1,
+  },
+  "minimo=100": {
+    "hash": "ea5de38f59ce68ac",
+    "operacoes": 2,
+  },
+  "minimo=2000": {
+    "hash": "d009624ff08e6a32",
+    "operacoes": 1,
+  },
+  "minimo=500": {
+    "hash": "d009624ff08e6a32",
+    "operacoes": 1,
+  },
+  "padrao": {
+    "hash": "d009624ff08e6a32",
+    "operacoes": 1,
+  },
+  "reservaPct=0": {
+    "hash": "0279f65531c7c5d1",
+    "operacoes": 1,
+  },
+  "reservaPct=10": {
+    "hash": "5fdcfa0957c641ca",
+    "operacoes": 3,
+  },
+  "reservaPct=2": {
+    "hash": "d009624ff08e6a32",
+    "operacoes": 1,
+  },
+  "reservaPct=5": {
+    "hash": "3b21e7a3f82c3e37",
+    "operacoes": 2,
+  },
+}
+`;
+
+exports[`snapshot das estratégias > FORCA_MOVIMENTO: padrão e valores sugeridos 1`] = `
+{
+  "base=20": {
+    "hash": "f79158ef43290727",
+    "operacoes": 19,
+  },
+  "base=40": {
+    "hash": "a97b17b5c05a354b",
+    "operacoes": 19,
+  },
+  "base=60": {
+    "hash": "ee82bcbdc24da8a6",
+    "operacoes": 19,
+  },
+  "forca=1": {
+    "hash": "f79158ef43290727",
+    "operacoes": 19,
+  },
+  "forca=1.5": {
+    "hash": "f79158ef43290727",
+    "operacoes": 19,
+  },
+  "forca=2": {
+    "hash": "f79158ef43290727",
+    "operacoes": 19,
+  },
+  "forca=2.5": {
+    "hash": "f79158ef43290727",
+    "operacoes": 19,
+  },
+  "forca=3": {
+    "hash": "56a3129c6aea89a8",
+    "operacoes": 17,
+  },
+  "intervalo=10": {
+    "hash": "4cea0e17bab1641e",
+    "operacoes": 13,
+  },
+  "intervalo=21": {
+    "hash": "1c8466a72d48dac9",
+    "operacoes": 8,
+  },
+  "intervalo=3": {
+    "hash": "8697430b6a8f0dbd",
+    "operacoes": 26,
+  },
+  "intervalo=5": {
+    "hash": "f79158ef43290727",
+    "operacoes": 19,
+  },
+  "janela=10": {
+    "hash": "d83afb6d52c107d7",
+    "operacoes": 58,
+  },
+  "janela=21": {
+    "hash": "b8f72be9c7884582",
+    "operacoes": 88,
+  },
+  "janela=3": {
+    "hash": "bc0e38c075b2ff89",
+    "operacoes": 3,
+  },
+  "janela=5": {
+    "hash": "f79158ef43290727",
+    "operacoes": 19,
+  },
+  "padrao": {
+    "hash": "f79158ef43290727",
+    "operacoes": 19,
+  },
+  "percentualDoCaixa=10": {
+    "hash": "51c0945a67f3a8c9",
+    "operacoes": 19,
+  },
+  "percentualDoCaixa=25": {
+    "hash": "f79158ef43290727",
+    "operacoes": 19,
+  },
+  "percentualDoCaixa=50": {
+    "hash": "3323b8dac209f433",
+    "operacoes": 18,
+  },
+  "percentualVenda=10": {
+    "hash": "b38ccf2fb4092446",
+    "operacoes": 19,
+  },
+  "percentualVenda=25": {
+    "hash": "f79158ef43290727",
+    "operacoes": 19,
+  },
+  "percentualVenda=50": {
+    "hash": "f18809b8df8f4e56",
+    "operacoes": 19,
+  },
+  "variacao=2": {
+    "hash": "3adc731c5f833bb6",
+    "operacoes": 44,
+  },
+  "variacao=3": {
+    "hash": "f79158ef43290727",
+    "operacoes": 19,
+  },
+  "variacao=5": {
+    "hash": "bf0efec771d56674",
+    "operacoes": 3,
+  },
+  "variacao=8": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+}
+`;
+
+exports[`snapshot das estratégias > IFR_CURTO: padrão e valores sugeridos 1`] = `
+{
+  "entrada=10": {
+    "hash": "8347e80097364b8b",
+    "operacoes": 72,
+  },
+  "entrada=15": {
+    "hash": "002d712e323b1ed1",
+    "operacoes": 72,
+  },
+  "entrada=25": {
+    "hash": "c7e11627a52fef91",
+    "operacoes": 72,
+  },
+  "entrada=5": {
+    "hash": "8669871b8e0b2625",
+    "operacoes": 72,
+  },
+  "filtroMedia=0": {
+    "hash": "3a1b9d426d19e120",
+    "operacoes": 80,
+  },
+  "filtroMedia=200": {
+    "hash": "8347e80097364b8b",
+    "operacoes": 72,
+  },
+  "maxDias=10": {
+    "hash": "8347e80097364b8b",
+    "operacoes": 72,
+  },
+  "maxDias=20": {
+    "hash": "9565498762ca3356",
+    "operacoes": 44,
+  },
+  "maxDias=5": {
+    "hash": "5bf5a65182880a25",
+    "operacoes": 101,
+  },
+  "padrao": {
+    "hash": "8347e80097364b8b",
+    "operacoes": 72,
+  },
+  "percentualDoCaixa=10": {
+    "hash": "19ecb33e62c64234",
+    "operacoes": 72,
+  },
+  "percentualDoCaixa=25": {
+    "hash": "8347e80097364b8b",
+    "operacoes": 72,
+  },
+  "percentualDoCaixa=50": {
+    "hash": "e8592c47220632e8",
+    "operacoes": 72,
+  },
+  "periodo=2": {
+    "hash": "8347e80097364b8b",
+    "operacoes": 72,
+  },
+  "periodo=3": {
+    "hash": "911d9ec0d529cc39",
+    "operacoes": 65,
+  },
+  "periodo=4": {
+    "hash": "11c593e64f01538c",
+    "operacoes": 55,
+  },
+  "saida=50": {
+    "hash": "88ca2ca9dd07dac6",
+    "operacoes": 72,
+  },
+  "saida=65": {
+    "hash": "981a8ba6608e89c2",
+    "operacoes": 72,
+  },
+  "saida=80": {
+    "hash": "04f451379cf7395e",
+    "operacoes": 72,
+  },
+}
+`;
+
+exports[`snapshot das estratégias > MEDIA_MOVEL: padrão e valores sugeridos 1`] = `
+{
+  "banda=0": {
+    "hash": "e690bc8ce74f2834",
+    "operacoes": 2,
+  },
+  "banda=1": {
+    "hash": "a08c6ed0369c727f",
+    "operacoes": 2,
+  },
+  "banda=2": {
+    "hash": "3fe62469170bfe93",
+    "operacoes": 2,
+  },
+  "banda=3": {
+    "hash": "9c161a5f7d533290",
+    "operacoes": 2,
+  },
+  "confirmacao=1": {
+    "hash": "4e7a64277c5ebe2b",
+    "operacoes": 2,
+  },
+  "confirmacao=2": {
+    "hash": "a08c6ed0369c727f",
+    "operacoes": 2,
+  },
+  "confirmacao=3": {
+    "hash": "e70e722621fdfcb9",
+    "operacoes": 2,
+  },
+  "curta=0": {
+    "hash": "a08c6ed0369c727f",
+    "operacoes": 2,
+  },
+  "curta=10": {
+    "hash": "ddbfe29631f378ef",
+    "operacoes": 2,
+  },
+  "curta=20": {
+    "hash": "b3b984ed0dd96365",
+    "operacoes": 2,
+  },
+  "curta=50": {
+    "hash": "9a01d9168b78c575",
+    "operacoes": 2,
+  },
+  "janela=100": {
+    "hash": "5133d02c77007ffb",
+    "operacoes": 7,
+  },
+  "janela=150": {
+    "hash": "88b83c3913320bfe",
+    "operacoes": 2,
+  },
+  "janela=200": {
+    "hash": "a08c6ed0369c727f",
+    "operacoes": 2,
+  },
+  "janela=50": {
+    "hash": "904e2f70f35ba85d",
+    "operacoes": 7,
+  },
+  "padrao": {
+    "hash": "a08c6ed0369c727f",
+    "operacoes": 2,
+  },
+}
+`;
+
+exports[`snapshot das estratégias > MOMENTO_ABSOLUTO: padrão e valores sugeridos 1`] = `
+{
+  "janela=126": {
+    "hash": "0de38f2e12b7869c",
+    "operacoes": 7,
+  },
+  "janela=189": {
+    "hash": "7ec003feba99c120",
+    "operacoes": 6,
+  },
+  "janela=252": {
+    "hash": "405df3def250411c",
+    "operacoes": 7,
+  },
+  "janela=63": {
+    "hash": "7f8208e0055a86dc",
+    "operacoes": 7,
+  },
+  "margem=0": {
+    "hash": "405df3def250411c",
+    "operacoes": 7,
+  },
+  "margem=2": {
+    "hash": "88b27d8c10aa0955",
+    "operacoes": 6,
+  },
+  "margem=5": {
+    "hash": "9839cbf81f6d7d9b",
+    "operacoes": 6,
+  },
+  "padrao": {
+    "hash": "405df3def250411c",
+    "operacoes": 7,
+  },
+}
+`;
+
+exports[`snapshot das estratégias > MOMENTO_ACELERADO: padrão e valores sugeridos 1`] = `
+{
+  "padrao": {
+    "hash": "f73a1b3f28d8699c",
+    "operacoes": 10,
+  },
+  "quantos=1": {
+    "hash": "f73a1b3f28d8699c",
+    "operacoes": 10,
+  },
+  "quantos=2": {
+    "hash": "811b22e3f7a534ec",
+    "operacoes": 12,
+  },
+  "quantos=3": {
+    "hash": "f89680e153e11a10",
+    "operacoes": 12,
+  },
+  "tolerancia=1": {
+    "hash": "f73a1b3f28d8699c",
+    "operacoes": 10,
+  },
+  "tolerancia=2": {
+    "hash": "f73a1b3f28d8699c",
+    "operacoes": 10,
+  },
+  "tolerancia=5": {
+    "hash": "f73a1b3f28d8699c",
+    "operacoes": 10,
+  },
+}
+`;
+
+exports[`snapshot das estratégias > MOMENTO_DUPLO: padrão e valores sugeridos 1`] = `
+{
+  "meses=12": {
+    "hash": "973ce408ee8cf5af",
+    "operacoes": 4,
+  },
+  "meses=6": {
+    "hash": "c00dc760bc806c27",
+    "operacoes": 6,
+  },
+  "meses=9": {
+    "hash": "db580b608514818d",
+    "operacoes": 4,
+  },
+  "padrao": {
+    "hash": "973ce408ee8cf5af",
+    "operacoes": 4,
+  },
+  "quantos=1": {
+    "hash": "973ce408ee8cf5af",
+    "operacoes": 4,
+  },
+  "quantos=2": {
+    "hash": "bbc3622f102b1c2c",
+    "operacoes": 8,
+  },
+  "tolerancia=1": {
+    "hash": "973ce408ee8cf5af",
+    "operacoes": 4,
+  },
+  "tolerancia=2": {
+    "hash": "973ce408ee8cf5af",
+    "operacoes": 4,
+  },
+  "tolerancia=5": {
+    "hash": "973ce408ee8cf5af",
+    "operacoes": 4,
+  },
+}
+`;
+
+exports[`snapshot das estratégias > PARIDADE_RISCO: padrão e valores sugeridos 1`] = `
+{
+  "filtroMeses=0": {
+    "hash": "1a9d3c7a47d1d30e",
+    "operacoes": 29,
+  },
+  "filtroMeses=10": {
+    "hash": "46b3a26b44deb1eb",
+    "operacoes": 22,
+  },
+  "filtroMeses=12": {
+    "hash": "7255f89cbe905386",
+    "operacoes": 25,
+  },
+  "filtroMeses=6": {
+    "hash": "c07a604a616083a0",
+    "operacoes": 22,
+  },
+  "janela=126": {
+    "hash": "3080924ca12725fe",
+    "operacoes": 17,
+  },
+  "janela=21": {
+    "hash": "8388dce24add89d8",
+    "operacoes": 26,
+  },
+  "janela=252": {
+    "hash": "295351efae918902",
+    "operacoes": 15,
+  },
+  "janela=63": {
+    "hash": "46b3a26b44deb1eb",
+    "operacoes": 22,
+  },
+  "padrao": {
+    "hash": "46b3a26b44deb1eb",
+    "operacoes": 22,
+  },
+  "tolerancia=1": {
+    "hash": "e94c4bd1cd5ce37f",
+    "operacoes": 26,
+  },
+  "tolerancia=2": {
+    "hash": "46b3a26b44deb1eb",
+    "operacoes": 22,
+  },
+  "tolerancia=5": {
+    "hash": "801ce835bd389e33",
+    "operacoes": 14,
+  },
+}
+`;
+
+exports[`snapshot das estratégias > REALIZAR_ACIMA_CDI: padrão e valores sugeridos 1`] = `
+{
+  "carencia=10": {
+    "hash": "fff815bea50887b1",
+    "operacoes": 20,
+  },
+  "carencia=21": {
+    "hash": "5a04deda8453b80c",
+    "operacoes": 13,
+  },
+  "carencia=42": {
+    "hash": "bbce876fbd472d20",
+    "operacoes": 11,
+  },
+  "carencia=5": {
+    "hash": "3a2dbd10a348d333",
+    "operacoes": 23,
+  },
+  "carencia=63": {
+    "hash": "7680666486958bd5",
+    "operacoes": 8,
+  },
+  "janela=126": {
+    "hash": "36077c7a2ae4b0a5",
+    "operacoes": 12,
+  },
+  "janela=21": {
+    "hash": "9b5dbfc391afc8db",
+    "operacoes": 18,
+  },
+  "janela=252": {
+    "hash": "c9b279266411cc5f",
+    "operacoes": 10,
+  },
+  "janela=42": {
+    "hash": "651e10a4cc4c4869",
+    "operacoes": 15,
+  },
+  "janela=63": {
+    "hash": "5a04deda8453b80c",
+    "operacoes": 13,
+  },
+  "margem=0": {
+    "hash": "5a04deda8453b80c",
+    "operacoes": 13,
+  },
+  "margem=1": {
+    "hash": "5a04deda8453b80c",
+    "operacoes": 13,
+  },
+  "margem=10": {
+    "hash": "b2b3ad69550cc60d",
+    "operacoes": 4,
+  },
+  "margem=2": {
+    "hash": "4913b4914655c12f",
+    "operacoes": 13,
+  },
+  "margem=3": {
+    "hash": "72eb0437030eb016",
+    "operacoes": 11,
+  },
+  "margem=5": {
+    "hash": "7f2a9a46451d36f0",
+    "operacoes": 5,
+  },
+  "padrao": {
+    "hash": "5a04deda8453b80c",
+    "operacoes": 13,
+  },
+}
+`;
+
+exports[`snapshot das estratégias > REBALANCEAMENTO: padrão e valores sugeridos 1`] = `
+{
+  "banda=10": {
+    "hash": "806afcc4a681454a",
+    "operacoes": 7,
+  },
+  "banda=15": {
+    "hash": "768c99f5cbfa1dc4",
+    "operacoes": 3,
+  },
+  "banda=2": {
+    "hash": "b05e382c9045d879",
+    "operacoes": 27,
+  },
+  "banda=3": {
+    "hash": "cb19f677be16fe80",
+    "operacoes": 15,
+  },
+  "banda=5": {
+    "hash": "330fbff48036d567",
+    "operacoes": 11,
+  },
+  "banda=8": {
+    "hash": "41cf1a969c645eed",
+    "operacoes": 7,
+  },
+  "padrao": {
+    "hash": "330fbff48036d567",
+    "operacoes": 11,
+  },
+}
+`;
+
+exports[`snapshot das estratégias > ROTACAO_MOMENTO: padrão e valores sugeridos 1`] = `
+{
+  "janela=126": {
+    "hash": "b23c60dde5edcd81",
+    "operacoes": 12,
+  },
+  "janela=189": {
+    "hash": "7627ad90693aad53",
+    "operacoes": 13,
+  },
+  "janela=252": {
+    "hash": "647b9660ad8eb09c",
+    "operacoes": 10,
+  },
+  "janela=63": {
+    "hash": "ba7066a4fe6e8afb",
+    "operacoes": 13,
+  },
+  "padrao": {
+    "hash": "b23c60dde5edcd81",
+    "operacoes": 12,
+  },
+  "pular=0": {
+    "hash": "b23c60dde5edcd81",
+    "operacoes": 12,
+  },
+  "pular=21": {
+    "hash": "73e5d7efa0fef44c",
+    "operacoes": 14,
+  },
+  "quantos=1": {
+    "hash": "f367e88b6be6b8a8",
+    "operacoes": 11,
+  },
+  "quantos=2": {
+    "hash": "b23c60dde5edcd81",
+    "operacoes": 12,
+  },
+  "quantos=3": {
+    "hash": "720a03a53ea79417",
+    "operacoes": 11,
+  },
+  "quantos=4": {
+    "hash": "79a09c32bf13c178",
+    "operacoes": 13,
+  },
+  "tolerancia=10": {
+    "hash": "b23c60dde5edcd81",
+    "operacoes": 12,
+  },
+  "tolerancia=20": {
+    "hash": "940f0f36cdf9017b",
+    "operacoes": 11,
+  },
+  "tolerancia=5": {
+    "hash": "a549d60691366e9a",
+    "operacoes": 15,
+  },
+}
+`;
+
+exports[`snapshot das estratégias > SEGUIR_TENDENCIA: padrão e valores sugeridos 1`] = `
+{
+  "confirmacao=1": {
+    "hash": "b16fbd00576c71fd",
+    "operacoes": 5,
+  },
+  "confirmacao=2": {
+    "hash": "0758be37ecddfc3f",
+    "operacoes": 5,
+  },
+  "confirmacao=3": {
+    "hash": "611469074b1b90e9",
+    "operacoes": 5,
+  },
+  "confirmacao=5": {
+    "hash": "386f4d6eddf1312a",
+    "operacoes": 3,
+  },
+  "padrao": {
+    "hash": "b16fbd00576c71fd",
+    "operacoes": 5,
+  },
+  "quedaDoPico=10": {
+    "hash": "3d4a4cec4da70e58",
+    "operacoes": 2,
+  },
+  "quedaDoPico=12": {
+    "hash": "09f6adabb04eebda",
+    "operacoes": 2,
+  },
+  "quedaDoPico=15": {
+    "hash": "5e726865a4be4696",
+    "operacoes": 2,
+  },
+  "quedaDoPico=20": {
+    "hash": "774128ec2b2a8b10",
+    "operacoes": 2,
+  },
+  "quedaDoPico=3": {
+    "hash": "cf05a3b98450f3c8",
+    "operacoes": 7,
+  },
+  "quedaDoPico=5": {
+    "hash": "eee201b5214910d4",
+    "operacoes": 7,
+  },
+  "quedaDoPico=8": {
+    "hash": "b16fbd00576c71fd",
+    "operacoes": 5,
+  },
+  "subidaDoFundo=10": {
+    "hash": "65496bc93dac6ae9",
+    "operacoes": 5,
+  },
+  "subidaDoFundo=15": {
+    "hash": "0898bc467cd099bf",
+    "operacoes": 5,
+  },
+  "subidaDoFundo=2": {
+    "hash": "1db4aa21fc3e4f6c",
+    "operacoes": 6,
+  },
+  "subidaDoFundo=3": {
+    "hash": "f61327879345e25a",
+    "operacoes": 5,
+  },
+  "subidaDoFundo=5": {
+    "hash": "b16fbd00576c71fd",
+    "operacoes": 5,
+  },
+  "subidaDoFundo=8": {
+    "hash": "29e46a769160ffdb",
+    "operacoes": 5,
+  },
+}
+`;
+
+exports[`snapshot das estratégias > TENDENCIA_MESES: padrão e valores sugeridos 1`] = `
+{
+  "meses=10": {
+    "hash": "7e608a50bf18bf8a",
+    "operacoes": 13,
+  },
+  "meses=12": {
+    "hash": "70b571b44b45375e",
+    "operacoes": 15,
+  },
+  "meses=6": {
+    "hash": "d938891a48c4aa88",
+    "operacoes": 13,
+  },
+  "meses=8": {
+    "hash": "6fe671ff23f7854f",
+    "operacoes": 13,
+  },
+  "padrao": {
+    "hash": "7e608a50bf18bf8a",
+    "operacoes": 13,
+  },
+  "tolerancia=1": {
+    "hash": "540e537ef321a4d7",
+    "operacoes": 19,
+  },
+  "tolerancia=2": {
+    "hash": "7e608a50bf18bf8a",
+    "operacoes": 13,
+  },
+  "tolerancia=5": {
+    "hash": "96b2638e41d733e1",
+    "operacoes": 10,
+  },
+}
+`;
+
+exports[`snapshot das estratégias > VENDA_ESCALONADA: padrão e valores sugeridos 1`] = `
+{
+  "gatilhoInicial=10": {
+    "hash": "d6107ba4da9eaf35",
+    "operacoes": 18,
+  },
+  "gatilhoInicial=15": {
+    "hash": "42f76e894c8b1f16",
+    "operacoes": 11,
+  },
+  "gatilhoInicial=2": {
+    "hash": "0cfd7e57a395eb96",
+    "operacoes": 32,
+  },
+  "gatilhoInicial=20": {
+    "hash": "1f222d9e88bef197",
+    "operacoes": 3,
+  },
+  "gatilhoInicial=4": {
+    "hash": "c3deec87d8fa7f64",
+    "operacoes": 28,
+  },
+  "gatilhoInicial=6": {
+    "hash": "852999d255b4f419",
+    "operacoes": 24,
+  },
+  "incremento=1": {
+    "hash": "b8b2b640761db7be",
+    "operacoes": 48,
+  },
+  "incremento=10": {
+    "hash": "02a47c86f5b0e015",
+    "operacoes": 8,
+  },
+  "incremento=2": {
+    "hash": "c3deec87d8fa7f64",
+    "operacoes": 28,
+  },
+  "incremento=3": {
+    "hash": "08185d11896b8dbe",
+    "operacoes": 20,
+  },
+  "incremento=5": {
+    "hash": "39e220c97317a02a",
+    "operacoes": 14,
+  },
+  "padrao": {
+    "hash": "c3deec87d8fa7f64",
+    "operacoes": 28,
+  },
+  "percentualVenda=10": {
+    "hash": "673f95f04c59552e",
+    "operacoes": 28,
+  },
+  "percentualVenda=100": {
+    "hash": "9d2c752691aab537",
+    "operacoes": 3,
+  },
+  "percentualVenda=20": {
+    "hash": "76da9aa42a60ab98",
+    "operacoes": 28,
+  },
+  "percentualVenda=25": {
+    "hash": "c3deec87d8fa7f64",
+    "operacoes": 28,
+  },
+  "percentualVenda=33": {
+    "hash": "7a0d42189a0a604d",
+    "operacoes": 28,
+  },
+  "percentualVenda=50": {
+    "hash": "780f6b4416f08418",
+    "operacoes": 24,
+  },
+  "recompraQueda=0": {
+    "hash": "c3deec87d8fa7f64",
+    "operacoes": 28,
+  },
+  "recompraQueda=10": {
+    "hash": "c3deec87d8fa7f64",
+    "operacoes": 28,
+  },
+  "recompraQueda=15": {
+    "hash": "c3deec87d8fa7f64",
+    "operacoes": 28,
+  },
+  "recompraQueda=3": {
+    "hash": "b927a02ee59f2de0",
+    "operacoes": 32,
+  },
+  "recompraQueda=5": {
+    "hash": "6e719f14ccd015ad",
+    "operacoes": 33,
+  },
+  "recompraQueda=8": {
+    "hash": "c3deec87d8fa7f64",
+    "operacoes": 28,
+  },
+}
+`;
+
+exports[`snapshot das estratégias > VOL_ALVO_CARTEIRA: padrão e valores sugeridos 1`] = `
+{
+  "alvo=10": {
+    "hash": "5aaf9debd1f7d6e1",
+    "operacoes": 14,
+  },
+  "alvo=12": {
+    "hash": "5aaf9debd1f7d6e1",
+    "operacoes": 14,
+  },
+  "alvo=15": {
+    "hash": "5aaf9debd1f7d6e1",
+    "operacoes": 14,
+  },
+  "alvo=20": {
+    "hash": "5aaf9debd1f7d6e1",
+    "operacoes": 14,
+  },
+  "alvo=8": {
+    "hash": "5aaf9debd1f7d6e1",
+    "operacoes": 14,
+  },
+  "janela=126": {
+    "hash": "6f60ae394b06748a",
+    "operacoes": 14,
+  },
+  "janela=21": {
+    "hash": "ad9564167aa24abf",
+    "operacoes": 14,
+  },
+  "janela=42": {
+    "hash": "1e8ce70aa44fc119",
+    "operacoes": 14,
+  },
+  "janela=63": {
+    "hash": "5aaf9debd1f7d6e1",
+    "operacoes": 14,
+  },
+  "padrao": {
+    "hash": "5aaf9debd1f7d6e1",
+    "operacoes": 14,
+  },
+  "tolerancia=1": {
+    "hash": "92b272e2f3830120",
+    "operacoes": 18,
+  },
+  "tolerancia=2": {
+    "hash": "5aaf9debd1f7d6e1",
+    "operacoes": 14,
+  },
+  "tolerancia=5": {
+    "hash": "4f90d1430ca0d6c4",
+    "operacoes": 6,
+  },
+}
+`;
+
+exports[`snapshot das estratégias > VOLATILIDADE_ALVO: padrão e valores sugeridos 1`] = `
+{
+  "alvo=10": {
+    "hash": "4413e4b6dd0da5cc",
+    "operacoes": 1,
+  },
+  "alvo=15": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+  "alvo=20": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+  "alvo=25": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+  "alvo=30": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+  "janela=21": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+  "janela=42": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+  "janela=63": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+  "minimo=0": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+  "minimo=25": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+  "minimo=50": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+  "padrao": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+  "tolerancia=10": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+  "tolerancia=20": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+  "tolerancia=5": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+}
+`;
+
+exports[`snapshot das estratégias > combinações do otimizador 1`] = `
+{
+  "APORTES": 5,
+  "BUY_AND_HOLD": 1,
+  "COMPRA_EM_QUEDAS": 30,
+  "ESTACIONAR_CAIXA": 50,
+  "FORCA_MOVIMENTO": 50,
+  "IFR_CURTO": 50,
+  "MEDIA_MOVEL": 50,
+  "MOMENTO_ABSOLUTO": 12,
+  "MOMENTO_ACELERADO": 9,
+  "MOMENTO_DUPLO": 18,
+  "PARIDADE_RISCO": 48,
+  "REALIZAR_ACIMA_CDI": 50,
+  "REBALANCEAMENTO": 6,
+  "ROTACAO_MOMENTO": 50,
+  "SEGUIR_TENDENCIA": 50,
+  "TENDENCIA_MESES": 12,
+  "VENDA_ESCALONADA": 50,
+  "VOLATILIDADE_ALVO": 50,
+  "VOL_ALVO_CARTEIRA": 50,
+}
+`;
+
+exports[`snapshot das estratégias > várias estratégias juntas, com custo, carência, valor mínimo, fatias e caixa estacionado 1`] = `
+{
+  "avisos": [
+    "Fatia de 30% (R$ 30000,00) maior que o caixa livre em 31/12/2025: recebeu R$ 28651,68.",
+  ],
+  "hash": "ac06aa9936386236",
+  "operacoes": 91,
+}
+`;

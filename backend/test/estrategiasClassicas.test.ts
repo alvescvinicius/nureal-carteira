@@ -1,22 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { criarIndiceCdi, diasUteis, OperacaoVirtual, TabelaPrecos } from '../src/domain/laboratorio';
+import { OperacaoVirtual, TabelaPrecos } from '../src/domain/laboratorio';
 import { definicao, executarEstrategia, gerarCombinacoes, ifr } from '../src/domain/estrategias';
+import { DIAS as dias, formas, partida, semCdi, tabela } from './kit';
 
-const semCdi = criarIndiceCdi([], 100);
-const dias = diasUteis('2025-01-01', '2026-12-31');
-/** Série com o preço dado por dia (índice do pregão). */
-const tabela = (m: Record<string, (i: number) => number>) =>
-  new TabelaPrecos(new Map(Object.entries(m).map(([t, f]) => [t, dias.map((data, i) => ({ data, preco: f(i) }))])));
-const partida = (inicio: string, compras: [string, number, number][], caixa = 0): OperacaoVirtual[] => {
-  const ops: OperacaoVirtual[] = compras.map(([t, q, p]) => ({ data: inicio, tipo: 'COMPRA', ticker: t, quantidade: q, preco: p, valor: q * p, taxas: 0, origem: 'MANUAL' }));
-  const total = ops.reduce((s, o) => s + o.valor, 0) + caixa;
-  return [{ data: inicio, tipo: 'APORTE', ticker: null, quantidade: 0, preco: null, valor: total, taxas: 0, origem: 'MANUAL' }, ...ops];
-};
 const rodar = (tipo: string, parametros: unknown, precos: TabelaPrecos, ops: OperacaoVirtual[], inicio: string, ate = '2026-12-30') =>
   executarEstrategia({ definicao: definicao(tipo), parametros, memoria: null, operacoes: ops, cdi: semCdi, precos, inicio, processadoAte: null, ate, custoOperacaoPct: 0 }).novas;
 
 // Sobe até o pregão 300, cai 30% até o 360, volta a subir
-const ciclo = (i: number) => (i <= 300 ? 100 + i * 0.2 : i <= 360 ? 160 - (i - 300) : 100 + (i - 360) * 0.5);
+const ciclo = formas.ciclo;
 const iInicio = 260;
 const inicio = dias[iInicio];
 

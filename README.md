@@ -129,3 +129,27 @@ Endpoints em `/api/laboratorio`: `estrategias[/tipos|/:id]`, `carteiras[/:id]`, 
 **Comparador**: junte no mesmo gráfico a carteira real, cenários, qualquer ativo da B3 (ação, FII, ETF, BDR), o
 Ibovespa (IBOV) e o CDI a um percentual (100%, 110%…). Atalhos de período (1, 3, 6, 12 meses, no ano, tudo) ou data
 livre; a seleção fica salva no navegador. O histórico de ativos que faltar é buscado na brapi (3 meses no plano gratuito).
+
+## Estratégias e backtest: onde mexer
+
+```
+backend/src/domain/estrategias/
+  catalogo/<estrategia>.ts   uma estratégia por arquivo: parâmetros, regras (decidir), explicação e evidência
+  parametros.ts              numero(), opcao(), listaDeAtivos(), alocacao(): cada parâmetro declarado uma vez
+  registro.ts                a lista de estratégias (incluir aqui as novas)
+  motor.ts                   o laço pregão a pregão (backtest e acompanhamento)
+backend/src/domain/backtest.ts       formato da configuração, padrões (custo, carência, CDI…) e limites das buscas
+backend/src/services/backtest.service.ts   backtest, cartão dos cenários, otimizador e combinador
+```
+
+- **Mudar um parâmetro** (rótulo, padrão, limites, valores que o otimizador testa): só no arquivo da estratégia.
+  Validação, tela e otimizador seguem juntos. Parâmetro novo numa estratégia já salva: dê `seAusente`.
+- **Nova estratégia**: copie um arquivo de `catalogo/`, troque `tipo`, `nome`, parâmetros e `decidir`, inclua em
+  `registro.ts`. `otimizacao: { rotulo, marcada }` a coloca no otimizador; `vendeForaDaLista` aplica a regra de
+  venda aos outros ativos da carteira.
+- **Padrões das simulações e tamanho das buscas**: `PADRAO_BACKTEST` e `BUSCA` em `domain/backtest.ts`.
+- **Testar**: `test/kit.ts` monta cotações sintéticas e roda o motor sem banco:
+  `rodarEstrategias(cenarioDeTeste(), [{ tipo: 'MEDIA_MOVEL', parametros: { janela: 50 } }])`.
+  `estrategias.definicoes.test.ts` confere toda estratégia do catálogo (padrão válido, campos, limites, otimizador) e
+  `estrategias.snapshot.test.ts` trava o resultado de cada uma com cada valor sugerido. Mudou uma regra de propósito?
+  Aceite o novo resultado com `npx vitest run -u test/estrategias.snapshot.test.ts`.

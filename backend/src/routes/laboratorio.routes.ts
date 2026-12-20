@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { TIPOS_OP_VIRTUAL } from '../domain/laboratorio';
+import { BUSCA, CONFIG_BACKTEST, FATIA } from '../domain/backtest';
 import * as lab from '../services/laboratorio.service';
+import * as bt from '../services/backtest.service';
 import { validar } from './http';
 
 export const laboratorioRoutes = Router();
@@ -10,10 +12,8 @@ const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'data no formato AAAA-MM-DD
 const id = z.coerce.number().int().positive();
 const nome = z.string().trim().min(1).max(120);
 
-/** Fatia do patrimônio de uma estratégia: % do patrimônio ou valor fixo em R$. */
-const fatia = z.object({ tipo: z.enum(['PCT', 'VALOR']), valor: z.number().positive() }).refine((f) => f.tipo !== 'PCT' || f.valor <= 100, {
-  message: 'a fatia em % vai até 100', path: ['valor'],
-});
+const fatia = FATIA;
+const configBacktest = CONFIG_BACKTEST;
 
 /* ---------- Estratégias ---------- */
 
@@ -71,7 +71,7 @@ laboratorioRoutes.delete('/estrategias/:id', async (req, res) => {
 
 /** Backtest dos últimos 12 meses de cada cenário (carteira de hoje + estratégias ativas), para os cartões. */
 laboratorioRoutes.get('/carteiras/backtest-anual', async (_req, res) => {
-  res.json(await lab.backtestAnual());
+  res.json(await bt.backtestAnual());
 });
 
 laboratorioRoutes.get('/carteiras', async (_req, res) => {
@@ -262,36 +262,16 @@ laboratorioRoutes.post('/executar', async (_req, res) => {
   res.json(await lab.executarTodas());
 });
 
-/** Backtest de simulação: como as estratégias teriam se comportado desde `inicio`. Não grava nada. */
-const configBacktest = z
-  .object({
-    periodo: z.enum(['1m', '3m', '6m', 'ano', '1a', '2a', '3a', '5a', 'data']).optional(),
-    inicio: data.optional(),
-    versaoIds: z.array(z.number().int().positive()).max(20).default([]),
-    partida: z.enum(['REAL', 'CENARIO', 'CAPITAL', 'ALOCACAO']),
-    cenarioId: z.number().int().positive().optional(),
-    capital: z.number().positive().optional(),
-    alocacao: z.array(z.object({ ticker: z.string().trim().toUpperCase().min(2).max(20), percentual: z.number().positive().max(100) })).max(40).optional(),
-    caixaPctCdi: z.number().min(0).max(300).optional(),
-    custoOperacaoPct: z.number().min(0).max(10).optional(),
-    carenciaVendaDias: z.number().int().min(0).max(365).optional(), valorMinimoOperacao: z.number().min(0).max(1_000_000).optional(),
-    parametros: z.record(z.string(), z.unknown()).optional(),
-    fatias: z.record(z.string(), fatia.nullable()).optional(),
-    ativos: z.array(z.string().trim().toUpperCase().min(2).max(20)).max(60).optional(),
-  })
-  .refine((c) => (c.periodo && c.periodo !== 'data') || c.inicio, { message: 'informe a data de início', path: ['inicio'] })
-  .refine((c) => c.partida !== 'CAPITAL' || c.versaoIds.length > 0, { message: 'com capital só em caixa, escolha ao menos uma estratégia', path: ['versaoIds'] });
-
 /** Simulação avulsa (nada é gravado). */
 laboratorioRoutes.post('/backtest', async (req, res) => {
   const c = validar(configBacktest, req.body);
-  res.json(await lab.backtest({ ...c, inicio: lab.resolverInicio(c) }));
+  res.json(await bt.backtest({ ...c, inicio: bt.resolverInicio(c) }));
 });
 
 /** Guarda a configuração da tela de backtest do cenário (usada no backtest do cartão). */
 laboratorioRoutes.put('/carteiras/:id/config-backtest', async (req, res) => {
   const c = validar(configBacktest, req.body);
-  await lab.salvarConfigBacktest(validar(id, req.params.id), c);
+  await bt.salvarConfigBacktest(validar(id, req.params.id), c);
   res.status(204).end();
 });
 
@@ -306,7 +286,7 @@ laboratorioRoutes.post('/otimizar', async (req, res) => {
     }),
     req.body,
   );
-  res.json(await lab.otimizar(b));
+  res.json(await bt.otimizar(b));
 });
 
 /** Começa a testar as combinações das estratégias salvas (e, se pedido, dos parâmetros delas); a tela acompanha pelo id. */
@@ -314,7 +294,7 @@ laboratorioRoutes.post('/combinar', async (req, res) => {
   const b = validar(
     z.object({
       config: configBacktest,
-      versaoIds: z.array(z.number().int().positive()).min(1).max(lab.MAXIMO_COMBINAR),
+      versaoIds: z.array(z.number().int().positive()).min(1).max(BUSCA.maximoCombinar),
       aplicarAosAtivos: z.boolean().default(true),
       ajustarParametros: z.boolean().default(false),
       ajustarCenario: z.boolean().default(false),
@@ -322,11 +302,11 @@ laboratorioRoutes.post('/combinar', async (req, res) => {
     }),
     req.body,
   );
-  res.status(202).json({ id: lab.iniciarCombinacao(b) });
+  res.status(202).json({ id: bt.iniciarCombinacao(b) });
 });
 
 laboratorioRoutes.get('/combinar/:id', async (req, res) => {
-  res.json(lab.estadoCombinacao(String(req.params.id)));
+  res.json(bt.estadoCombinacao(String(req.params.id)));
 });
 
 /* ---------- Comparação e ranking ---------- */

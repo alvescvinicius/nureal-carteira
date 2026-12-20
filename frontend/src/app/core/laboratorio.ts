@@ -17,8 +17,10 @@ export interface Campo {
   opcoes?: { valor: string; rotulo: string }[];
   /** O que acontece ao aumentar / diminuir o valor. */
   efeito?: string;
-  /** Valores típicos para testar o efeito no backtest. */
+  /** Valores típicos para testar o efeito no backtest (e que o otimizador experimenta). */
   sugestoes?: number[];
+  /** false = o otimizador não varia este parâmetro. */
+  otimizar?: false;
   /** Botões − / + : quanto cada toque muda e os limites (sem isso: passo pelo sufixo, mínimo 0). */
   passo?: number;
   minimo?: number;
@@ -46,6 +48,8 @@ export interface TipoEstrategia {
   campos: Campo[];
   /** O que os estudos publicados dizem da regra (null nas que só movem dinheiro: aportes, caixa). */
   evidencia?: Evidencia | null;
+  /** Aparece no otimizador; `marcada` = já vem escolhida. */
+  otimizacao?: { rotulo: string; marcada: boolean } | null;
 }
 
 export const ROTULO_EVIDENCIA: Record<Evidencia['nivel'], string> = {
@@ -407,14 +411,6 @@ export class LaboratorioService {
 
 /* ---------- Apoio ---------- */
 
-export const NOME_ESTRATEGIA: Record<string, string> = {
-  BUY_AND_HOLD: 'Buy and Hold',
-  REBALANCEAMENTO: 'Rebalanceamento',
-  COMPRA_EM_QUEDAS: 'Compra em quedas',
-  FORCA_MOVIMENTO: 'Força da queda e da alta',
-  VENDA_ESCALONADA: 'Venda escalonada',
-};
-
 /** Resumo de uma linha dos parâmetros (ex.: "BOVA11 40% · WRLD11 40% · banda 5 p.p."). */
 export function resumoParametros(tipo: TipoEstrategia | undefined, p: Record<string, unknown>): string {
   if (!tipo) return '';
@@ -448,7 +444,7 @@ export interface Rentabilidade {
 export type PartidaBacktest = 'REAL' | 'CENARIO' | 'CAPITAL' | 'ALOCACAO';
 export type PeriodoBacktest = '1m' | '3m' | '6m' | 'ano' | '1a' | '2a' | '3a' | '5a' | 'data';
 
-/** Configuração de uma simulação (o que fica salvo). O fim é sempre o último pregão. */
+/** Configuração de uma simulação (o que fica salvo). O fim é sempre o último pregão. Espelha `CONFIG_BACKTEST` em backend/src/domain/backtest.ts. */
 export interface ConfigBacktest {
   periodo?: PeriodoBacktest;
   inicio?: string;
@@ -459,6 +455,8 @@ export interface ConfigBacktest {
   alocacao?: { ticker: string; percentual: number }[];
   caixaPctCdi?: number;
   custoOperacaoPct?: number;
+  /** Dias corridos que o dinheiro de uma venda fica preso depois do D+2 (padrão: o do cenário de partida ou 0). */
+  carenciaVendaDias?: number;
   /** Valor mínimo (R$) de cada compra ou venda das estratégias nesta simulação. */
   valorMinimoOperacao?: number;
   /** Parâmetros ajustados só nesta simulação, por id da estratégia. */
