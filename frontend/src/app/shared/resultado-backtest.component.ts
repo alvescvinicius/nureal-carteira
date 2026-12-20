@@ -2,6 +2,7 @@ import { Component, computed, effect, input, signal, untracked } from '@angular/
 import { valoresOcultos } from '../core/privacidade';
 import { baixarArquivo, Coluna, copiarTexto, dataBr as dataTxt, nomeArquivo, numBr, tabelaCSV, tabelaTSV } from './exportar';
 import { NOME_PARTIDA, ResultadoBacktest } from '../core/laboratorio';
+import { ContextoRelatorio, gerarRelatorioBacktest, verificarBacktest } from './relatorio-backtest';
 import { fmtBRL, FORMATOS, sinalClasse } from '../core/formatos';
 import { FolhaComponent } from '../ui/folha.component';
 import { CORES, GraficoComponent } from './grafico.component';
@@ -16,6 +17,16 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
       @if (r(); as r) {
         <p class="pequeno suave" style="margin: 0 0 10px">{{ r.inicio | dataBr }} a {{ r.fim | dataBr }}. Nada foi gravado.
           @if (r.avisos.length) { <button class="btn-link" type="button" (click)="verAvisos.set(true)">{{ r.avisos.length | plural: 'aviso' : 'avisos' }}</button> }</p>
+        <div class="barra-relatorio">
+          <span class="pequeno"><strong>Relatório</strong>&nbsp;<span class="suave">com configuração, operações, verificações dos números e dados usados</span>
+            @if (verificacoes(); as v) { · <span [class]="v.falhas ? 'neg' : 'pos'">{{ v.falhas === 1 ? '1 verificação pede atenção' : v.falhas ? v.falhas + ' verificações pedem atenção' : 'as ' + v.total + ' verificações batem ✓' }}</span> }</span>
+          <div class="acoes" style="margin: 0">
+            <button class="btn btn-mini" type="button" (click)="abrirRelatorio()">Abrir / imprimir</button>
+            <button class="btn btn-mini" type="button" (click)="baixarRelatorio()">Baixar</button>
+            @if (podeCompartilhar) { <button class="btn btn-mini" type="button" (click)="compartilharRelatorio()">Compartilhar</button> }
+            @if (avisoRelatorio(); as a) { <span class="pequeno pos">{{ a }}</span> }
+          </div>
+        </div>
         @if (verAvisos()) {
           <app-folha titulo="Avisos da simulação" (fechar)="verAvisos.set(false)"><ul class="lista">@for (a of r.avisos; track $index) { <li style="padding: 12px 0">{{ a }}</li> }</ul></app-folha>
         }
@@ -295,6 +306,7 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
     .modo { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--cor-fundo); }
     .modo button { border: none; background: none; font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 6px; cursor: pointer; color: var(--cor-texto-suave); }
     .modo button.ativo { background: var(--cor-superficie, #fff); color: inherit; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+    .barra-relatorio { display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--cor-borda, #e5e7eb); border-radius: 10px; }
     .barra-exportar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
   `,
 })
@@ -302,6 +314,61 @@ export class ResultadoBacktestComponent {
   readonly r = input<ResultadoBacktest | null>(null);
   /** Nome da simulação (para o resumo e o arquivo). */
   readonly titulo = input<string>('');
+  /** Configuração, cenário e tipos de estratégia que entram no relatório. */
+  readonly contexto = input<Omit<ContextoRelatorio, 'geradoEm'> | null>(null);
+  protected readonly avisoRelatorio = signal<string | null>(null);
+  protected readonly verificacoes = computed(() => {
+    const r = this.r();
+    if (!r) return null;
+    const v = verificarBacktest(r, this.contexto() ?? {});
+    return { total: v.filter((x) => x.ok !== null).length, falhas: v.filter((x) => x.ok === false).length };
+  });
+  protected readonly podeCompartilhar = (() => {
+    try {
+      return typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File([''], 'teste.html', { type: 'text/html' })] });
+    } catch {
+      return false;
+    }
+  })();
+
+  private relatorio(): { nome: string; html: string } | null {
+    const r = this.r();
+    if (!r) return null;
+    const ctx = { ...(this.contexto() ?? {}), titulo: this.contexto()?.titulo || this.titulo() || undefined, geradoEm: new Date() };
+    // Sem acentos no nome: alguns navegadores trocam o nome inteiro por "download"
+    const base = `relatorio backtest ${ctx.titulo ?? ''} ${r.inicio} a ${r.fim ?? ''}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return { nome: `${nomeArquivo(base)}.html`, html: gerarRelatorioBacktest(r, ctx) };
+  }
+  private avisarRelatorio(texto: string) {
+    this.avisoRelatorio.set(texto);
+    setTimeout(() => this.avisoRelatorio.set(null), 3000);
+  }
+  protected baixarRelatorio() {
+    const rel = this.relatorio();
+    if (!rel) return;
+    baixarArquivo(rel.nome, rel.html, 'text/html;charset=utf-8');
+    this.avisarRelatorio('Relatório baixado ✓');
+  }
+  protected abrirRelatorio() {
+    const rel = this.relatorio();
+    if (!rel) return;
+    const url = URL.createObjectURL(new Blob([rel.html], { type: 'text/html;charset=utf-8' }));
+    const janela = window.open(url, '_blank');
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    // Bloqueador de pop-up: baixa o arquivo
+    if (!janela) this.baixarRelatorio();
+  }
+  protected async compartilharRelatorio() {
+    const rel = this.relatorio();
+    if (!rel) return;
+    const arquivo = new File([rel.html], rel.nome, { type: 'text/html' });
+    try {
+      await navigator.share({ files: [arquivo], title: rel.nome.replace(/\.html$/, '') });
+    } catch (e) {
+      if ((e as Error)?.name === 'AbortError') return;
+      this.baixarRelatorio();
+    }
+  }
   protected readonly verAvisos = signal(false);
   protected readonly copiado = signal<string | null>(null);
   protected readonly nomeOp: Record<string, string> = { COMPRA: 'Compra', VENDA: 'Venda', APORTE: 'Aporte', RETIRADA: 'Retirada', PROVENTO: 'Provento' };

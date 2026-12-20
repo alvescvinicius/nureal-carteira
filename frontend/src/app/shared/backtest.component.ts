@@ -108,7 +108,7 @@ const ESPERA_MS = 800;
       </div>
       @if (!config() && carregado()) { <p class="vazio">Ligue ao menos uma estratégia e confira a data e o capital.</p> }
       @if (erro(); as e) { <div class="aviso aviso-erro" style="margin-top: 10px">{{ e }}</div> }
-      <app-resultado-backtest [r]="r()" />
+      <app-resultado-backtest [r]="r()" [contexto]="contextoRelatorio()" />
     </section>
 
     <details class="card recolhivel">
@@ -438,6 +438,17 @@ export class BacktestComponent {
   protected readonly r = signal<ResultadoBacktest | null>(null);
   /** Assinatura da configuração que gerou `r`. */
   private readonly assinaturaDoResultado = signal<string | null>(null);
+  /** Configuração que gerou o resultado na tela (vai para o relatório). */
+  private readonly configDoResultado = signal<ConfigBacktest | null>(null);
+  protected readonly contextoRelatorio = computed(() => {
+    const c = this.cenarios.value()?.find((x) => x.id === this.cenarioId());
+    return {
+      titulo: c?.nome,
+      config: this.configDoResultado(),
+      cenario: c ? { nome: c.nome, caixaPctCdi: c.caixaPctCdi, custoOperacaoPct: c.custoOperacaoPct, carenciaVendaDias: c.carenciaVendaDias, valorMinimoOperacao: c.valorMinimoOperacao } : null,
+      tipos: this.tipos.value() ?? [],
+    };
+  });
 
   protected readonly modosBusca: Opcao<'combinar' | 'parametros'>[] = [{ id: 'combinar', rotulo: 'Combinar minhas estratégias' }, { id: 'parametros', rotulo: 'Ajustar parâmetros' }];
   protected readonly modoBusca = signal<'combinar' | 'parametros'>('combinar');
@@ -989,6 +1000,7 @@ export class BacktestComponent {
       this.erro.set(null);
       this.r.set(r);
       this.assinaturaDoResultado.set(assinatura);
+      this.configDoResultado.set(c);
       this.guardarConfig(c);
     } catch (e) {
       if (n !== this.pedido) return;
