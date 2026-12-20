@@ -216,10 +216,10 @@ laboratorioRoutes.delete('/carteiras/:id/operacoes/:opId', async (req, res) => {
 /** Adiciona uma estratégia ao cenário. `desde`: AAAA-MM-DD, 'inicio' (desde o início do cenário) ou omitido (hoje). */
 laboratorioRoutes.post('/carteiras/:id/estrategias', async (req, res) => {
   const body = validar(
-    z.object({ estrategiaVersaoId: z.number().int().positive(), desde: z.union([data, z.literal('inicio'), z.literal('hoje')]).nullish(), fatia: fatia.nullish() }),
+    z.object({ estrategiaVersaoId: z.number().int().positive(), desde: z.union([data, z.literal('inicio'), z.literal('hoje')]).nullish(), fatia: fatia.nullish(), parametros: z.unknown().optional(), ativosCompra: z.array(z.string().trim().toUpperCase().min(2).max(20)).max(60).nullable().optional() }),
     req.body,
   );
-  res.status(201).json(await lab.adicionarEstrategia(validar(id, req.params.id), body.estrategiaVersaoId, body.desde ?? null, body.fatia ?? null));
+  res.status(201).json(await lab.adicionarEstrategia(validar(id, req.params.id), body.estrategiaVersaoId, body.desde ?? null, body.fatia ?? null, body.parametros, body.ativosCompra));
 });
 
 /** Define (ou tira, com `fatia: null`) a fatia do patrimônio de uma estratégia do cenário. Refaz o cenário desde o início. */
@@ -230,8 +230,8 @@ laboratorioRoutes.put('/carteiras/:id/estrategias/:ceId/fatia', async (req, res)
 
 /** Altera os parâmetros da estratégia a partir do cenário. `desde`: 'inicio' (padrão, refaz os cenários que a usam) ou 'hoje'. */
 laboratorioRoutes.post('/carteiras/:id/estrategias/:ceId/parametros', async (req, res) => {
-  const body = validar(z.object({ parametros: z.unknown(), desde: z.enum(['inicio', 'hoje']).nullish() }), req.body);
-  res.json(await lab.trocarParametros(validar(id, req.params.id), validar(id, req.params.ceId), body.parametros, body.desde ?? 'inicio'));
+  const body = validar(z.object({ parametros: z.unknown(), desde: z.enum(['inicio', 'hoje']).nullish(), ativosCompra: z.array(z.string().trim().toUpperCase().min(2).max(20)).max(60).nullable().optional() }), req.body);
+  res.json(await lab.trocarParametros(validar(id, req.params.id), validar(id, req.params.ceId), body.parametros, body.desde ?? 'inicio', body.ativosCompra));
 });
 
 /** Desativa a estratégia no cenário (para de decidir; as operações feitas por ela continuam no livro). */

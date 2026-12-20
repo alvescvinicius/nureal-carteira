@@ -2,7 +2,7 @@ import { recurso } from '../core/atualizacao';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { msgErro } from '../core/api.service';
-import { DetalheCenario, Estrategia, EstrategiaNoCenario, LAB, LaboratorioService, LimiteCompra, OperacaoVirtual, Proposta, Rentabilidade, resumoParametros, TipoEstrategia, TipoOpVirtual } from '../core/laboratorio';
+import { Campo, DetalheCenario, Estrategia, EstrategiaNoCenario, LAB, LaboratorioService, LimiteCompra, OperacaoVirtual, Proposta, Rentabilidade, resumoParametros, TipoEstrategia, TipoOpVirtual } from '../core/laboratorio';
 import { comprarPorValor, ModoCompra, MODOS_COMPRA, numero } from '../core/compra';
 import { baseDoPeriodo, NOME_PERIODO, Opcao, PERIODO_PADRAO, PERIODOS_TELA, PeriodoTela } from '../core/periodo';
 import { AcaoTela, TelaService } from '../core/tela.service';
@@ -345,13 +345,16 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
             </dl>
           }
           @if (e.ativa) {
-            @if (tipoDe(e.tipo); as t) { <app-parametros [campos]="t.campos" [(valor)]="paramsEdicao" /><app-explicacao [tipo]="t.tipo" [parametros]="paramsEdicao()" [compacto]="true" /> }
+            @if (tipoDe(e.tipo); as t) {
+              <p class="pequeno suave">Defina os ativos que esta estratégia pode comprar. Os demais ativos continuam disponíveis às regras de venda. Os outros parâmetros são ajustados no Backtest. Esta configuração vale só para este cenário.</p>
+              <app-parametros [campos]="camposAtivos(t.campos)" [(valor)]="paramsEdicao" />
+            }
             <div class="campo" style="margin-top: 14px"><label for="ep-desde">Ao salvar, vale</label>
               <select id="ep-desde" #epd (change)="editandoEstr.set({ ...editandoEstr()!, desde: epd.value })">
                 <option value="inicio">Desde o começo (refaz o cenário)</option>
                 <option value="hoje">Daqui para frente</option>
               </select></div>
-            <p class="pequeno suave" style="margin-top: 8px">A mudança vale em todos os cenários que usam esta estratégia. Para testar antes, use o Backtest.</p>
+            <p class="pequeno suave" style="margin-top: 8px">A mudança vale somente neste cenário. Para testar outros parâmetros, use o Backtest.</p>
             <div style="margin-top: 16px"><app-fatia id="ep-fatia" [(valor)]="fatiaEdicao" /></div>
             <button class="btn" style="margin-top: 8px" type="button" (click)="salvarFatia()" [disabled]="ocupado()">Salvar fatia (refaz o cenário)</button>
           } @else {
@@ -381,7 +384,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
           @if (modoAdicionar() === 'existente') {
             <ul class="lista">
               @for (d of disponiveis(); track d.versaoId) {
-                <li><label class="item" style="grid-template-columns: auto minmax(0, 1fr)"><input type="radio" name="estr" [checked]="novaEstr().versao === '' + d.versaoId" (change)="novaEstr.set({ ...novaEstr(), versao: '' + d.versaoId })" /><span class="t"><span class="codigo">E{{ d.id }}</span>{{ d.nome }}</span></label></li>
+                <li><label class="item" style="grid-template-columns: auto minmax(0, 1fr)"><input type="radio" name="estr" [checked]="novaEstr().versao === '' + d.versaoId" (change)="escolherVersao('' + d.versaoId)" /><span class="t"><span class="codigo">E{{ d.id }}</span>{{ d.nome }}</span></label></li>
               } @empty { <li class="sem-nada">{{ desativadasFora().length ? 'As ativas já estão todas neste cenário.' : 'Todas as suas estratégias já estão neste cenário.' }}</li> }
             </ul>
             @if (desativadasFora().length) {
@@ -395,7 +398,13 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
                 }
               </ul>
             }
-            @if (escolhida(); as e) { <p class="pequeno suave">{{ e.resumo }}</p> }
+            @if (escolhida(); as e) {
+              <p class="pequeno suave">{{ e.resumo }}</p>
+              @if (tipoDe(e.tipo); as t) {
+                <p class="pequeno suave">Escolha os ativos que esta estratégia pode comprar. Os demais continuam disponíveis às regras de venda. Os outros parâmetros podem ser ajustados no Backtest.</p>
+                <app-parametros [campos]="camposAtivos(t.campos)" [(valor)]="paramsAdicionar" />
+              }
+            }
           } @else {
             <div class="form-linha">
               <div class="campo"><label for="ne-nome">Nome</label><input id="ne-nome" type="text" placeholder="ex.: Escalonada IVVB11" [value]="criar().nome" #nn (input)="criar.set({ ...criar(), nome: nn.value })" /></div>
@@ -406,8 +415,8 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
             </div>
             @if (tipoCriar(); as t) {
               <p class="pequeno suave" style="margin-top: 8px">{{ t.descricao }}</p>
-              <app-parametros [campos]="t.campos" [(valor)]="paramsCriar" />
-              <app-explicacao [tipo]="t.tipo" [parametros]="paramsCriar()" />
+              <p class="pequeno suave">Configure os ativos que a estratégia pode comprar. Os demais ativos continuam disponíveis às regras de venda. Os outros parâmetros ficam no Backtest.</p>
+              <app-parametros [campos]="camposAtivos(t.campos)" [(valor)]="paramsCriar" />
             }
           }
           <div class="form-linha" style="margin-top: 14px">
@@ -694,6 +703,7 @@ export class CenarioPage {
   protected readonly erroEstr = signal<string | null>(null);
   protected readonly criar = signal({ nome: '', tipo: 'VENDA_ESCALONADA' });
   protected readonly paramsCriar = signal<Record<string, unknown>>({});
+  protected readonly paramsAdicionar = signal<Record<string, unknown>>({});
   protected readonly tipoCriar = computed(() => this.tipos.value()?.find((t) => t.tipo === this.criar().tipo));
 
   /** Versões atuais das estratégias cadastradas que ainda não estão ativas neste cenário. */
@@ -720,7 +730,7 @@ export class CenarioPage {
   }
   protected readonly escolhida = computed(() => {
     const d = this.disponiveis().find((x) => '' + x.versaoId === this.novaEstr().versao);
-    return d ? { resumo: resumoParametros(this.tipos.value()?.find((t) => t.tipo === d.tipo), d.parametros) } : null;
+    return d ? { resumo: resumoParametros(this.tipos.value()?.find((t) => t.tipo === d.tipo), d.parametros), tipo: d.tipo } : null;
   });
 
   protected readonly edicao = signal<{ nome: string; descricao: string; caixaPctCdi: number; custoOperacaoPct: number; carenciaVendaDias: number; valorMinimoOperacao: number; reprocessar: boolean } | null>(null);
@@ -732,6 +742,19 @@ export class CenarioPage {
   }
   protected tipoDe(tipo: string) {
     return this.tipos.value()?.find((t) => t.tipo === tipo);
+  }
+  protected camposAtivos(campos: Campo[]) { return campos.filter((c) => c.tipo === 'ativos' || c.tipo === 'alocacao'); }
+  private parametrosComAtivos(tipo: string, parametros: Record<string, unknown>) {
+    const out = structuredClone(parametros);
+    for (const c of this.camposAtivos(this.tipoDe(tipo)?.campos ?? [])) {
+      if (c.tipo === 'ativos' && Array.isArray(out[c.chave]) && !(out[c.chave] as unknown[]).length) out[c.chave] = this.posicoes().map((p) => p.ticker);
+    }
+    return out;
+  }
+  protected escolherVersao(versao: string) {
+    this.novaEstr.set({ ...this.novaEstr(), versao });
+    const d = this.disponiveis().find((x) => '' + x.versaoId === versao);
+    this.paramsAdicionar.set(d ? this.parametrosComAtivos(d.tipo, d.parametros) : {});
   }
 
   protected abrirEdicao() {
@@ -761,7 +784,7 @@ export class CenarioPage {
     return id === undefined ? null : (this.res.value()?.estrategias.find((e) => e.id === id) ?? null);
   });
   protected abrirEstrategia(e: EstrategiaNoCenario) {
-    this.editarParametros(e.id, e.tipo, e.parametros);
+    this.editarParametros(e.id, e.tipo, this.parametrosComAtivos(e.tipo, e.parametros));
     this.fatiaEdicao.set(formDaFatia(e.fatia));
   }
 
@@ -786,8 +809,7 @@ export class CenarioPage {
     if (!ed) return;
     const ok = await this.acao(
       () => this.lab.trocarParametros(Number(this.id()), ed.ceId, this.paramsEdicao(), ed.desde === 'hoje' ? 'hoje' : 'inicio'),
-      (r) =>
-        `Parâmetros salvos.${r?.reprocessado ? ` Cenário refeito desde o começo${r.outrosCenarios ? ` (e mais ${r.outrosCenarios} cenário(s) que usam a estratégia)` : ''}.` : ' Valem daqui para frente.'}`,
+      (r) => `Ativos salvos neste cenário.${r?.reprocessado ? ' Cenário refeito desde o começo.' : ' Valem daqui para frente.'}`,
     );
     if (ok) this.editandoEstr.set(null);
   }
@@ -802,7 +824,7 @@ export class CenarioPage {
   protected escolherTipo(tipo: string) {
     this.criar.set({ ...this.criar(), tipo });
     const t = this.tipos.value()?.find((x) => x.tipo === tipo);
-    if (t) this.paramsCriar.set(structuredClone(t.padrao));
+    if (t) this.paramsCriar.set(this.parametrosComAtivos(tipo, t.padrao));
   }
 
   private desdeEscolhido() {
@@ -818,7 +840,7 @@ export class CenarioPage {
     this.ocupado.set(true);
     try {
       const nova = await this.lab.criarEstrategia({ nome: c.nome.trim(), tipo: c.tipo, parametros: this.paramsCriar() });
-      const r = await this.lab.adicionarEstrategia(Number(this.id()), nova.versaoId, this.desdeEscolhido(), fatiaDoForm(this.fatiaNova()));
+      const r = await this.lab.adicionarEstrategia(Number(this.id()), nova.versaoId, this.desdeEscolhido(), fatiaDoForm(this.fatiaNova()), this.paramsCriar());
       this.avisar({ tipo: 'aviso-ok', texto: `"${c.nome.trim()}" criada e adicionada ao cenário.${r.reprocessado ? ' O cenário foi refeito desde o início.' : ''} ${r.execucao?.novas ?? 0} operação(ões) nova(s).` });
       this.folha.set(null);
       this.criar.set({ nome: '', tipo: c.tipo });
@@ -836,7 +858,7 @@ export class CenarioPage {
     if (!f.versao) return;
     this.erroEstr.set(null);
     const ok = await this.acao(
-      () => this.lab.adicionarEstrategia(Number(this.id()), Number(f.versao), this.desdeEscolhido(), fatiaDoForm(this.fatiaNova())),
+      () => this.lab.adicionarEstrategia(Number(this.id()), Number(f.versao), this.desdeEscolhido(), fatiaDoForm(this.fatiaNova()), this.paramsAdicionar()),
       (r) => `Estratégia adicionada.${r?.reprocessado ? ' O cenário foi refeito desde o início com todas as estratégias ativas.' : ''} ${r?.execucao?.novas ?? 0} operação(ões) nova(s).${r?.avisos?.length ? ' ' + r.avisos.join(' ') : ''}`,
     );
     if (!ok) return;

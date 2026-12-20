@@ -306,15 +306,15 @@ const ESPERA_MS = 800;
                     </div>
                     <small class="suave">Reativar{{ i.pausadas ? ' também volta a ligá-la em ' + i.pausadas + ' cenário(s) onde foi pausada' : ' a devolve à lista de estratégias' }}. A cópia nasce ativa, com os parâmetros desta simulação, e a original fica como está.</small>
                   </div>
-                } @else if (i.escolheModo) {
+                } @else if (i.escolheModo && i.acao === 'adicionar') {
                   <fieldset class="modo">
-                    <legend class="pequeno">Onde gravar {{ i.diffs.length ? 'os parâmetros' : 'a estratégia' }}</legend>
+                    <legend class="pequeno">Como adicionar</legend>
                     <label class="check"><input type="radio" [name]="'modo-' + i.versaoId" [checked]="i.modo === 'estrategia'" (change)="escolherModo(i.versaoId, 'estrategia')" [disabled]="!i.ativa" />
-                      <span>Na estratégia salva E{{ i.id }}<small>{{ !i.ativa ? 'Indisponível: está desativada' : i.outros.length ? 'Também muda em ' + i.outros.join(', ') : 'Nenhum outro cenário a usa' }}</small></span></label>
+                      <span>Usar só neste cenário<small>Parâmetros aplicados ficam nesta associação</small></span></label>
                     <label class="check"><input type="radio" [name]="'modo-' + i.versaoId" [checked]="i.modo === 'copia'" (change)="escolherModo(i.versaoId, 'copia')" />
                       <span>Numa cópia só para este cenário<small>Cria uma estratégia nova (ativa){{ i.acao === 'alterar' ? ' e troca E' + i.id + ' por ela aqui' : '' }}; E{{ i.id }} não muda</small></span></label>
                   </fieldset>
-                } @else { <p class="pequeno suave">{{ i.destino }}</p> }
+                } @else { <p class="pequeno suave">{{ i.acao === 'alterar' ? 'Parâmetros aplicados só neste cenário.' : i.destino }}</p> }
               </li>
             }
             @if (mudaCenario() && ajusteCenario(); as a) {
@@ -496,18 +496,19 @@ export class BacktestComponent {
       const e = this.catalogo().find((x) => x.versaoId === versaoId);
       if (!e) return [];
       const tipo = this.tipoDe(e.tipo);
+      const parametrosCenario = this.doCenario().find((x) => x.versaoId === versaoId)?.parametros ?? e.parametros;
       const ajuste = this.ajustes()[versaoId];
       // "Ativos para comprar" troca a lista de ativos das estratégias na simulação: é uma mudança como as outras, e
       // precisa ir para o cenário ao aplicar (antes ficava só na simulação e o cenário seguia com a lista antiga)
-      const proprios = ajuste ?? e.parametros;
+      const proprios = ajuste ?? parametrosCenario;
       const ativosSim = this.ativosCompra();
       // "ficar com os N melhores" não passa do tamanho da lista (igual ao servidor)
       const parametros = ativosSim.length ? comAtivos(proprios, ativosSim) : proprios;
       const fatiaCenario = this.doCenario().find((x) => x.versaoId === versaoId)?.fatia ?? null;
       const fatia = this.fatiasAjuste()[versaoId] ?? formDaFatia(fatiaCenario);
       return [{
-        id: e.id, versaoId, nome: e.nome, tipo, parametros, salvos: e.parametros, resumo: resumoParametros(tipo, parametros), ativa: e.ativa, pausadas: e.pausadas,
-        ajustada: JSON.stringify(parametros) !== JSON.stringify(e.parametros), noCenario: noCenario.has(versaoId), ligada: this.ligadas().includes(versaoId),
+        id: e.id, versaoId, nome: e.nome, tipo, parametros, salvos: parametrosCenario, resumo: resumoParametros(tipo, parametros), ativa: e.ativa, pausadas: e.pausadas,
+        ajustada: JSON.stringify(parametros) !== JSON.stringify(parametrosCenario), noCenario: noCenario.has(versaoId), ligada: this.ligadas().includes(versaoId),
         fatia, fatiaMudou: JSON.stringify(fatiaDoForm(fatia)) !== JSON.stringify(fatiaDoForm(formDaFatia(fatiaCenario))),
       }];
     });
@@ -560,32 +561,30 @@ export class BacktestComponent {
   /** Cada mudança da simulação, como vai ser gravada: diferenças de parâmetros, fatia, onde grava e o que impede. */
   protected readonly itensAplicar = computed(() => {
     const m = this.mudancas();
-    const alterar = new Set(m.alteradas.map((e) => e.versaoId));
     const lista = this.cartoes();
     const item = (e: (typeof lista)[number], acao: AcaoAplicar) => {
       const grava = acao === 'alterar' || acao === 'adicionar';
-      const modo = grava ? this.modoDe(e.versaoId) : 'estrategia';
-      const outros = grava && e.ajustada ? this.cenariosQueUsam([e.id]) : [];
+      const modo: ModoGravar = grava ? this.modoDe(e.versaoId) : 'estrategia';
+      const outros = acao === 'adicionar' && grava && e.ajustada ? this.cenariosQueUsam([e.id]) : [];
       const fatiaNova = fatiaDoForm(e.fatia);
       return {
         chave: `${acao}-${e.versaoId}`, acao, id: e.id, versaoId: e.versaoId, nome: e.nome, ativa: e.ativa, pausadas: e.pausadas, parametros: e.parametros,
         resumo: e.resumo, fatia: fatiaNova, modo, outros,
         diffs: grava && e.ajustada ? this.diferencas(e.tipo?.campos ?? [], e.salvos, e.parametros) : [],
-        fatiaTexto: (acao === 'fatia' || (acao === 'adicionar' && fatiaNova) || (acao === 'alterar' && modo === 'copia' && e.fatiaMudou)) ? descreverFatia(fatiaNova) : null,
+        fatiaTexto: (acao === 'fatia' || (acao === 'adicionar' && fatiaNova)) ? descreverFatia(fatiaNova) : null,
         // desativada: só entra no cenário como cópia (ou depois de reativar)
         bloqueio: acao === 'adicionar' && !e.ativa && modo !== 'copia' ? 'desativada' : null,
-        escolheModo: (acao === 'alterar') || (acao === 'adicionar' && (!e.ativa || (e.ajustada && outros.length > 0))),
+        escolheModo: acao === 'adicionar' && !e.ativa,
         destino: acao === 'desativar' ? `Para de decidir neste cenário (as operações já feitas ficam). E${e.id} continua salva.`
           : acao === 'fatia' ? `Muda só a fatia deste cenário; a estratégia salva E${e.id} não muda. Refaz o cenário desde o começo.`
-          : e.ajustada ? `Grava os parâmetros novos na estratégia salva E${e.id}; nenhum outro cenário a usa.`
-          : `Entra no cenário como está salva.`,
+          : e.ajustada ? `Adiciona com parâmetros locais a este cenário.`
+          : `Adiciona a estratégia a este cenário.`,
       };
     };
     return [
       ...m.removidas.map((e) => item(e, 'desativar')),
       ...m.alteradas.map((e) => item(e, 'alterar')),
-      // fatia de quem vai como cópia já segue junto com a cópia
-      ...m.fatias.filter((e) => !(alterar.has(e.versaoId) && this.modoDe(e.versaoId) === 'copia')).map((e) => item(e, 'fatia')),
+      ...m.fatias.map((e) => item(e, 'fatia')),
       ...m.novas.map((e) => item(e, 'adicionar')),
     ];
   });
@@ -900,23 +899,9 @@ export class BacktestComponent {
       const rot = `E${i.id} ${i.nome}`;
       if (i.acao === 'desativar') {
         plano.push({ texto: `Tirar ${rot} do cenário`, fazer: () => this.lab.desativarEstrategia(id, ceId(i.versaoId)) });
-      } else if (i.acao === 'alterar' && i.modo === 'copia') {
-        plano.push({
-          texto: `Criar uma cópia de ${rot} com os parâmetros novos e trocá-la neste cenário`,
-          fazer: async () => {
-            const ce = ceId(i.versaoId);
-            const c = await this.lab.duplicarEstrategia(i.id, undefined, i.parametros);
-            trocarPelaCopia(i.versaoId, c.versaoId, i.fatia);
-            // com fatia, a original sai antes (as fatias somadas não podem passar do patrimônio)
-            if (i.fatia) await this.lab.desativarEstrategia(id, ce);
-            await this.lab.adicionarEstrategia(id, c.versaoId, desde, i.fatia);
-            tirarDaSimulacao(c.versaoId);
-            if (!i.fatia) await this.lab.desativarEstrategia(id, ce);
-          },
-        });
       } else if (i.acao === 'alterar') {
         plano.push({
-          texto: `Gravar os parâmetros novos na estratégia ${rot}${i.outros.length ? ` (também em ${i.outros.join(', ')})` : ''}`,
+          texto: `Aplicar os parâmetros de ${rot} só neste cenário`,
           fazer: async () => {
             await this.lab.trocarParametros(id, ceId(i.versaoId), i.parametros, desde);
             this.desfazer(i.versaoId);
@@ -936,7 +921,7 @@ export class BacktestComponent {
           fazer: async () => {
             const c = await this.lab.duplicarEstrategia(i.id, undefined, i.parametros);
             trocarPelaCopia(i.versaoId, c.versaoId, i.fatia);
-            await this.lab.adicionarEstrategia(id, c.versaoId, desde, i.fatia);
+            await this.lab.adicionarEstrategia(id, c.versaoId, desde, i.fatia, i.parametros);
             tirarDaSimulacao(c.versaoId);
           },
         });
@@ -944,11 +929,7 @@ export class BacktestComponent {
         plano.push({
           texto: `${i.diffs.length ? `Gravar os parâmetros novos em ${rot} e pôr` : `Pôr ${rot}`} no cenário${i.fatia ? ` com fatia de ${i.fatiaTexto}` : ''}`,
           fazer: async () => {
-            if (i.diffs.length && this.cartoes().find((c) => c.versaoId === i.versaoId)?.ajustada) {
-              await this.lab.atualizarEstrategia(i.id, { parametros: i.parametros, reprocessar: desde === 'inicio' });
-              this.desfazer(i.versaoId);
-            }
-            await this.lab.adicionarEstrategia(id, i.versaoId, desde, i.fatia);
+            await this.lab.adicionarEstrategia(id, i.versaoId, desde, i.fatia, i.parametros);
             tirarDaSimulacao(i.versaoId);
           },
         });

@@ -64,7 +64,7 @@ function simulador(prep: Preparacao, inicio: string) {
     hoje, ate, cdi, serie,
     rodar: (estrategias: { definicao: DefinicaoEstrategia<unknown>; parametros: unknown }[], o: { fatias?: Fatia[]; carencia?: number; valorMinimo?: number } = {}) =>
       executarEstrategias({
-        estrategias: estrategias.map((e, i) => ({ id: i + 1, definicao: e.definicao, parametros: e.parametros, memoria: null, desde: inicio })),
+        estrategias: estrategias.map((e, i) => ({ id: i + 1, definicao: e.definicao, parametros: e.parametros, ativosCompra: ativosPermitidos(e.parametros), memoria: null, desde: inicio })),
         operacoes: prep.ops0, cdi, cdiReferencia: prep.base.cdi100, precos: prep.base.precos, inicio, processadoAte: null, ate,
         custoOperacaoPct: prep.custoPct, carenciaVendaDias: o.carencia ?? prep.carencia, valorMinimoOperacao: o.valorMinimo ?? prep.valorMinimo, fatias: o.fatias,
       }),
@@ -75,7 +75,7 @@ function simulador(prep: Preparacao, inicio: string) {
   };
   function executarVersoes() {
     return executarEstrategias({
-      estrategias: prep.versoes.map((v, i) => ({ id: i + 1, definicao: definicao(v.tipo), parametros: json(v.parametros), memoria: null, desde: inicio })),
+      estrategias: prep.versoes.map((v, i) => ({ id: i + 1, definicao: definicao(v.tipo), parametros: json(v.parametros), ativosCompra: ativosPermitidos(v.parametros), memoria: null, desde: inicio })),
       operacoes: prep.ops0, cdi, cdiReferencia: prep.base.cdi100, precos: prep.base.precos, inicio, processadoAte: null, ate,
       custoOperacaoPct: prep.custoPct, carenciaVendaDias: prep.carencia, valorMinimoOperacao: prep.valorMinimo, fatias: fatiasSimulacao(prep.versoes, inicio),
     });
@@ -84,6 +84,12 @@ function simulador(prep: Preparacao, inicio: string) {
 
 /** Quanto uma simulação pedida na tela espera pela brapi antes de seguir com o que há no banco. */
 const ESPERA_BACKTEST_MS = 10_000;
+const ativosPermitidos = (parametros: unknown): string[] | null => {
+  const p = (parametros ?? {}) as Record<string, unknown>;
+  if (Array.isArray(p.ativos)) return [...new Set((p.ativos as string[]).map((t) => t.toUpperCase()))];
+  if (Array.isArray(p.alocacao)) return [...new Set((p.alocacao as { ticker: string }[]).map((a) => a.ticker.toUpperCase()))];
+  return null;
+};
 
 /** Monta o ponto de partida (operações do primeiro dia) e garante cotações e CDI do período. */
 async function prepararBacktest(p: PedidoBacktest, esperaMaxMs = ESPERA_BACKTEST_MS): Promise<Preparacao> {
@@ -101,6 +107,11 @@ async function prepararBacktest(p: PedidoBacktest, esperaMaxMs = ESPERA_BACKTEST
     );
     const ordemPedida = (id: number) => ids.indexOf(id);
     versoes.sort((a, b) => ordemPedida(a.id) - ordemPedida(b.id));
+    if (p.partida === 'CENARIO' && p.cenarioId) {
+      const cv = await buscarCarteira(p.cenarioId);
+      const locais = new Map(cv.estrategias.map((e) => [e.versaoId, e.parametros]));
+      for (const v of versoes) if (locais.has(v.id)) v.parametros = locais.get(v.id);
+    }
     // Ajustes só desta simulação (o pedido pode citar o id antigo ou o atual da estratégia)
     const ajustes = new Map<number, unknown>();
     for (const [k, v] of Object.entries(p.parametros ?? {})) {
@@ -169,7 +180,7 @@ async function prepararBacktest(p: PedidoBacktest, esperaMaxMs = ESPERA_BACKTEST
       .filter((x) => !['RENDA_FIXA', 'TESOURO'].includes(x.tipo) && naCarteiraHoje.has(x.ticker)).map((x) => x.ticker)
     : p.partida === 'ALOCACAO' ? alocacao.map((a) => a.ticker) : posicoesCenario.map((x) => x.ticker);
   const tickersEstr = versoes.flatMap((v) => definicao(v.tipo).tickers(definicao(v.tipo).schema.parse(json(v.parametros))));
-  const todos = [...new Set([...tickersPartida, ...tickersEstr])];
+  const todos = [...new Set([...tickersPartida, ...tickersEstr, ...(p.ativos ?? [])])];
   const h = await garantirDados(todos, p.inicio, base, inicioCotacoes(p.inicio, versoes.map((v) => ({ tipo: v.tipo, parametros: json(v.parametros) }))), esperaMaxMs);
   avisos.push(...h.avisos);
   base = h.base;

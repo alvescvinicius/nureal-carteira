@@ -41,6 +41,8 @@ export interface EstrategiaEmExecucao {
   id: number;
   definicao: DefinicaoEstrategia<unknown>;
   parametros: unknown;
+  /** null = sem restrição; [] = não pode comprar; lista = só pode comprar esses ativos. */
+  ativosCompra?: string[] | null;
   memoria: MemoriaExecucao | null;
   /** Primeiro pregão em que a estratégia decide. */
   desde: string;
@@ -103,6 +105,7 @@ export function executarEstrategias(a: {
   const est = a.estrategias.map((e) => ({
     ...e,
     params: e.definicao.schema.parse(e.parametros),
+    ativosCompra: e.ativosCompra == null ? null : new Set(e.ativosCompra.map((t) => t.toUpperCase())),
     mem: e.memoria
       ? { estado: structuredClone(e.memoria.estado ?? {}), pendentes: [...(e.memoria.pendentes ?? [])] }
       : ({ estado: {}, pendentes: [] } as MemoriaExecucao),
@@ -292,6 +295,7 @@ export function executarEstrategias(a: {
           continue;
         }
         const preco = a.precos.exato(o.ticker, d);
+        if (o.tipo === 'COMPRA' && e.ativosCompra !== null && !e.ativosCompra.has(o.ticker.toUpperCase())) continue;
         if (preco === null) {
           aindaPendentes.get(e)!.push(o);
           continue;
@@ -326,6 +330,9 @@ export function executarEstrategias(a: {
       if (d < e.desde) continue;
       const livro = carteira.livroDe(e.id);
       const escondidos = tickersEstacionados(e.id);
+      // Uma restrição de compra não impede regras de saída de avaliar ativos já mantidos.
+      const params = { ...(e.params as Record<string, unknown>) };
+      if (Array.isArray(params.ativos)) params.ativos = [...new Set([...(params.ativos as string[]), ...livro.posicoes.keys(), ...(e.ativosCompra ?? [])])];
       const ctx: ContextoDecisao = {
         data: d,
         caixa: caixaLivre(d, e.id) + valorEstacionado(d, e.id),
@@ -341,7 +348,7 @@ export function executarEstrategias(a: {
         rendimentoCdi: (de) => cdiRef.fator(de, d) - 1,
         rendimentoCdiEntre: (de, ate) => cdiRef.fator(de, ate <= d ? ate : d) - 1,
       };
-      e.mem.pendentes.push(...decidirComVendas(e.definicao, ctx, e.params, e.mem.estado));
+      e.mem.pendentes.push(...decidirComVendas(e.definicao, ctx, params, e.mem.estado));
     }
     processadoAte = d;
     diasProcessados++;

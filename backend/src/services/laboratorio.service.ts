@@ -26,6 +26,12 @@ import * as repo from './repositorio';
 const erro = (status: number, msg: string) => Object.assign(new Error(msg), { status });
 const json = <T>(v: unknown): T | null => (v === null || v === undefined ? null : typeof v === 'string' ? JSON.parse(v) : (v as T));
 const dataStr = (v: unknown) => (v ? String(v).slice(0, 10) : null);
+const ativosCompraDosParametros = (parametros: unknown): string[] | null => {
+  const p = (parametros ?? {}) as Record<string, unknown>;
+  if (Array.isArray(p.ativos)) return [...new Set((p.ativos as string[]).map((t) => t.toUpperCase()))];
+  if (Array.isArray(p.alocacao)) return [...new Set((p.alocacao as { ticker: string }[]).map((a) => a.ticker.toUpperCase()))];
+  return null;
+};
 
 /* ---------- Leitura ---------- */
 
@@ -39,6 +45,7 @@ export interface EstrategiaDoCenario {
   tipo: string;
   versao: number;
   parametros: unknown;
+  ativosCompra: string[] | null;
   desde: string;
   ativa: boolean;
   /** Desligada porque a estratégia foi desativada na tela de Estratégias (volta junto com ela). */
@@ -108,7 +115,7 @@ async function estrategiasDosCenarios(ids: number[], conn: Conn = pool): Promise
   const mapa = new Map<number, EstrategiaDoCenario[]>();
   if (!ids.length) return mapa;
   const [rows] = await conn.query<RowDataPacket[]>(
-    `SELECT ce.*, v.versao, v.parametros, e.id AS estrategia_id, e.nome AS estrategia_nome, e.tipo AS estrategia_tipo
+    `SELECT ce.*, v.versao, v.parametros AS parametros_versao, e.id AS estrategia_id, e.nome AS estrategia_nome, e.tipo AS estrategia_tipo
      FROM cenario_estrategias ce
      JOIN estrategia_versoes v ON v.id = ce.estrategia_versao_id
      JOIN estrategias e ON e.id = v.estrategia_id
@@ -119,7 +126,7 @@ async function estrategiasDosCenarios(ids: number[], conn: Conn = pool): Promise
     const l = mapa.get(r.carteira_id) ?? [];
     l.push({
       id: r.id, versaoId: r.estrategia_versao_id, estrategiaId: r.estrategia_id, nome: r.estrategia_nome, tipo: r.estrategia_tipo,
-      versao: r.versao, parametros: json(r.parametros), desde: dataStr(r.desde)!, ativa: !!r.ativa, pausadaPelaEstrategia: !!r.pausada_pela_estrategia, memoria: json<MemoriaExecucao>(r.memoria),
+      versao: r.versao, parametros: json(r.parametros) ?? json(r.parametros_versao), ativosCompra: json<string[]>(r.ativos_compra) ?? ativosCompraDosParametros(json(r.parametros) ?? json(r.parametros_versao)), desde: dataStr(r.desde)!, ativa: !!r.ativa, pausadaPelaEstrategia: !!r.pausada_pela_estrategia, memoria: json<MemoriaExecucao>(r.memoria),
       fatia: r.fatia_tipo ? { tipo: r.fatia_tipo, valor: Number(r.fatia_valor) } : null,
     });
     mapa.set(r.carteira_id, l);
@@ -704,7 +711,7 @@ export async function acompanharTodosClonesDaReal() {
 /** Grava um cenário novo com as operações iniciais e as estratégias (todas valendo desde a data de início). */
 async function gravarNovaCarteira(
   d: { nome: string; descricao?: string | null; origem: 'ZERADA' | 'CLONE'; dataInicio: string; caixaPctCdi?: number; custoOperacaoPct?: number; carenciaVendaDias?: number; valorMinimoOperacao?: number },
-  ops: OperacaoVirtual[], versoes: number[], fatias: Map<number, ConfigFatia> = new Map(),
+  ops: OperacaoVirtual[], versoes: number[], fatias: Map<number, ConfigFatia> = new Map(), parametros: Map<number, unknown> = new Map(), ativosCompra: Map<number, string[] | null> = new Map(),
 ): Promise<number> {
   const e = validarFatias(versoes.map((v) => fatias.get(v)));
   if (e) throw erro(400, e);
@@ -719,8 +726,9 @@ async function gravarNovaCarteira(
     await inserirOps(c, r.insertId, ops);
     for (const [ordem, v] of versoes.entries()) {
       const f = fatias.get(v);
-      await c.query('INSERT INTO cenario_estrategias (carteira_id, estrategia_versao_id, desde, ordem, fatia_tipo, fatia_valor) VALUES (?,?,?,?,?,?)', [
-        r.insertId, v, d.dataInicio, ordem, f?.tipo ?? null, f?.valor ?? null,
+      await c.query('INSERT INTO cenario_estrategias (carteira_id, estrategia_versao_id, desde, ordem, fatia_tipo, fatia_valor, parametros, ativos_compra) VALUES (?,?,?,?,?,?,?,?)', [
+        r.insertId, v, d.dataInicio, ordem, f?.tipo ?? null, f?.valor ?? null, parametros.has(v) ? JSON.stringify(parametros.get(v)) : null,
+        ativosCompra.has(v) ? (ativosCompra.get(v) === null ? null : JSON.stringify(ativosCompra.get(v))) : null,
       ]);
     }
     return r.insertId;
@@ -755,8 +763,8 @@ export async function duplicarCarteira(id: number, nome?: string) {
     const ids = new Map<number, number>();
     for (const e of cv.estrategias) {
       const [ins] = await c.query<ResultSetHeader>(
-        'INSERT INTO cenario_estrategias (carteira_id, estrategia_versao_id, desde, ativa, memoria, ordem, fatia_tipo, fatia_valor) VALUES (?,?,?,?,?,?,?,?)',
-        [novoId, e.versaoId, e.desde, e.ativa ? 1 : 0, e.memoria ? JSON.stringify(e.memoria) : null, ids.size, e.fatia?.tipo ?? null, e.fatia?.valor ?? null],
+        'INSERT INTO cenario_estrategias (carteira_id, estrategia_versao_id, desde, ativa, memoria, ordem, fatia_tipo, fatia_valor, parametros, ativos_compra) VALUES (?,?,?,?,?,?,?,?,?,?)',
+        [novoId, e.versaoId, e.desde, e.ativa ? 1 : 0, e.memoria ? JSON.stringify(e.memoria) : null, ids.size, e.fatia?.tipo ?? null, e.fatia?.valor ?? null, e.parametros ? JSON.stringify(e.parametros) : null, e.ativosCompra ? JSON.stringify(e.ativosCompra) : null],
       );
       ids.set(e.id, ins.insertId);
     }
@@ -1024,12 +1032,12 @@ export async function executar(carteiraId: number, hoje = hojeISO()) {
     // busca interrompida), espera a próxima checagem em vez de decidir com uma cotação do meio da tarde.
     if (ate === hojeISO() && temFonte('historico')) {
       const { livro } = reproduzir(ops, criarIndiceCdi([], 0));
-      const usados = new Set([...lista.flatMap((e) => definicao(e.tipo).tickers(e.parametros)), ...[...livro.posicoes].filter(([, p]) => p.quantidade > 0).map(([t]) => t)]);
+      const usados = new Set([...lista.flatMap((e) => [...definicao(e.tipo).tickers(e.parametros), ...(e.ativosCompra ?? [])]), ...[...livro.posicoes].filter(([, p]) => p.quantidade > 0).map(([t]) => t)]);
       if ([...usados].some((t) => !fechamentoConfirmado(t, ate) || precos.exato(t, ate) === null)) ate = diaUtilAnterior(ate);
     }
     if (cv.processadoAte && cv.processadoAte >= ate) return { novas: 0, processadoAte: cv.processadoAte, diasProcessados: 0 };
     const r = executarEstrategias({
-      estrategias: lista.map((e) => ({ id: e.id, definicao: definicao(e.tipo), parametros: e.parametros, memoria: e.memoria, desde: e.desde })),
+      estrategias: lista.map((e) => ({ id: e.id, definicao: definicao(e.tipo), parametros: e.parametros, ativosCompra: e.ativosCompra, memoria: e.memoria, desde: e.desde })),
       operacoes: ops,
       cdi: criarIndiceCdi(cdiObs, cv.caixaPctCdi),
       cdiReferencia: criarIndiceCdi(cdiObs, 100),
@@ -1090,10 +1098,10 @@ export async function previaSinais(agora = new Date()) {
       for (const e of lista) for (const o of e.memoria?.pendentes ?? []) confirmados.push(sinal(cv, e.id, o));
     }
     if (!pregaoAberto || (cv.processadoAte && cv.processadoAte >= hoje)) continue;
-    for (const e of lista) definicao(e.tipo).tickers(e.parametros).forEach((t) => usados.add(t));
+    for (const e of lista) [...definicao(e.tipo).tickers(e.parametros), ...(e.ativosCompra ?? [])].forEach((t) => usados.add(t));
     try {
       const r = executarEstrategias({
-        estrategias: lista.map((e) => ({ id: e.id, definicao: definicao(e.tipo), parametros: e.parametros, memoria: e.memoria, desde: e.desde })),
+        estrategias: lista.map((e) => ({ id: e.id, definicao: definicao(e.tipo), parametros: e.parametros, ativosCompra: e.ativosCompra, memoria: e.memoria, desde: e.desde })),
         operacoes: await listarOps(cv.id),
         cdi: criarIndiceCdi(cdiObs, cv.caixaPctCdi),
         cdiReferencia: criarIndiceCdi(cdiObs, 100),
@@ -1213,11 +1221,13 @@ export async function reprocessar(carteiraId: number) {
  * Associa mais uma estratégia ao cenário. `desde`: data a partir da qual ela decide (padrão: 'inicio' = desde o início
  * do cenário; 'hoje' = daqui para frente). Se essa data já foi processada, o cenário é refeito do início para incluí-la.
  */
-export async function adicionarEstrategia(carteiraId: number, versaoPedida: number, desde: string | 'inicio' | 'hoje' | null, fatia: ConfigFatia | null = null) {
+export async function adicionarEstrategia(carteiraId: number, versaoPedida: number, desde: string | 'inicio' | 'hoje' | null, fatia: ConfigFatia | null = null, parametros?: unknown, ativosCompra?: string[] | null) {
   const hoje = hojeISO();
   const [versaoId] = await versoesAtuais([versaoPedida]);
   await exigirAtivas([versaoId]);
   const configs = await configDasVersoes([versaoId]);
+  const parametrosLocal = parametros === undefined ? null : definicao(configs[0].tipo).schema.parse(parametros);
+  const configsEficazes = parametrosLocal ? [{ ...configs[0], parametros: parametrosLocal }] : configs;
   const cv = await buscarCarteira(carteiraId);
   const data = !desde || desde === 'inicio' ? cv.dataInicio : desde === 'hoje' ? hoje : desde;
   if (data > hoje) throw erro(400, 'A data não pode ser no futuro.');
@@ -1226,11 +1236,12 @@ export async function adicionarEstrategia(carteiraId: number, versaoPedida: numb
   const ef = validarFatias([...ativas(cv).map((e) => e.fatia), fatia]);
   if (ef) throw erro(400, ef);
   // Estratégia que vale para "todos os ativos da carteira" e olha para trás também precisa do histórico deles
-  const daCarteira = definicao(configs[0].tipo).aquecimento ? (await listarOps(carteiraId)).flatMap((o) => (o.ticker ? [o.ticker] : [])) : [];
-  const avisos = (await atualizarDadosMercado([...tickersDe(configs), ...daCarteira], data, hoje, inicioCotacoes(data, configs))).avisos.filter((a) => !a.startsWith('Sem BRAPI_TOKEN'));
+  const daCarteira = definicao(configsEficazes[0].tipo).aquecimento ? (await listarOps(carteiraId)).flatMap((o) => (o.ticker ? [o.ticker] : [])) : [];
+  const avisos = (await atualizarDadosMercado([...tickersDe(configsEficazes), ...daCarteira, ...(ativosCompra ?? [])], data, hoje, inicioCotacoes(data, configsEficazes))).avisos.filter((a) => !a.startsWith('Sem BRAPI_TOKEN'));
   const ordem = cv.estrategias.length;
-  await pool.query('INSERT INTO cenario_estrategias (carteira_id, estrategia_versao_id, desde, ordem, fatia_tipo, fatia_valor) VALUES (?,?,?,?,?,?)', [
-    carteiraId, versaoId, data, ordem, fatia?.tipo ?? null, fatia?.valor ?? null,
+  const listaCompra = ativosCompra === undefined ? ativosCompraDosParametros(parametrosLocal ?? configs[0].parametros) : ativosCompra;
+  await pool.query('INSERT INTO cenario_estrategias (carteira_id, estrategia_versao_id, desde, ordem, fatia_tipo, fatia_valor, parametros, ativos_compra) VALUES (?,?,?,?,?,?,?,?)', [
+    carteiraId, versaoId, data, ordem, fatia?.tipo ?? null, fatia?.valor ?? null, parametrosLocal ? JSON.stringify(parametrosLocal) : null, listaCompra === null ? null : JSON.stringify(listaCompra),
   ]);
   const precisaReprocessar = !!cv.processadoAte && data <= cv.processadoAte;
   const execucao = precisaReprocessar ? await reprocessar(carteiraId) : await executar(carteiraId, hoje);
@@ -1241,15 +1252,18 @@ export async function adicionarEstrategia(carteiraId: number, versaoPedida: numb
  * "Editar parâmetros" na tela do cenário: altera a própria estratégia (vale para todos os cenários que a usam).
  * Padrão (`desde = 'inicio'`): refaz desde o início todos os cenários que a usam; `'hoje'` = só daqui para frente.
  */
-export async function trocarParametros(carteiraId: number, ceId: number, parametros: unknown, desde: 'inicio' | 'hoje' = 'inicio') {
+export async function trocarParametros(carteiraId: number, ceId: number, parametros: unknown, desde: 'inicio' | 'hoje' = 'inicio', ativosCompra?: string[] | null) {
   const cv = await buscarCarteira(carteiraId);
   const e = cv.estrategias.find((x) => x.id === ceId);
   if (!e) throw erro(404, 'Estratégia não encontrada neste cenário.');
-  const r = await atualizarEstrategia(e.estrategiaId, { parametros, reprocessar: desde === 'inicio' });
-  if (!r.mudou) throw erro(400, 'Os parâmetros são iguais aos atuais.');
+  const validados = definicao(e.tipo).schema.parse(parametros);
+  const listaCompra = ativosCompra === undefined ? ativosCompraDosParametros(validados) : ativosCompra;
+  if (JSON.stringify(validados) === JSON.stringify(e.parametros) && JSON.stringify(listaCompra) === JSON.stringify(e.ativosCompra)) throw erro(400, 'Os parâmetros são iguais aos atuais.');
+  await pool.query('UPDATE cenario_estrategias SET parametros = ?, ativos_compra = ? WHERE id = ? AND carteira_id = ?', [JSON.stringify(validados), listaCompra === null ? null : JSON.stringify(listaCompra), ceId, carteiraId]);
   const reprocessado = desde === 'inicio';
+  if (reprocessado) await reprocessar(carteiraId);
   const execucao = await executar(carteiraId, hojeISO()); // com reprocessar, o cenário já foi refeito acima
-  return { reprocessado, execucao, outrosCenarios: r.cenarios.filter((x) => x !== carteiraId).length };
+  return { reprocessado, execucao, outrosCenarios: 0 };
 }
 
 /**
@@ -1980,7 +1994,7 @@ export async function conferirCenarios(): Promise<{ ultimoPregao: string; cdiAte
     if (lista.length) {
       const fixas = ops.filter((o) => o.origem !== 'ESTRATEGIA');
       const r = executarEstrategias({
-        estrategias: lista.map((e) => ({ id: e.id, definicao: definicao(e.tipo), parametros: e.parametros, memoria: null, desde: e.desde })),
+        estrategias: lista.map((e) => ({ id: e.id, definicao: definicao(e.tipo), parametros: e.parametros, ativosCompra: e.ativosCompra, memoria: null, desde: e.desde })),
         operacoes: fixas, cdi, cdiReferencia: base.cdi100, precos: base.precos, inicio: cv.dataInicio, processadoAte: null,
         ate: cv.processadoAte ?? ultimoPregao, custoOperacaoPct: cv.custoOperacaoPct, carenciaVendaDias: cv.carenciaVendaDias, valorMinimoOperacao: cv.valorMinimoOperacao, fatias: fatiasDo(cv),
       });

@@ -141,6 +141,8 @@ export interface EstrategiaDoCenario {
   tipo: string;
   versao: number;
   parametros: Record<string, unknown>;
+  /** Ativos que esta associação pode comprar; null = sem restrição adicional. */
+  ativosCompra?: string[] | null;
   desde: string;
   ativa: boolean;
   fatia?: ConfigFatia | null;
@@ -368,17 +370,17 @@ export class LaboratorioService {
   reprocessar(id: number) {
     return firstValueFrom(this.http.post<Execucao>(`${LAB}/carteiras/${id}/reprocessar`, {}));
   }
-  adicionarEstrategia(id: number, estrategiaVersaoId: number, desde: string | 'inicio' | 'hoje', fatia: ConfigFatia | null = null) {
+  adicionarEstrategia(id: number, estrategiaVersaoId: number, desde: string | 'inicio' | 'hoje', fatia: ConfigFatia | null = null, parametros?: Record<string, unknown>, ativosCompra?: string[] | null) {
     return firstValueFrom(
-      this.http.post<{ reprocessado: boolean; execucao: Execucao; avisos: string[] }>(`${LAB}/carteiras/${id}/estrategias`, { estrategiaVersaoId, desde, fatia }),
+      this.http.post<{ reprocessado: boolean; execucao: Execucao; avisos: string[] }>(`${LAB}/carteiras/${id}/estrategias`, { estrategiaVersaoId, desde, fatia, parametros, ativosCompra }),
     );
   }
   definirFatia(id: number, ceId: number, fatia: ConfigFatia | null) {
     return firstValueFrom(this.http.put<Execucao>(`${LAB}/carteiras/${id}/estrategias/${ceId}/fatia`, { fatia }));
   }
-  trocarParametros(id: number, ceId: number, parametros: unknown, desde: 'inicio' | 'hoje') {
+  trocarParametros(id: number, ceId: number, parametros: unknown, desde: 'inicio' | 'hoje', ativosCompra?: string[] | null) {
     return firstValueFrom(
-      this.http.post<{ reprocessado: boolean; execucao: Execucao; outrosCenarios: number }>(`${LAB}/carteiras/${id}/estrategias/${ceId}/parametros`, { parametros, desde }),
+      this.http.post<{ reprocessado: boolean; execucao: Execucao; outrosCenarios: number }>(`${LAB}/carteiras/${id}/estrategias/${ceId}/parametros`, { parametros, desde, ativosCompra }),
     );
   }
   salvarConfigBacktest(id: number, c: ConfigBacktest) {
@@ -461,6 +463,8 @@ export interface ConfigBacktest {
   valorMinimoOperacao?: number;
   /** Parâmetros ajustados só nesta simulação, por id da estratégia. */
   parametros?: Record<string, unknown>;
+  /** Ativos que cada estratégia pode comprar no teste; os demais seguem disponíveis às regras de venda. */
+  ativosCompra?: Record<string, string[] | null>;
   /** Fatia do patrimônio de cada estratégia, por id (versão). */
   fatias?: Record<string, ConfigFatia | null>;
   /** Ativos em que todas as estratégias podem comprar (vazio = a lista de cada uma). */
