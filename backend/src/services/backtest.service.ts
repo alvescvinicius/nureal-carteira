@@ -113,13 +113,25 @@ async function prepararBacktest(p: PedidoBacktest, esperaMaxMs = ESPERA_BACKTEST
       for (const v of versoes) if (locais.has(v.id)) v.parametros = locais.get(v.id);
     }
     // Ajustes só desta simulação (o pedido pode citar o id antigo ou o atual da estratégia)
-    const ajustes = new Map<number, unknown>();
-    for (const [k, v] of Object.entries(p.parametros ?? {})) {
-      const n = Number(k);
-      if (!Number.isInteger(n) || v === undefined || v === null) continue;
-      const [atual] = await versoesAtuais([n]).catch(() => [undefined]);
-      if (atual) ajustes.set(atual, v);
+    const pedidosAjuste = Object.entries(p.parametros ?? {}).flatMap(([k, v]) => {
+      const id = Number(k);
+      return Number.isInteger(id) && v !== undefined && v !== null ? [{ id, valor: v }] : [];
+    });
+    // Resolve todos os ids de versão em uma consulta; o antigo laço fazia uma ida ao banco por parâmetro.
+    const idsAjuste = [...new Set(pedidosAjuste.map((x) => x.id))];
+    const atuaisPorPedido = new Map<number, number>();
+    if (idsAjuste.length) {
+      const [linhas] = await pool.query<RowDataPacket[]>(
+        `SELECT v.id AS pedido, (SELECT MAX(u.id) FROM estrategia_versoes u WHERE u.estrategia_id = v.estrategia_id) AS atual
+         FROM estrategia_versoes v WHERE v.id IN (?)`,
+        [idsAjuste],
+      );
+      for (const linha of linhas) atuaisPorPedido.set(Number(linha.pedido), Number(linha.atual));
     }
+    const ajustes = new Map<number, unknown>(pedidosAjuste.flatMap((x) => {
+      const atual = atuaisPorPedido.get(x.id);
+      return atual ? [[atual, x.valor] as const] : [];
+    }));
     for (const v of versoes) {
       if (!ajustes.has(v.id)) continue;
       const r = definicao(v.tipo).schema.safeParse(ajustes.get(v.id));
@@ -551,7 +563,7 @@ export async function otimizar(p: PedidoOtimizacao) {
       if (cache.has(k)) return cache.get(k)!;
       if (!d.schema.safeParse(parametros).success) return cache.set(k, null), null; // combinação que a estratégia não aceita
       const r = sim.rodar([{ definicao: d, parametros }]);
-      if (++simulacoes % 16 === 0) await new Promise((ok) => setImmediate(ok)); // não trava o servidor
+      if (++simulacoes % BUSCA.loteSimulacoes === 0) await new Promise((ok) => setImmediate(ok)); // cede o event loop entre lotes
       const com = serie([...r.operacoes, ...r.novas]);
       const m = calcularMetricas(com, prep.base.cdi100);
       let x: Resultado | null = null;
@@ -579,7 +591,10 @@ export async function otimizar(p: PedidoOtimizacao) {
       rotulo: c.rotulo, campo: c, valor: (x) => Number(x[c.chave]),
       com: (x, v) => (d.schema.safeParse({ ...x, [c.chave]: v }).success ? { ...x, [c.chave]: v } : null),
     }));
-    const partidas = [base, ...[...doTipo].sort((a, b) => b.h1 - a.h1).map((x) => x.parametros)]
+    const partidas = [...doTipo]
+      .filter((x) => x.operacoes > 0 && x.h1 > hSem.h1 + 1e-9)
+      .sort((a, b) => b.h1 - a.h1)
+      .map((x) => x.parametros)
       .filter((x, i, l) => l.findIndex((y) => JSON.stringify(y) === JSON.stringify(x)) === i).slice(0, BUSCA.partidasUmAUm);
     for (const inicial of dimensoes.length && !interrompida ? partidas : []) {
       const r = await ajustarUmAUm({ inicial, dimensoes, parar: tempoAcabou, nota: async (x) => (await avaliar(x))?.h1 ?? null });
@@ -771,7 +786,7 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
       };
     }
     cache.set(k, res);
-    if (++simulacoes % 8 === 0) await new Promise((ok) => setImmediate(ok)); // não trava o servidor nas buscas grandes
+    if (++simulacoes % BUSCA.loteSimulacoes === 0) await new Promise((ok) => setImmediate(ok)); // cede o event loop entre lotes
     return res;
   }
   const tempoAcabou = () => Date.now() - t0 > BUSCA.limiteMs;
@@ -808,8 +823,8 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
     const notaEscolha = async (x: Escolha) => (await avaliar(x))?.escolha ?? null;
     const semRepetir = (l: Params[]) => l.filter((x, j) => l.findIndex((y) => JSON.stringify(y) === JSON.stringify(x)) === j);
 
-    // 1ª etapa: cada estratégia sozinha com as variações e com o ajuste um a um (saindo de como está salva e da melhor
-    // variação); finalistas: os pontos do ajuste e as melhores variações pela média com as vizinhas
+    // 1ª etapa: mede cada estratégia isolada. Só candidatos que superam manter na janela de escolha
+    // avançam para refinamento; isso evita gastar a busca combinada com parâmetros já fracos sozinhos.
     const finalistas: Params[][] = [];
     let feitas = 0;
     for (const [i, e] of estrategias.entries()) {
@@ -830,9 +845,13 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
         }
         return v.reduce((s, y) => s + y, 0) / v.length;
       };
-      const ranqueadas = notas.filter((x) => x.r.operacoes > 0).sort((a, b) => suavizada(b) - suavizada(a)).map((x) => x.k.parametros);
+      const ranqueadas = notas
+        .filter((x) => x.r.operacoes > 0 && x.r.escolha > pSem.escolha + 1e-9)
+        .sort((a, b) => suavizada(b) - suavizada(a))
+        .map((x) => x.k.parametros);
       const ajustadas: Params[] = [];
-      for (const inicial of interrompida ? [] : semRepetir([e.base, ...ranqueadas.slice(0, 1)])) {
+      // Não ajusta o padrão sem evidência de eficiência; parte do melhor candidato aprovado.
+      for (const inicial of interrompida ? [] : semRepetir(ranqueadas.slice(0, 1))) {
         progresso({ fase: `Ajustando um a um os parâmetros de ${e.codigo} ${e.nome}`, feitas: i + 1, total: N });
         const r = await ajustarUmAUm({ inicial: new Map([[i, inicial]]), dimensoes: dimensoesDe([i]), nota: notaEscolha, parar: tempoAcabou });
         ajustadas.push(r.melhor.get(i)!);
@@ -841,8 +860,10 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
       finalistas.push(semRepetir([...ajustadas, ...ranqueadas]).slice(0, BUSCA.finalistasPorEstrategia));
     }
 
-    // 2ª etapa: cada estratégia fica fora, como está ou com uma das finalistas
-    const opcoes = estrategias.map((e, i) => [null, e.base, ...finalistas[i] ?? []].filter((x, j, l) => !x || l.findIndex((y) => JSON.stringify(y) === JSON.stringify(x)) === j));
+    // 2ª etapa: estratégias sem variação eficiente mantêm apenas a opção salva.
+    // A ausência continua disponível para cada uma, mas os parâmetros ruins não multiplicam a grade.
+    const opcoes = estrategias.map((e, i) => [null, e.base, ...(finalistas[i] ?? [])]
+      .filter((x, j, l) => !x || l.findIndex((y) => JSON.stringify(y) === JSON.stringify(x)) === j));
     const totalExaustivo = opcoes.reduce((s, o) => s * o.length, 1) - 1;
     const escolhaDe = (ix: number[]): Escolha => new Map(ix.flatMap((j, i) => (opcoes[i][j] ? [[i, opcoes[i][j]!] as const] : [])));
     if (totalExaustivo <= BUSCA.maximoExaustivo) {
@@ -890,8 +911,11 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
       const atual = melhorPorConjunto.get(k);
       if (!atual || c.escolha > atual.escolha) melhorPorConjunto.set(k, c);
     }
-    const fila = [...melhorPorConjunto.values()].sort((a, b) => b.escolha - a.escolha);
-    combinacoesParaAjustar = fila.length;
+    const elegiveis = [...melhorPorConjunto.values()]
+      .filter((c) => c.operacoes > 0 && c.escolha > pSem.escolha + 1e-9)
+      .sort((a, b) => b.escolha - a.escolha);
+    combinacoesParaAjustar = elegiveis.length;
+    const fila = elegiveis.slice(0, BUSCA.conjuntosAjusteFino);
     for (const [n0, c] of fila.entries()) {
       if (interrompida || tempoAcabou()) { interrompida = true; break; }
       progresso({ fase: 'Ajustando um a um todos os parâmetros de cada combinação', feitas: n0, total: fila.length });
@@ -911,7 +935,10 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
   // A escolha é feita, como o resto, olhando só o período de escolha.
   if (p.ajustarCenario && !interrompida) {
     const porEscolha = (a: CombinacaoAvaliada, b: CombinacaoAvaliada) => b.escolha - a.escolha;
-    const topo = [...cache.values()].filter((x): x is CombinacaoAvaliada => !!x && x.operacoes > 0).sort(porEscolha).slice(0, BUSCA.combinacoesAjusteCenario);
+    const topo = [...cache.values()]
+      .filter((x): x is CombinacaoAvaliada => !!x && x.operacoes > 0 && x.escolha > pSem.escolha + 1e-9)
+      .sort(porEscolha)
+      .slice(0, BUSCA.combinacoesAjusteCenario);
     const grade = BUSCA.valoresMinimos.flatMap((valorMinimo) => BUSCA.carencias.map((carencia) => ({ valorMinimo, carencia })));
     const total = topo.length * grade.length;
     let feitas = 0;
@@ -940,7 +967,7 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
 
   // Sensibilidade das melhores com parâmetros trocados: cada parâmetro numérico um passo acima e abaixo
   if (p.ajustarParametros) {
-    const medir = [...new Set([...(recomendada ? [recomendada] : []), ...melhores.slice(0, 8)])];
+    const medir = [...new Set([...(recomendada ? [recomendada] : []), ...melhores.slice(0, BUSCA.conjuntosSensibilidade)])];
     for (const [n0, c] of medir.entries()) {
       if (!Object.keys(c.parametros).length || tempoAcabou()) continue;
       progresso({ fase: 'Medindo a sensibilidade das melhores', feitas: n0, total: medir.length });

@@ -50,7 +50,17 @@ export function gerarCombinacoes(d: DefinicaoEstrategia<unknown>, base: Record<s
     for (const k of combos) c.sugestoes!.forEach((v, i) => prox.push({ parametros: { ...k.parametros, [c.chave]: v }, indices: { ...k.indices, [c.chave]: i } }));
     combos = prox;
   }
-  const validas = combos.filter((k) => d.schema.safeParse(k.parametros).success);
+  // Sugestões repetidas (ou normalizadas para o mesmo valor pelo schema) não devem
+  // consumir avaliações da busca nem aparecer como candidatos distintos.
+  const unicas = new Map<string, Combinacao>();
+  for (const k of combos) {
+    const r = d.schema.safeParse(k.parametros);
+    if (!r.success) continue;
+    const parametros = r.data as Record<string, unknown>;
+    const assinatura = JSON.stringify(parametros);
+    if (!unicas.has(assinatura)) unicas.set(assinatura, { ...k, parametros });
+  }
+  const validas = [...unicas.values()];
   if (validas.length <= maximo) return validas;
   // amostra espalhada: passo fixo com deslocamento (determinístico)
   const passo = validas.length / maximo;

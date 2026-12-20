@@ -121,6 +121,12 @@ export const BUSCA = {
   variacoesPorEstrategia: 60,
   /** Combinador com parâmetros: melhores variações de cada estratégia que seguem para a 2ª etapa. */
   finalistasPorEstrategia: 3,
+  /** Quantos conjuntos rentáveis recebem ajuste fino de todos os parâmetros. */
+  conjuntosAjusteFino: 20,
+  /** Quantos resultados finais recebem cálculo de sensibilidade dos vizinhos. */
+  conjuntosSensibilidade: 5,
+  /** Intervalo de cedência do event loop enquanto avalia candidatos em lotes. */
+  loteSimulacoes: 8,
   /** Combinador: acima disto, a 2ª etapa deixa de testar tudo e faz busca coordenada. */
   maximoExaustivo: 4000,
   /**
@@ -136,8 +142,8 @@ export const BUSCA = {
   valoresMinimos: [0, 100, 250, 500, 1000, 2000],
   /** Combinador com "ajustar o cenário": dias de carência das vendas testados. */
   carencias: [0, 7, 15, 30],
-  /** Combinador com "ajustar o cenário": quantas das melhores combinações têm a configuração variada. */
-  combinacoesAjusteCenario: 6,
+  /** Combinador com "ajustar o cenário": quantas das melhores combinações rentáveis têm a configuração variada. */
+  combinacoesAjusteCenario: 4,
   /**
    * Divisão do período para não premiar sorte, como fração [a, b] = a/b: o otimizador compara as duas metades; o
    * combinador escolhe nos 2/3 iniciais e prova no 1/3 final.
