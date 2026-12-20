@@ -17,3 +17,18 @@ describe('comAtivos', () => {
     expect(r!.quantos).toBe(2);
   });
 });
+
+describe('comAtivos com alocação', () => {
+  it('estratégia de alocação fixa (50% DIVO11 + 50% IVVB11) passa a usar só a lista pedida', () => {
+    const d = definicao('REBALANCEAMENTO');
+    const base = { ...(d.padrao as Record<string, unknown>), alocacao: [{ ticker: 'DIVO11', percentual: 50 }, { ticker: 'IVVB11', percentual: 50 }] };
+    const r = comAtivos(d, base, ['WRLD11', 'NASD11'])!;
+    expect(r.alocacao).toEqual([{ ticker: 'WRLD11', percentual: 50 }, { ticker: 'NASD11', percentual: 50 }]);
+  });
+  it('quem está na lista fica e recebe o peso de quem saiu', () => {
+    const d = definicao('REBALANCEAMENTO');
+    const base = { ...(d.padrao as Record<string, unknown>), alocacao: [{ ticker: 'DIVO11', percentual: 30 }, { ticker: 'WRLD11', percentual: 60 }] };
+    const r = comAtivos(d, base, ['WRLD11', 'NASD11'])!;
+    expect(r.alocacao).toEqual([{ ticker: 'WRLD11', percentual: 90 }]);
+  });
+});

@@ -126,7 +126,20 @@ export function executarEstrategias(a: {
     const parte = carteira.dono(estrategiaId);
     return estac.filter((x) => x.id !== estrategiaId && carteira.dono(x.id) === parte);
   };
-  const tickersEstacionados = (estrategiaId: number) => new Set(estacDaParte(estrategiaId).flatMap((x) => [...x.tickers]));
+  // Chamado a cada pregão para cada estratégia: guarda o conjunto e só refaz quando as partes do cenário mudam
+  const nenhum: ReadonlySet<string> = new Set();
+  const cacheEstac = new Map<number, ReadonlySet<string>>();
+  let partesVistas = -1;
+  const tickersEstacionados = (estrategiaId: number): ReadonlySet<string> => {
+    if (!estac.length) return nenhum;
+    if (carteira.partes.size !== partesVistas) {
+      cacheEstac.clear();
+      partesVistas = carteira.partes.size;
+    }
+    let s = cacheEstac.get(estrategiaId);
+    if (!s) cacheEstac.set(estrategiaId, (s = new Set(estacDaParte(estrategiaId).flatMap((x) => [...x.tickers]))));
+    return s;
+  };
   const valorEstacionado = (d: string, estrategiaId: number) => {
     const livro = carteira.livroDe(estrategiaId);
     let v = 0;

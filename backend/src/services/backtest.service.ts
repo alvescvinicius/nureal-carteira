@@ -122,7 +122,7 @@ async function prepararBacktest(p: PedidoBacktest, esperaMaxMs = ESPERA_BACKTEST
       for (const v of versoes) {
         const d = definicao(v.tipo);
         const atual = d.schema.parse(json(v.parametros)) as Record<string, unknown>;
-        if (!Array.isArray(atual.ativos)) continue;
+        if (!Array.isArray(atual.ativos) && !Array.isArray(atual.alocacao)) continue;
         const novos = comAtivos(d, atual, ativosSimulacao);
         if (novos) v.parametros = novos;
         else avisos.push(`${v.nome}: não aceita a lista de ativos da simulação; rodou com os ativos dela.`);
@@ -686,15 +686,23 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
   if (!ids.length) throw erro(400, 'Escolha ao menos uma estratégia.');
   if (ids.length > BUSCA.maximoCombinar) throw erro(400, `Escolha no máximo ${BUSCA.maximoCombinar} estratégias (são ${2 ** BUSCA.maximoCombinar - 1} combinações).`);
   progresso({ fase: 'Preparando cotações', feitas: 0, total: 0 });
-  const prep = await prepararBacktest({ ...p.config, inicio, versaoIds: ids, parametros: {}, fatias: {} }, ESPERA_ATIVO_NOVO_MS);
-  const ativosCarteira = [...new Set(prep.ops0.filter((o) => o.tipo === 'COMPRA' && o.ticker).map((o) => o.ticker!))];
-  if (p.aplicarAosAtivos && !ativosCarteira.length) prep.avisos.push('A partida não tem ativos: as estratégias rodaram com os ativos salvos nelas.');
+  // sem a lista de ativos aqui: a troca é feita abaixo, para "Usar" saber o que mudou em relação ao que está salvo
+  const prep = await prepararBacktest({ ...p.config, ativos: undefined, inicio, versaoIds: ids, parametros: {}, fatias: {} }, ESPERA_ATIVO_NOVO_MS);
+  // Ativos em que as estratégias operam: a lista "Ativos para comprar" da simulação, se houver; senão, com "aplicar aos ativos da carteira", os ativos da partida.
+  const listaSimulacao = [...new Set((p.config.ativos ?? []).map((t) => t.trim().toUpperCase()).filter(Boolean))];
+  const ativosPartida = [...new Set(prep.ops0.filter((o) => o.tipo === 'COMPRA' && o.ticker).map((o) => o.ticker!))];
+  const ativosCarteira = listaSimulacao.length ? listaSimulacao : p.aplicarAosAtivos ? ativosPartida : [];
+  if (!listaSimulacao.length && p.aplicarAosAtivos && !ativosPartida.length) prep.avisos.push('A partida não tem ativos: as estratégias rodaram com os ativos salvos nelas.');
 
   const estrategias = prep.versoes.map((v) => {
     const d = definicao(v.tipo);
     const salvos = d.schema.parse(json(v.parametros)) as Params;
     let base = salvos;
-    if (p.aplicarAosAtivos && ativosCarteira.length && Array.isArray(salvos.ativos)) base = (comAtivos(d, salvos, ativosCarteira) as Params | null) ?? salvos;
+    if (ativosCarteira.length && (Array.isArray(salvos.ativos) || Array.isArray(salvos.alocacao))) {
+      const x = comAtivos(d, salvos, ativosCarteira) as Params | null;
+      if (x) base = x;
+      else prep.avisos.push(`${String(v.nome)}: não aceita os ativos ${ativosCarteira.join(', ')}; rodou com os dela.`);
+    }
     const variacoes = p.ajustarParametros ? gerarCombinacoes(d, base, BUSCA.variacoesPorEstrategia).map((k) => ({ ...k, parametros: d.schema.parse(k.parametros) as Params })) : [];
     return {
       versaoId: Number(v.id), estrategiaId: Number(v.estrategia_id), codigo: codigoEstrategia(Number(v.estrategia_id)), nome: String(v.nome), tipo: String(v.tipo), nomeTipo: d.nome,
@@ -950,7 +958,7 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
   if (interrompida) prep.avisos.push(`A busca parou depois de ${Math.round(BUSCA.limiteMs / 60000)} minutos; os resultados são das ${simulacoes} simulações feitas até ali. Escolha menos estratégias para testar tudo.`);
   return {
     inicio, fim: sem[sem.length - 1].data, corte, simulacoes, ajustouParametros: !!p.ajustarParametros, ajustouCenario: !!p.ajustarCenario, combinacoesAjustadas, combinacoesParaAjustar,
-    cenario: cfgCenario, ativos: ativosCarteira, aplicouAosAtivos: p.aplicarAosAtivos && ativosCarteira.length > 0,
+    cenario: cfgCenario, ativos: ativosCarteira, aplicouAosAtivos: ativosCarteira.length > 0,
     manter: { rentabilidade: mSem.rentabilidade, escolha: pSem.escolha, prova: pSem.prova, drawdown: mSem.drawdownMaximo },
     cdi: mSem.cdiPeriodo,
     estrategias: estrategias.map((e) => ({

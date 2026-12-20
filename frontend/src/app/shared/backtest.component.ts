@@ -30,6 +30,28 @@ const ROTULO_ACAO: Record<AcaoAplicar, string> = { alterar: 'Parâmetros alterad
 const descreverFatia = (f: ConfigFatia | null) =>
   !f ? 'sem fatia (usa o caixa livre)' : f.tipo === 'PCT' ? `${f.valor.toLocaleString('pt-BR')}% do patrimônio` : `R$ ${f.valor.toLocaleString('pt-BR')} fixos`;
 
+/**
+ * Parâmetros com a lista "Ativos para comprar" (igual ao servidor, `comAtivos`): troca a lista de ativos, limita "ficar
+ * com os N melhores" ao tamanho dela e deixa na alocação só os ativos da lista (o peso de quem sai vai para os que
+ * ficam; se nenhum ficar, divide igualmente entre os da lista).
+ */
+function comAtivos(p: Params, ativos: string[]): Params {
+  const x: Params = { ...p };
+  if (Array.isArray(x['ativos'])) x['ativos'] = ativos;
+  if (typeof x['quantos'] === 'number' && x['quantos'] > ativos.length) x['quantos'] = ativos.length;
+  if (Array.isArray(x['alocacao'])) {
+    const aloc = x['alocacao'] as { ticker: string; percentual: number }[];
+    const total = aloc.reduce((s, a) => s + a.percentual, 0);
+    const ficam = aloc.filter((a) => ativos.includes(a.ticker));
+    const somaFicam = ficam.reduce((s, a) => s + a.percentual, 0);
+    const arred = (v: number) => Math.floor(v * 100) / 100;
+    x['alocacao'] = ficam.length
+      ? ficam.map((a) => ({ ticker: a.ticker, percentual: arred((a.percentual / somaFicam) * total) }))
+      : ativos.map((t) => ({ ticker: t, percentual: arred(total / ativos.length) }));
+  }
+  return JSON.stringify(x) === JSON.stringify(p) ? p : x;
+}
+
 /** Espera depois da última mudança antes de simular de novo. */
 const ESPERA_MS = 800;
 
@@ -81,7 +103,7 @@ const ESPERA_MS = 800;
         <div class="campo" style="margin-top: 10px">
           <label for="bt-ativos">Ativos para comprar <span class="suave">(vale para todas as estratégias; separados por vírgula)</span></label>
           <input id="bt-ativos" type="text" style="text-transform: uppercase" placeholder="Vazio = a lista de cada estratégia" [value]="ativosCompra().join(', ')" #ac (change)="setAtivosCompra(ac.value)" />
-          <div class="pequeno suave">As estratégias só compram estes ativos. Os outros da carteira continuam nas regras de venda. Ao aplicar, a lista vai para as estratégias que têm o campo Ativos.</div>
+          <div class="pequeno suave">As estratégias só compram estes ativos. Os outros da carteira continuam nas regras de venda. Vale também para as de alocação fixa. Ao aplicar, a lista vai para as estratégias.</div>
         </div>
         <button class="btn-link pequeno partida" type="button" (click)="partindo.set(true)">Começa com {{ rotuloPartida[partida()] }} · mudar</button>
       </section>
@@ -480,9 +502,7 @@ export class BacktestComponent {
       const proprios = ajuste ?? e.parametros;
       const ativosSim = this.ativosCompra();
       // "ficar com os N melhores" não passa do tamanho da lista (igual ao servidor)
-      const parametros: Params = ativosSim.length && Array.isArray(proprios['ativos'])
-        ? { ...proprios, ativos: ativosSim, ...(typeof proprios['quantos'] === 'number' && proprios['quantos'] > ativosSim.length ? { quantos: ativosSim.length } : {}) }
-        : proprios;
+      const parametros = ativosSim.length ? comAtivos(proprios, ativosSim) : proprios;
       const fatiaCenario = this.doCenario().find((x) => x.versaoId === versaoId)?.fatia ?? null;
       const fatia = this.fatiasAjuste()[versaoId] ?? formDaFatia(fatiaCenario);
       return [{

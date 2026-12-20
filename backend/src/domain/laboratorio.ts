@@ -47,7 +47,19 @@ const TOLERANCIA_CAIXA = 0.01;
 export const addDias = (data: string, n: number) => new Date(Date.parse(data) + n * 86_400_000).toISOString().slice(0, 10);
 
 /** Dias de segunda a sexta entre `inicio` e `fim` (inclusive). Feriados ficam com preço/CDI do dia anterior. */
+/** Dias úteis já calculados (as buscas pedem os mesmos períodos milhares de vezes). */
+const cacheDiasUteis = new Map<string, readonly string[]>();
 export function diasUteis(inicio: string, fim: string): string[] {
+  const chave = `${inicio}|${fim}`;
+  let dias = cacheDiasUteis.get(chave);
+  if (!dias) {
+    if (cacheDiasUteis.size > 2000) cacheDiasUteis.clear();
+    dias = calcularDiasUteis(inicio, fim);
+    cacheDiasUteis.set(chave, dias);
+  }
+  return dias.slice(); // cópia: quem chama pode mexer na lista
+}
+function calcularDiasUteis(inicio: string, fim: string): string[] {
   const out: string[] = [];
   let t = Date.parse(inicio);
   const f = Date.parse(fim);
@@ -298,7 +310,8 @@ export function ordenarOps<T extends OperacaoVirtual>(ops: T[]): T[] {
   );
 }
 
-const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const formatoBrl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const brl = (n: number) => formatoBrl.format(n);
 
 /** Estado de uma carteira virtual que avança no tempo: caixa (rendendo CDI) e posições a preço médio. */
 export class Livro {

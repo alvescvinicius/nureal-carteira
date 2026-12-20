@@ -12,8 +12,21 @@ export interface Combinacao {
  * tamanho da lista: com menos ativos, fica com todos eles. Devolve null se ainda assim não fecharem.
  */
 export function comAtivos(d: DefinicaoEstrategia<unknown>, parametros: Record<string, unknown>, ativos: string[]): Record<string, unknown> | null {
-  const x: Record<string, unknown> = { ...parametros, ativos };
+  const x: Record<string, unknown> = { ...parametros };
+  if (Array.isArray(x.ativos)) x.ativos = ativos;
   if (typeof x.quantos === 'number' && ativos.length && x.quantos > ativos.length) x.quantos = ativos.length;
+  // Alocação (ex.: 50% DIVO11 + 50% IVVB11): só os ativos da lista. O peso de quem sai vai para os que ficam, na mesma
+  // proporção; se nenhum ficar, o total é dividido igualmente entre os ativos da lista.
+  if (Array.isArray(x.alocacao) && ativos.length) {
+    const aloc = x.alocacao as { ticker: string; percentual: number }[];
+    const total = aloc.reduce((s, a) => s + a.percentual, 0);
+    const ficam = aloc.filter((a) => ativos.includes(a.ticker));
+    const somaFicam = ficam.reduce((s, a) => s + a.percentual, 0);
+    const arred = (v: number) => Math.floor(v * 100) / 100;
+    x.alocacao = ficam.length
+      ? ficam.map((a) => ({ ticker: a.ticker, percentual: arred((a.percentual / somaFicam) * total) }))
+      : ativos.map((t) => ({ ticker: t, percentual: arred(total / ativos.length) }));
+  }
   const r = d.schema.safeParse(x);
   return r.success ? (r.data as Record<string, unknown>) : null;
 }

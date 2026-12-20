@@ -28,10 +28,21 @@ export function pregoesAntes(data: string, n: number): string {
 }
 
 /** Quantos pregões (seg–sex) de `de` (exclusivo) até `ate` (inclusivo). */
+const tempos = new Map<string, number>();
+/** Date.parse com memória: as mesmas datas são lidas milhões de vezes numa busca. */
+const tempo = (d: string) => {
+  let t = tempos.get(d);
+  if (t === undefined) {
+    if (tempos.size > 50_000) tempos.clear();
+    tempos.set(d, (t = Date.parse(d)));
+  }
+  return t;
+};
+
 export function pregoesEntre(de: string, ate: string): number {
   // Conta os dias úteis de `de` a `ate` sem montar a lista (as estratégias chamam isto a cada pregão)
-  const t0 = Date.parse(de);
-  const dias = Math.round((Date.parse(ate) - t0) / 86_400_000) + 1;
+  const t0 = tempo(de);
+  const dias = Math.round((tempo(ate) - t0) / 86_400_000) + 1;
   if (!(dias > 0)) return 0;
   let uteis = Math.floor(dias / 7) * 5;
   const dow0 = new Date(t0).getUTCDay();

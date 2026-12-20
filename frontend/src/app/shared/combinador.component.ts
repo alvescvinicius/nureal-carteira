@@ -43,10 +43,15 @@ export interface CombinacaoEscolhida {
         @if (estrategias().length > 1) { <button class="btn-link pequeno" type="button" (click)="marcarTodas()">Marcar {{ estrategias().length > maximo ? 'as ' + maximo + ' primeiras' : 'todas' }}</button> }
       </div>
     </div>
-    <label class="pequeno" style="display: flex; gap: 6px; align-items: center; margin-top: 8px">
-      <input type="checkbox" [checked]="aplicarAosAtivos()" (change)="aplicarAosAtivos.set(!aplicarAosAtivos())" />
-      Aplicar cada estratégia aos ativos da carteira (troca os ativos salvos nela pelos da partida)
-    </label>
+    @if (config()?.ativos?.length) {
+      <p class="pequeno" style="margin-top: 8px">Todas as estratégias operam só em <b>{{ config()!.ativos!.join(', ') }}</b> (os "Ativos para comprar" acima),
+        inclusive as de alocação fixa, como 50% DIVO11 + 50% IVVB11.</p>
+    } @else {
+      <label class="pequeno" style="display: flex; gap: 6px; align-items: center; margin-top: 8px">
+        <input type="checkbox" [checked]="aplicarAosAtivos()" (change)="aplicarAosAtivos.set(!aplicarAosAtivos())" />
+        Aplicar cada estratégia aos ativos da carteira (troca os ativos e a alocação salvos nela pelos da partida)
+      </label>
+    }
     <label class="pequeno" style="display: flex; gap: 6px; align-items: center; margin-top: 6px">
       <input type="checkbox" [checked]="ajustarParametros()" (change)="ajustarParametros.set(!ajustarParametros())" />
       Testar os parâmetros: cada um em toda a faixa, um por vez, em cada combinação (mais demorado: até 20 minutos)
