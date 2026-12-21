@@ -338,7 +338,9 @@ export class LaboratorioPage {
         valorMinimoOperacao: Math.max(0, Number(f.minimo) || 0),
         estrategiaVersaoIds: this.estrategiasNc().filter((id) => this.estrategias.value()?.some((s) => s.atual?.id === id)), // sem as excluídas depois de marcadas
       });
-      await this.router.navigate(['/laboratorio', r.id], { state: { avisos: r.avisos } });
+      await this.router.navigate(['/laboratorio', r.id], {
+        state: { avisos: r.avisos, periodoInicial: f.dataInicio < hojeISO() ? 'tudo' : undefined },
+      });
     } catch (e) {
       this.erroNc.set(msgErro(e));
     } finally {

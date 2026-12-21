@@ -607,6 +607,10 @@ export class CenarioPage {
   protected readonly avisos = computed(() => [...new Set([...this.avisosCriacao(), ...(this.res.value()?.avisos ?? [])])]);
 
   constructor() {
+    // Um cenário recém-criado com data histórica deve abrir mostrando o intervalo completo
+    // até hoje, incluindo as compras e vendas reais trazidas depois da fotografia inicial.
+    const periodoInicial = this.router.getCurrentNavigation()?.extras.state?.['periodoInicial'] as PeriodoTela | undefined;
+    if (periodoInicial) this.periodo.set(periodoInicial);
     this.tela.usar({
       titulo: () => this.res.value()?.carteira.nome,
       menu: () => this.menu(),
