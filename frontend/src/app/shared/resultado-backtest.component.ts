@@ -236,16 +236,15 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
           }
           @case ('precisao') {
             @if (r.precisao; as pr) {
-          <h3>O que a simulação não inclui</h3>
+          <h3>Custos e limites da simulação</h3>
           <div class="tabela-wrap"><table>
             <tbody>
               <tr><td><strong>Custos das operações</strong></td>
                 <td class="pequeno">{{ pr.foraDoCalculo.operacoes }} operação(ões) das estratégias, giro de {{ pr.foraDoCalculo.giro | brl }}; custo configurado {{ pr.foraDoCalculo.custoConfigurado }}% por operação.
                   A 0,1% seriam {{ pr.foraDoCalculo.custo01 | brl }} ({{ pp(-pr.foraDoCalculo.custo01pp) }}); a 0,5% (spread em ativo pouco negociado), {{ pr.foraDoCalculo.custo05 | brl }} ({{ pp(-pr.foraDoCalculo.custo05pp) }}).</td></tr>
               <tr><td><strong>Imposto de renda</strong></td>
-                <td class="pequeno">Lucro realizado pelas estratégias: {{ pr.foraDoCalculo.lucroRealizado | brl: true }}. IR de 15% a 20% sobre as vendas com lucro:
-                  {{ pr.foraDoCalculo.irMin | brl }} a {{ pr.foraDoCalculo.irMax | brl }} (até {{ pp(-pr.foraDoCalculo.irMaxPp) }}), sem compensar prejuízos nem a isenção de R$ 20 mil/mês em ações.
-                  O CDI e o caixa também estão brutos (sem IR).</td></tr>
+                <td class="pequeno">A rentabilidade e o patrimônio final com estratégias já descontam {{ pr.foraDoCalculo.impostoEstimado | brl }} de IR estimado, apurado por mês com as regras de ações, ETF/BDR, FII, day trade, isenção de vendas de ações até R$ 20 mil e prejuízos compensáveis. O lucro realizado pelas estratégias foi {{ pr.foraDoCalculo.lucroRealizado | brl: true }}.
+                  O CDI do caixa segue bruto. A estimativa começa com prejuízos fiscais anteriores zerados; posições transferidas para a partida têm o custo fiscal aproximado pelo preço de mercado no início do teste.</td></tr>
               <tr><td><strong>Proventos</strong></td>
                 <td class="pequeno">Não entram (só preço). Quem fica mais tempo em FIIs e ações deixa de receber dividendos no cálculo, e o caixa recebe o CDI inteiro:
                   isso <strong>favorece as estratégias que vendem e ficam em caixa</strong>. Em FIIs, conte ~0,8% a 1% ao mês de rendimento não considerado em quem manteve.</td></tr>
@@ -446,7 +445,7 @@ export class ResultadoBacktestComponent {
       for (const a of r.precisao.porAtivo) linhas.push(`- ${a.ticker}: ${brl(a.com)} | ${brl(a.sem)} | ${brl(a.diferenca)} | ${pct(a.variacaoPreco)}`);
       linhas.push(`- Caixa (CDI): ${brl(r.precisao.caixa.com)} | ${brl(r.precisao.caixa.sem)} | ${brl(r.precisao.caixa.diferenca)}`);
     }
-    linhas.push('', 'Observações: só preço (sem proventos); valores brutos de IR; execução no fechamento do pregão seguinte à decisão.', '');
+    linhas.push('', 'Observações: só preço (sem proventos); IR mensal estimado já descontado do resultado com estratégias; CDI do caixa bruto; execução no fechamento do pregão seguinte à decisão.', '');
     linhas.push(`Operações (${r.operacoes.length}), separadas por tabulação:`, tabelaTSV(this.ops(), this.colunas));
     this.avisar((await copiarTexto(linhas.join('\n'))) ? 'Resumo + operações copiados ✓' : 'Não consegui copiar');
   }

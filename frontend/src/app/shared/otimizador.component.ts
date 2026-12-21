@@ -33,6 +33,7 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
         <strong>Referência — manter {{ r.ativos.join(' + ') }} parado:</strong> {{ r.manter.rentabilidade | pct: true }}
         de {{ r.inicio | dataBr }} a {{ r.fim | dataBr }} (1ª metade {{ r.manter.h1 | pct: true }}, 2ª metade {{ r.manter.h2 | pct: true }}; maior queda {{ r.manter.drawdown | pct }}).
         CDI no período {{ r.cdi | pct: true }}.
+        <div class="pequeno" style="margin-top: 4px">Resultados das estratégias descontam IR mensal estimado; a referência “manter” não realiza vendas. Prejuízos fiscais anteriores começam zerados e o CDI do caixa fica bruto.</div>
         <div class="pequeno" style="margin-top: 4px">{{ r.simulacoes }} simulações · {{ r.quantasBatem }} combinações renderam mais que manter ·
           <strong>{{ r.quantasRobustas }} bateram o manter nas duas metades</strong> do período (divididas em {{ r.meio | dataBr }}).
           @if (r.ajustes) { Cada tipo teve os parâmetros ajustados um a um em toda a faixa ({{ r.ajustes }} buscas), escolhendo pela 1ª metade; a 2ª é a prova. }</div>

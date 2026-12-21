@@ -400,7 +400,7 @@ export function gerarRelatorioBacktest(r: R, ctx: ContextoRelatorio = {}): strin
   const foraHtml = fc
     ? `<ul>
       <li><b>Custos:</b> ${fc.operacoes} operação(ões) das estratégias, giro de ${brl(fc.giro)}, custo configurado ${fNum.format(fc.custoConfigurado)}% (já descontado). A 0,1% seriam ${brl(fc.custo01)} (${pp(-fc.custo01pp)}); a 0,5%, ${brl(fc.custo05)} (${pp(-fc.custo05pp)}).</li>
-      <li><b>Imposto de renda:</b> não descontado. Lucro realizado pelas estratégias ${brl(fc.lucroRealizado, true)}; IR de 15% a 20% sobre as vendas com lucro daria ${brl(fc.irMin)} a ${brl(fc.irMax)} (até ${pp(-fc.irMaxPp)}), sem compensar prejuízos nem a isenção de R$ 20 mil/mês em ações. CDI e caixa também estão brutos.</li>
+      <li><b>Imposto de renda:</b> ${brl(fc.impostoEstimado)} estimados já descontados da rentabilidade e do patrimônio final com estratégias, com apuração mensal por classe, isenção de ações e compensação de prejuízos. Lucro realizado pelas estratégias: ${brl(fc.lucroRealizado, true)}. CDI do caixa segue bruto; prejuízos fiscais anteriores começam zerados e posições transferidas para a partida têm custo fiscal aproximado pelo preço de mercado da data do teste.</li>
       <li><b>Proventos:</b> não entram (só preço). Isso favorece estratégias que vendem e ficam em caixa, porque o caixa recebe o CDI inteiro.</li>
       <li><b>Preço de execução:</b> fechamento oficial do pregão seguinte à decisão, sem deslizamento.</li>
       <li><b>Cotações:</b> ${fc.semCotacaoNoInicio.length ? `${fc.semCotacaoNoInicio.length} de ${fc.ativos} ativos sem cotação desde o início (${esc(fc.semCotacaoNoInicio.join(', '))}): só entram onde há dados.` : `todos os ${fc.ativos} ativos têm cotação desde o início.`}</li>

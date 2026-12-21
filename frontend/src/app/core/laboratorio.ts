@@ -593,7 +593,7 @@ export interface ResultadoBacktest {
     conferencia: { patrimonioSerie: number | null; patrimonioRecalculado: number; diferenca: number | null };
     foraDoCalculo: {
       operacoes: number; giro: number; custoConfigurado: number; custo01: number; custo05: number; custo01pp: number; custo05pp: number;
-      lucroRealizado: number; irMin: number; irMax: number; irMaxPp: number; semCotacaoNoInicio: string[]; ativos: number;
+      lucroRealizado: number; impostoEstimado: number; irMin: number; irMax: number; irMaxPp: number; semCotacaoNoInicio: string[]; ativos: number;
     };
   };
   auditoria: {

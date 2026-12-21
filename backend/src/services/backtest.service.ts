@@ -7,6 +7,8 @@ import { randomUUID } from 'node:crypto';
 import { ZodError } from 'zod';
 import { pool } from '../db/pool';
 import { calcularCarteira } from '../domain/carteira';
+import { calcularIR } from '../domain/imposto';
+import type { Ativo, Movimentacao } from '../domain/types';
 import { ConfigFatia, Fatia, LIVRE, reproduzirFatiado, validarFatias } from '../domain/fatias';
 import {
   ajustarUmAUm, camposOtimizaveis, comAtivos, comEventosDaSerie, definicao, DefinicaoEstrategia, Dimensao, executarEstrategias, gerarCombinacoes, TIPOS_OTIMIZAVEIS,
@@ -45,6 +47,42 @@ interface Preparacao extends AjustesSimulacao {
   base: Base;
   avisos: string[];
   todos: string[];
+  ativos: Map<string, Ativo>;
+}
+
+/** Apura IR sobre as operações simuladas com a mesma regra mensal usada pela carteira. */
+function aplicarImpostoEstimado(pontos: PontoCota[], operacoes: OperacaoVirtual[], ativos: Map<string, Ativo>): PontoCota[] {
+  const movs: Movimentacao[] = operacoes.flatMap((o) => {
+    if ((o.tipo !== 'COMPRA' && o.tipo !== 'VENDA') || !o.ticker || !o.preco) return [];
+    return [{
+      data: o.data, categoria: o.tipo, ticker: o.ticker, quantidade: o.quantidade, preco: o.preco,
+      valor: o.valor, taxas: o.taxas, entradaSaida: o.tipo === 'COMPRA' ? 'DEBITO' : 'CREDITO', simulada: true,
+    }];
+  });
+  if (!movs.length || !pontos.length) return pontos;
+  const vendas = calcularCarteira(movs, ativos, new Map()).vendas;
+  const apuracao = calcularIR(vendas, []);
+  const porMes = new Map(apuracao.meses.map((m) => [m.mes, m.darf]));
+  // O saldo abaixo do DARF mínimo continua sendo obrigação tributária no fechamento.
+  const ultimoMes = apuracao.meses.at(-1)?.mes;
+  if (ultimoMes && apuracao.meses.at(-1)!.saldoAcumuladoAbaixoMinimo > 0) {
+    porMes.set(ultimoMes, (porMes.get(ultimoMes) ?? 0) + apuracao.meses.at(-1)!.saldoAcumuladoAbaixoMinimo);
+  }
+  let acumulado = 0;
+  let fator = 1;
+  const ultimoDiaMes = new Map<string, string>();
+  for (const p of pontos) ultimoDiaMes.set(p.data.slice(0, 7), p.data);
+  return pontos.map((p) => {
+    const mes = p.data.slice(0, 7);
+    if (ultimoDiaMes.get(mes) === p.data) {
+      const imposto = porMes.get(mes) ?? 0;
+      if (imposto > 0) {
+        acumulado += imposto;
+        fator *= Math.max(0, (p.valor - imposto) / Math.max(p.valor, 1));
+      }
+    }
+    return { ...p, valor: round2(Math.max(0, p.valor - acumulado)), cota: p.cota * fator };
+  });
 }
 
 /** Fatias das estratégias de uma simulação (cada estratégia é o id i + 1, todas desde o início). */
@@ -254,7 +292,7 @@ async function prepararBacktest(p: PedidoBacktest, esperaMaxMs = ESPERA_BACKTEST
     ops0 = [{ data: p.inicio, tipo: 'APORTE', ticker: null, quantidade: 0, preco: null, valor: p.capital, taxas: 0, origem: 'MANUAL' }];
   }
   ops0 = ops0.map((o, i) => ({ ...o, id: i + 1 }));
-  return { versoes, ...ajustes, ops0, base, avisos, todos };
+  return { versoes, ...ajustes, ops0, base, avisos, todos, ativos: ctx.ativos };
 }
 
 /**
@@ -285,7 +323,8 @@ export async function backtest(p: PedidoBacktest) {
   const precoHoje = (t: string) => base.precos.em(t, hoje);
   const parte = (id: number) => {
     if (!fatiado) return null;
-    const c = calcularCotas(serieVirtual(fatiado.ops.get(id) ?? [], cdi, base.precos, hoje));
+    const ops = fatiado.ops.get(id) ?? [];
+    const c = aplicarImpostoEstimado(calcularCotas(serieVirtual(ops, cdi, base.precos, hoje)), ops, prep.ativos);
     return { ...fatiado.resumo(id, precoHoje), pago: fatiado.pagas.get(id) ?? null, metricas: calcularMetricas(c, base.cdi100) };
   };
   const nomes = new Map(versoes.map((v, i) => [i + 1, v.estrategia_id ? `${codigoEstrategia(v.estrategia_id)} ${v.nome}` : (v.nome as string)]));
@@ -301,7 +340,8 @@ export async function backtest(p: PedidoBacktest) {
     };
   });
 
-  const com = sim.serie(opsCom);
+  const comBruta = sim.serie(opsCom);
+  const com = aplicarImpostoEstimado(comBruta, opsCom, prep.ativos);
   const sem = sim.semEstrategias();
   const preco = (t: string) => base.precos.em(t, hoje);
   const patrimonio = livro.patrimonio(preco);
@@ -320,10 +360,10 @@ export async function backtest(p: PedidoBacktest) {
       return { ticker, quantidade: x.quantidade, precoMedio: x.custo / x.quantidade, valor: round2(valor), peso: patrimonio > 0 ? valor / patrimonio : 0 };
     }).sort((a, b) => b.valor - a.valor),
     caixaFinal: round2(livro.caixa),
-    patrimonioFinal: round2(patrimonio),
+    patrimonioFinal: round2(com[com.length - 1]?.valor ?? patrimonio),
     auditoria: auditarSimulacao(opsCom, cdi, base.precos, hoje, { tickers: todos }),
     evolucaoAtivos: evolucaoAtivos(opsCom, cdi, base.precos, hoje),
-    precisao: precisaoBacktest({ opsCom, ops0, novas: r.novas, lucro, cdi, base, hoje, inicio: p.inicio, todos, custoPct, finalSerie: com[com.length - 1]?.valor ?? null }),
+    precisao: precisaoBacktest({ opsCom, ops0, novas: r.novas, lucro, ativos: prep.ativos, cdi, base, hoje, inicio: p.inicio, todos, custoPct, finalSerie: comBruta[comBruta.length - 1]?.valor ?? null }),
     cdiDesde: base.cdiObs[0]?.data ?? null,
     operacoes: r.novas.map((o, i) => ({ ...o, id: ops0.length + i + 1, estrategia: nomes.get(o.estrategiaId!) ?? '', lucro: lucro.get(ops0.length + i + 1) ?? null })).reverse(),
     avisos: [...new Set(avisos)],
@@ -337,7 +377,8 @@ async function backtestResumido(p: PedidoBacktest) {
   await new Promise((ok) => setImmediate(ok));
   const sim = simulador(prep, p.inicio);
   const r = sim.rodarVersoes();
-  const com = calcularMetricas(sim.serie([...r.operacoes, ...r.novas.map((o, i) => ({ ...o, id: ops0.length + i + 1 }))]), base.cdi100);
+  const operacoes = [...r.operacoes, ...r.novas.map((o, i) => ({ ...o, id: ops0.length + i + 1 }))];
+  const com = calcularMetricas(aplicarImpostoEstimado(sim.serie(operacoes), operacoes, prep.ativos), base.cdi100);
   const sem = versoes.length ? calcularMetricas(sim.semEstrategias(), base.cdi100) : com;
   return { inicio: p.inicio, com, sem };
 }
@@ -426,11 +467,14 @@ export function backtestAnual(): Promise<BacktestAnual[]> {
  * (patrimônio final recalculado operação por operação × série diária) e o que fica de fora, com valores estimados.
  */
 function precisaoBacktest(a: {
-  opsCom: OperacaoVirtual[]; ops0: OperacaoVirtual[]; novas: OperacaoVirtual[]; lucro: Map<number, number>;
+  opsCom: OperacaoVirtual[]; ops0: OperacaoVirtual[]; novas: OperacaoVirtual[]; lucro: Map<number, number>; ativos: Map<string, Ativo>;
   cdi: ReturnType<typeof criarIndiceCdi>; base: Base; hoje: string; inicio: string; todos: string[]; custoPct: number; finalSerie: number | null;
 }) {
   const com = decomporResultado(a.opsCom, a.cdi, a.base.precos, a.hoje);
   const sem = decomporResultado(a.ops0, a.cdi, a.base.precos, a.hoje);
+  const serieBruta = comPontoDePartida(calcularCotas(serieVirtual(a.opsCom, a.cdi, a.base.precos, a.hoje)));
+  const serieLiquida = aplicarImpostoEstimado(serieBruta, a.opsCom, a.ativos);
+  const impostoEstimado = Math.max(0, (serieBruta.at(-1)?.valor ?? 0) - (serieLiquida.at(-1)?.valor ?? 0));
   const tickers = [...new Set([...com.porAtivo, ...sem.porAtivo].map((x) => x.ticker))];
   const operacoesPor = new Map<string, number>();
   for (const o of a.novas) if (o.ticker) operacoesPor.set(o.ticker, (operacoesPor.get(o.ticker) ?? 0) + 1);
@@ -483,6 +527,7 @@ function precisaoBacktest(a: {
       custo01pp: (giro * 0.001) / capital,
       custo05pp: (giro * 0.005) / capital,
       lucroRealizado: round2(lucroLiquido),
+      impostoEstimado: round2(impostoEstimado),
       /** IR de 15% (ações/ETF) a 20% (FII) sobre as vendas com lucro, sem compensar prejuízos nem isenção de R$ 20 mil. */
       irMin: round2(lucroPositivo * 0.15),
       irMax: round2(lucroPositivo * 0.2),
@@ -564,7 +609,8 @@ export async function otimizar(p: PedidoOtimizacao) {
       if (!d.schema.safeParse(parametros).success) return cache.set(k, null), null; // combinação que a estratégia não aceita
       const r = sim.rodar([{ definicao: d, parametros }]);
       if (++simulacoes % BUSCA.loteSimulacoes === 0) await new Promise((ok) => setImmediate(ok)); // cede o event loop entre lotes
-      const com = serie([...r.operacoes, ...r.novas]);
+      const operacoes = [...r.operacoes, ...r.novas];
+      const com = aplicarImpostoEstimado(serie(operacoes), operacoes, prep.ativos);
       const m = calcularMetricas(com, prep.base.cdi100);
       let x: Resultado | null = null;
       if (m) {
@@ -771,7 +817,8 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
     if (cache.has(k)) return cache.get(k)!;
     const lista = [...x.entries()].sort((a, b) => a[0] - b[0]);
     const r = sim.rodar(lista.map(([i, par]) => ({ definicao: estrategias[i].definicao, parametros: par })), { carencia: cfg.carencia, valorMinimo: cfg.valorMinimo });
-    const com = serie([...r.operacoes, ...r.novas]);
+    const operacoes = [...r.operacoes, ...r.novas];
+    const com = aplicarImpostoEstimado(serie(operacoes), operacoes, prep.ativos);
     const m = calcularMetricas(com, prep.base.cdi100);
     let res: CombinacaoAvaliada | null = null;
     if (m) {
