@@ -197,10 +197,17 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
             @for (o of r.operacoes; track o.id) {
               <li><div class="item">
                 <span class="t">{{ nomeOp[o.tipo] ?? o.tipo }} {{ o.ticker }}</span><span class="v">{{ o.valor | brl }}</span>
-                <span class="s">{{ o.data | dataBr }} · {{ o.estrategia }}</span>
+                <span class="s">{{ o.data | dataBr }}</span>
+                @if (o.estrategia) { <span class="linha-toda"><span class="badge regra-op">Regra: {{ o.estrategia }}</span></span> }
                 <span class="x">@if (o.quantidade && o.preco !== null) { {{ o.quantidade | qtd }} × {{ o.preco | brl }} }</span>
                 @if (o.taxas) { <span class="linha-toda suave pequeno">Custos: {{ o.taxas | brl }}</span> }
-                @if (o.lucro !== null) { <span class="linha-toda pequeno" [class]="cls(o.lucro)">Lucro realizado: {{ o.lucro | brl: true }}</span> }
+                @if (o.lucro !== null) {
+                  @let percentual = percentualLucro(o);
+                  <span class="linha-toda resultado-op" [class]="cls(o.lucro)">
+                    <strong>{{ o.lucro >= 0 ? 'Lucro' : 'Prejuízo' }} realizado: {{ o.lucro | brl: true }}</strong>
+                    @if (percentual !== null) { <span> · {{ percentual | pct: true }} sobre o custo da posição</span> }
+                  </span>
+                }
                 @if (o.motivo) { <span class="linha-toda suave pequeno">{{ o.motivo }}</span> }
               </div></li>
             } @empty { <li class="sem-nada">As regras não dispararam no período.</li> }
@@ -212,8 +219,15 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
                 <tr>
                   <td>{{ o.data | dataBr }}</td><td>{{ nomeOp[o.tipo] ?? o.tipo }}</td><td>{{ o.ticker }}</td>
                   <td class="num">{{ o.quantidade ? (o.quantidade | qtd) : '' }}</td><td class="num">{{ o.preco ? (o.preco | brl) : '' }}</td><td class="num">{{ o.valor | brl }}</td>
-                  <td class="num">{{ o.taxas ? (o.taxas | brl) : '' }}</td><td class="num" [class]="cls(o.lucro)">{{ o.lucro === null ? '' : (o.lucro | brl: true) }}</td>
-                  <td><span class="badge t-ETF">{{ o.estrategia }}</span>@if (o.motivo) { <div class="pequeno suave">{{ o.motivo }}</div> }</td>
+                  <td class="num">{{ o.taxas ? (o.taxas | brl) : '' }}</td>
+                  <td class="num resultado-op" [class]="cls(o.lucro)">
+                    @if (o.lucro !== null) {
+                      @let percentual = percentualLucro(o);
+                      <strong>{{ o.lucro >= 0 ? 'Lucro' : 'Prejuízo' }} {{ o.lucro | brl: true }}</strong>
+                      @if (percentual !== null) { <div class="pequeno">{{ percentual | pct: true }} sobre o custo da posição</div> }
+                    }
+                  </td>
+                  <td>@if (o.estrategia) { <span class="badge regra-op">Regra: {{ o.estrategia }}</span> }@if (o.motivo) { <div class="pequeno suave">{{ o.motivo }}</div> }</td>
                 </tr>
               } @empty { <tr><td colspan="9" class="suave">Nenhuma operação: as regras não dispararam no período.</td></tr> }
             </tbody>
@@ -310,6 +324,8 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
     .modo button.ativo { background: var(--cor-superficie, #fff); color: inherit; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
     .barra-relatorio { display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--cor-borda, #e5e7eb); border-radius: 10px; }
     .barra-exportar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+    .regra-op { background: var(--cor-acao-bolsa-fundo); color: var(--cor-acao-bolsa-texto); font-weight: 700; }
+    .resultado-op { font-variant-numeric: tabular-nums; }
   `,
 })
 export class ResultadoBacktestComponent {
@@ -439,6 +455,12 @@ export class ResultadoBacktestComponent {
     this.avisar('CSV baixado ✓');
   }
   protected readonly cls = sinalClasse;
+  /** Lucro líquido da venda dividido pelo custo médio da quantidade vendida. */
+  protected percentualLucro(o: ResultadoBacktest['operacoes'][number]): number | null {
+    if (o.lucro === null) return null;
+    const custo = o.valor - o.taxas - o.lucro;
+    return custo > 0 ? o.lucro / custo : null;
+  }
   protected readonly aba = signal<'resumo' | 'ativos' | 'operacoes' | 'precisao'>('resumo');
   protected readonly abas = computed(() => [
     { id: 'resumo' as const, rotulo: 'Resumo' },
