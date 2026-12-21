@@ -613,10 +613,15 @@ export class CenarioPage {
     if (periodoInicial) this.periodo.set(periodoInicial);
     this.tela.usar({
       titulo: () => this.res.value()?.carteira.nome,
+      atalhos: () => this.aba() === 'resumo' || this.aba() === 'estrategias'
+        ? [{ rotulo: 'Abrir backtest', icone: 'laboratorio', fn: () => this.abrirAba('backtest') }]
+        : this.aba() === 'backtest'
+          ? [{ rotulo: 'Ver estratégias', icone: 'ajustes', fn: () => this.abrirAba('estrategias') }]
+          : [{ rotulo: 'Editar cenário', icone: 'editar', fn: () => this.abrirEdicao() }],
       menu: () => this.menu(),
       principal: () =>
         this.aba() === 'estrategias' ? { rotulo: 'Estratégia', fn: () => this.abrirAdicionar() }
-        : this.aba() === 'operacoes' ? { rotulo: 'Operação', fn: () => this.abrirOperar() } : null,
+        : this.aba() === 'operacoes' || this.aba() === 'resumo' ? { rotulo: 'Nova operação', fn: () => this.abrirOperar() } : null,
     });
   }
   private menu(): AcaoTela[] {

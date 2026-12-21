@@ -123,6 +123,17 @@ const ESPERA_MS = 800;
       }
     </div>
 
+    <section class="card busca-principal">
+      <div class="titulo-lista"><h2>Encontrar a melhor configuração</h2></div>
+      <p class="pequeno suave">Compare combinações de estratégias ou procure parâmetros. A busca usa o mesmo período e ponto de partida definidos acima.</p>
+      <app-segmentos rotulo="Ferramenta de busca" [opcoes]="modosBusca" [valor]="modoBusca()" (valorChange)="modoBusca.set($event)" />
+      @if (modoBusca() === 'combinar') {
+        <app-combinador [config]="configSemEstrategias()" [situacao]="situacao()" [estrategias]="combinaveis()" [atuais]="idsCenario()" [tipos]="tipos.value() ?? []" (escolher)="usarCombinacao($event)" />
+      } @else {
+        <app-otimizador [config]="configSemEstrategias()" [situacao]="situacao()" [ativosSugeridos]="ativos()" [tiposEstrategia]="tipos.value() ?? []" (escolher)="usarOtimizada($event)" />
+      }
+    </section>
+
     <section class="card" [class.velho]="velho()">
       <div class="titulo-lista">
         <h2>Resultado</h2>
@@ -132,19 +143,6 @@ const ESPERA_MS = 800;
       @if (erro(); as e) { <div class="aviso aviso-erro" style="margin-top: 10px">{{ e }}</div> }
       <app-resultado-backtest [r]="r()" [contexto]="contextoRelatorio()" />
     </section>
-
-    <details class="card recolhivel">
-      <summary><h2>Encontrar a melhor estratégia</h2></summary>
-      <app-segmentos rotulo="Como procurar" [opcoes]="modosBusca" [valor]="modoBusca()" (valorChange)="modoBusca.set($event)" />
-      @if (modoBusca() === 'combinar') {
-        <p class="pequeno suave">Roda todas as combinações possíveis das suas estratégias salvas sobre os ativos da carteira, no mesmo período e ponto de partida, e pode testar também os parâmetros de cada uma.
-          "Usar" coloca a combinação nesta simulação e abre "Aplicar ao cenário".</p>
-        <app-combinador [config]="configSemEstrategias()" [situacao]="situacao()" [estrategias]="combinaveis()" [atuais]="idsCenario()" [tipos]="tipos.value() ?? []" (escolher)="usarCombinacao($event)" />
-      } @else {
-        <p class="pequeno suave">Testa centenas de combinações de parâmetros de cada tipo no mesmo período e ponto de partida. "Usar" cria a estratégia e a coloca nesta simulação.</p>
-        <app-otimizador [config]="configSemEstrategias()" [situacao]="situacao()" [ativosSugeridos]="ativos()" [tiposEstrategia]="tipos.value() ?? []" (escolher)="usarOtimizada($event)" />
-      }
-    </details>
 
     @if (partindo()) {
       <app-folha titulo="Ponto de partida" (fechar)="partindo.set(false)">
