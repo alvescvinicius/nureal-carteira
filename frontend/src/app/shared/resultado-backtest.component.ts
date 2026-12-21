@@ -204,8 +204,8 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
                 @if (o.lucro !== null) {
                   @let percentual = percentualLucro(o);
                   <span class="linha-toda resultado-op" [class]="cls(o.lucro)">
-                    <strong>{{ o.lucro >= 0 ? 'Lucro' : 'Prejuízo' }} realizado: {{ o.lucro | brl: true }}</strong>
-                    @if (percentual !== null) { <span> · {{ percentual | pct: true }} sobre o custo da posição</span> }
+                    <strong>{{ o.lucro >= 0 ? 'Lucro' : 'Prejuízo' }} realizado: <span class="valor-resultado" [class.pos-resultado]="o.lucro > 0" [class.neg-resultado]="o.lucro < 0">{{ o.lucro | brl: true }}</span></strong>
+                    @if (percentual !== null) { <span> · <strong class="valor-resultado" [class.pos-resultado]="percentual > 0" [class.neg-resultado]="percentual < 0">{{ percentual | pct: true }}</strong> sobre o custo da posição</span> }
                   </span>
                 }
                 @if (o.motivo) { <span class="linha-toda suave pequeno">{{ o.motivo }}</span> }
@@ -223,8 +223,8 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
                   <td class="num resultado-op" [class]="cls(o.lucro)">
                     @if (o.lucro !== null) {
                       @let percentual = percentualLucro(o);
-                      <strong>{{ o.lucro >= 0 ? 'Lucro' : 'Prejuízo' }} {{ o.lucro | brl: true }}</strong>
-                      @if (percentual !== null) { <div class="pequeno">{{ percentual | pct: true }} sobre o custo da posição</div> }
+                      <strong>{{ o.lucro >= 0 ? 'Lucro' : 'Prejuízo' }} <span class="valor-resultado" [class.pos-resultado]="o.lucro > 0" [class.neg-resultado]="o.lucro < 0">{{ o.lucro | brl: true }}</span></strong>
+                      @if (percentual !== null) { <div class="pequeno"><strong class="valor-resultado" [class.pos-resultado]="percentual > 0" [class.neg-resultado]="percentual < 0">{{ percentual | pct: true }}</strong> sobre o custo da posição</div> }
                     }
                   </td>
                   <td>@if (o.estrategia) { <span class="badge regra-op">Regra: {{ o.estrategia }}</span> }@if (o.motivo) { <div class="pequeno suave">{{ o.motivo }}</div> }</td>
@@ -326,6 +326,8 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
     .barra-exportar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
     .regra-op { background: var(--cor-acao-bolsa-fundo); color: var(--cor-acao-bolsa-texto); font-weight: 700; }
     .resultado-op { font-variant-numeric: tabular-nums; }
+    .valor-resultado.pos-resultado { color: var(--cor-positivo); }
+    .valor-resultado.neg-resultado { color: var(--cor-negativo); }
   `,
 })
 export class ResultadoBacktestComponent {
