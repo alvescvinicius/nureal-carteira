@@ -14,6 +14,14 @@ export interface SinalEstrategia {
   quantidade: number;
   valor: number | null;
   motivo: string;
+  /** Última cotação disponível, usada apenas como referência indicativa. */
+  precoReferencia?: number | null;
+  valorEstimado?: number | null;
+  quantidadeAtual?: number;
+  precoMedioAtual?: number | null;
+  valorPosicaoAtual?: number;
+  percentualPosicao?: number | null;
+  percentualCarteira?: number | null;
 }
 export interface Sinais {
   pregaoAberto: boolean;

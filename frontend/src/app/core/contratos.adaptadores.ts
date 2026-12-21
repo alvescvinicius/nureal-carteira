@@ -81,14 +81,19 @@ function deSinal(s: SinalEstrategia, previa: boolean, i: number): OrderItem {
     isPreview: previa,
     ticker: s.ticker,
     quantity: s.tipo === 'APORTE' ? null : s.quantidade,
-    price: null,
-    amount: s.valor,
+    price: s.precoReferencia ?? null,
+    amount: s.tipo === 'APORTE' ? s.valor : (s.valorEstimado ?? null),
     fees: 0,
     scenarioId: s.cenarioId,
     scenarioName: s.cenario,
     strategyLabel: s.estrategia,
     reason: s.motivo || null,
     date: null,
+    quantityHeld: s.quantidadeAtual ?? 0,
+    averagePrice: s.precoMedioAtual ?? null,
+    positionValue: s.valorPosicaoAtual ?? 0,
+    positionPercent: s.percentualPosicao ?? null,
+    portfolioPercent: s.percentualCarteira ?? null,
   };
 }
 

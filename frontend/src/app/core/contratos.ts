@@ -80,6 +80,11 @@ export interface OrderItem {
   strategyLabel: string;
   reason: string | null;
   date: ISODate | null; // executada/cancelada em; null enquanto pendente
+  quantityHeld?: number;
+  averagePrice?: BRL | null;
+  positionValue?: BRL;
+  positionPercent?: Ratio | null;
+  portfolioPercent?: Ratio | null;
 }
 
 /** Cenário antes de salvar (vira uma linha de carteiras_virtuais). */

@@ -84,7 +84,7 @@ const diasAtras = (n: number) => {
 
     <section class="card">
       @if (aba() === 'proximo') {
-        <p class="pequeno suave topo-lista">Decididas no último fechamento, valem para o próximo pregão@if (previaHora(); as h) { · prévia com cotações das {{ h }} }.</p>
+        <p class="pequeno suave topo-lista">Decididas no último fechamento, valem para o próximo pregão. Valores financeiros e percentuais são estimativas pela última cotação disponível@if (previaHora(); as h) { (prévia consultada às {{ h }}) }; o preço real depende da execução na corretora.</p>
       }
       @if (aba() === 'executadas' && executadas.isLoading() && !executadas.value()) {
         <p class="pequeno suave">Carregando o histórico…</p>
@@ -104,10 +104,24 @@ const diasAtras = (n: number) => {
                 <span class="t"><span class="badge" [class]="'t-' + o.side">{{ nomeLado[o.side] }}</span> {{ o.ticker ?? '' }}@if (o.status === 'cancelled') { <span class="badge">Cancelada</span> }</span>
                 <span class="v">
                   @if (o.side === 'contribution') { {{ o.amount | brl }} }
-                  @else { {{ o.quantity | qtd }}@if (o.price !== null) { <small class="suave"> × {{ o.price | brl }}</small> } }
+                  @else { {{ o.quantity | qtd }} cotas@if (aba() === 'executadas' && o.price !== null) { <small class="suave"> × {{ o.price | brl }}</small> } }
                 </span>
                 <span class="s">{{ o.scenarioName }} · {{ o.strategyLabel }}</span>
                 <span class="x">@if (o.status === 'executed' && o.side !== 'contribution') { {{ o.amount | brl }} }</span>
+                @if (aba() === 'proximo' && o.side !== 'contribution') {
+                  <span class="linha-toda detalhe-financeiro">
+                    @if (o.price !== null) { Preço de referência: {{ o.price | brl }} · valor bruto estimado: {{ o.amount | brl }}. }
+                    @else { Sem cotação disponível para estimar o valor financeiro. }
+                    @if ((o.quantityHeld ?? 0) > 0) {
+                      <br />Na carteira: {{ o.quantityHeld | qtd }} cotas · preço médio atual {{ o.averagePrice | brl }} · posição {{ o.positionValue | brl }}.
+                      @if (o.positionPercent !== null && o.positionPercent !== undefined) { Ordem ≈ {{ o.positionPercent | pct }} da posição. }
+                    } @else { <br />Na carteira: nenhuma posição atual importada. }
+                    @if (o.portfolioPercent !== null && o.portfolioPercent !== undefined) { Ordem ≈ {{ o.portfolioPercent | pct }} da carteira investida. }
+                    @if (o.side === 'sell' && o.quantity !== null && o.quantity > (o.quantityHeld ?? 0)) {
+                      <br /><strong class="neg">Atenção: a ordem é maior que a posição importada.</strong>
+                    }
+                  </span>
+                }
                 @if (o.reason) { <span class="linha-toda" [title]="o.reason">{{ o.reason }}</span> }
               </a>
             </li>
@@ -160,6 +174,7 @@ const diasAtras = (n: number) => {
     .ordens .item .t .badge { margin-right: 6px; vertical-align: 2px; }
     .ordens .item .t .badge + .badge { margin-left: 6px; }
     .ordens .linha-toda { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ordens .detalhe-financeiro { white-space: normal; line-height: 1.5; }
     .ordens li.cancelada .item { opacity: 0.6; }
     .t-buy { background: var(--cor-positivo-suave); color: var(--cor-positivo-texto); }
     .t-sell { background: var(--cor-negativo-suave); color: var(--cor-negativo-texto); }

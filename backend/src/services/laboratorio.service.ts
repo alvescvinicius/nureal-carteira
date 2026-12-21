@@ -2,6 +2,7 @@ import { pedirHistoricoB3Desde } from './b3Automatico.service';
 import type { PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { pool } from '../db/pool';
 import { calcularCarteira } from '../domain/carteira';
+import type { Movimentacao } from '../domain/types';
 import { ObsCdi } from '../domain/cdi';
 import { ConfigFatia, Fatia, LIVRE, reproduzirFatiado, validarFatias } from '../domain/fatias';
 import { definicao, ESTRATEGIAS, executarEstrategias, MemoriaExecucao, pregoesAntes } from '../domain/estrategias';
@@ -1058,6 +1059,7 @@ export async function executar(carteiraId: number, hoje = hojeISO()) {
 
 export interface SinalEstrategia {
   cenarioId: number;
+  estrategiaId: number;
   cenario: string;
   estrategia: string;
   tipo: 'COMPRA' | 'VENDA' | 'APORTE';
@@ -1065,6 +1067,14 @@ export interface SinalEstrategia {
   quantidade: number;
   valor: number | null;
   motivo: string;
+  /** Cotação mais recente disponível; referência indicativa, não preço garantido de execução. */
+  precoReferencia: number | null;
+  valorEstimado: number | null;
+  quantidadeAtual: number;
+  precoMedioAtual: number | null;
+  valorPosicaoAtual: number;
+  percentualPosicao: number | null;
+  percentualCarteira: number | null;
 }
 
 /**
@@ -1085,7 +1095,8 @@ export async function previaSinais(agora = new Date()) {
     return e ? rotulo(e) : 'Estratégia';
   };
   const sinal = (cv: CarteiraVirtual, id: number, o: { tipo: SinalEstrategia['tipo']; ticker: string | null; quantidade: number; valor?: number | null; motivo: string }): SinalEstrategia => ({
-    cenarioId: cv.id, cenario: cv.nome, estrategia: nomeDe(cv, id), tipo: o.tipo, ticker: o.ticker || null, quantidade: o.quantidade, valor: o.valor ?? null, motivo: o.motivo,
+    cenarioId: cv.id, estrategiaId: id, cenario: cv.nome, estrategia: nomeDe(cv, id), tipo: o.tipo, ticker: o.ticker || null, quantidade: o.quantidade, valor: o.valor ?? null, motivo: o.motivo,
+    precoReferencia: null, valorEstimado: null, quantidadeAtual: 0, precoMedioAtual: null, valorPosicaoAtual: 0, percentualPosicao: null, percentualCarteira: null,
   });
   const usados = new Set<string>();
   // Só os cenários promovidos mandam ordens para a carteira real; os outros seguem rodando no Laboratório
@@ -1121,7 +1132,75 @@ export async function previaSinais(agora = new Date()) {
   }
   // Hora das cotações usadas na prévia (a mais antiga): diz quão "ao vivo" ela está
   const horas = [...usados].map((t) => cotacoes.get(t)?.atualizadoEm).filter((x): x is string => !!x).sort();
-  return { pregaoAberto, cotacoesDe: horas[0] ?? null, confirmados, previa, temCenarioPromovido: promovidos.length > 0 };
+  // A carteira real só é carregada quando há uma ordem de ativo que precisa de preço médio e posição atual.
+  const precisaPosicoes = [...confirmados, ...previa].some((s) => !!s.ticker && s.tipo !== 'APORTE');
+  const ctx = precisaPosicoes ? await carregarContexto() : null;
+  let pontuacao12m: Promise<Map<string, { escolha: number; prova: number; nEscolha: number; nProva: number }>> | null = null;
+  // Desempata regras que disputam o mesmo ativo pelo histórico de 12 meses da própria regra.
+  // Os primeiros 8 meses escolhem; os 4 finais precisam confirmar o resultado. Sem amostra
+  // suficiente nos dois períodos, não se inventa uma vencedora e os sinais permanecem visíveis.
+  const arbitrar = async (sinais: SinalEstrategia[]) => {
+    if (!ctx) return sinais;
+    const grupos = new Map<string, SinalEstrategia[]>();
+    for (const s of sinais) if (s.ticker && s.tipo !== 'APORTE') grupos.set(s.ticker, [...(grupos.get(s.ticker) ?? []), s]);
+    if (![...grupos.values()].some((grupo) => grupo.length > 1)) return sinais;
+    const dataMesesAntes = (meses: number) => { const d = new Date(`${hoje}T12:00:00`); d.setMonth(d.getMonth() - meses); return d.toISOString().slice(0, 10); };
+    const dataInicio = dataMesesAntes(12);
+    const dataCorte = dataMesesAntes(4);
+    if (!pontuacao12m) pontuacao12m = (async () => {
+      const scores = new Map<string, { escolha: number; prova: number; nEscolha: number; nProva: number }>();
+      // Atribuição de custo médio é isolada por estratégia, para uma regra não herdar o lucro da outra.
+      for (const cv of promovidos) {
+        const ops = await listarOps(cv.id);
+        for (const e of ativas(cv)) {
+          const id = e.id;
+          const lista = ops.filter((o) => o.estrategiaId === id);
+        const movs: Movimentacao[] = lista.filter((o) => (o.tipo === 'COMPRA' || o.tipo === 'VENDA') && o.ticker && o.preco !== null).map((o) => ({
+          data: o.data, categoria: o.tipo as 'COMPRA' | 'VENDA', ticker: o.ticker!, quantidade: o.quantidade, preco: o.preco!,
+          valor: o.valor, taxas: o.taxas, entradaSaida: o.tipo === 'COMPRA' ? 'DEBITO' : 'CREDITO', simulada: true,
+        }));
+        const vendas = calcularCarteira(movs, ctx.ativos, new Map()).vendas.filter((v) => v.data >= dataInicio);
+        const grupo = (itens: typeof vendas) => ({ custo: itens.reduce((a, v) => a + v.custo, 0), lucro: itens.reduce((a, v) => a + v.lucro, 0), n: itens.length });
+        const a = grupo(vendas.filter((v) => v.data < dataCorte)); const b = grupo(vendas.filter((v) => v.data >= dataCorte));
+          if (a.n >= 2 && b.n >= 1 && a.custo > 0 && b.custo > 0) scores.set(`${cv.id}:${id}`, { escolha: a.lucro / a.custo, prova: b.lucro / b.custo, nEscolha: a.n, nProva: b.n });
+        }
+      }
+      return scores;
+    })();
+    const scores = await pontuacao12m;
+    const vencedores = new Map<string, SinalEstrategia>();
+    for (const [ticker, grupo] of grupos) {
+      if (grupo.length < 2) continue;
+      const ranqueados = grupo.map((s) => ({ s, score: scores.get(`${s.cenarioId}:${s.estrategiaId}`) }))
+        .filter((x): x is { s: SinalEstrategia; score: NonNullable<typeof x.score> } => !!x.score && x.score.escolha > 0 && x.score.prova > 0)
+        .sort((a, b) => b.score.prova - a.score.prova || b.score.escolha - a.score.escolha);
+      if (ranqueados.length) {
+        const { s, score } = ranqueados[0];
+        vencedores.set(ticker, { ...s, motivo: `${s.motivo} · Desempate 12 meses: ${score.escolha >= 0 ? '+' : ''}${(score.escolha * 100).toFixed(1)}% na seleção e ${score.prova >= 0 ? '+' : ''}${(score.prova * 100).toFixed(1)}% na prova.` });
+      }
+    }
+    return sinais.filter((s) => !s.ticker || s.tipo === 'APORTE' || !grupos.has(s.ticker) || (grupos.get(s.ticker)!.length < 2) || vencedores.get(s.ticker)?.cenarioId === s.cenarioId && vencedores.get(s.ticker)?.estrategiaId === s.estrategiaId)
+      .map((s) => vencedores.get(s.ticker ?? '')?.cenarioId === s.cenarioId && vencedores.get(s.ticker ?? '')?.estrategiaId === s.estrategiaId ? vencedores.get(s.ticker!)! : s);
+  };
+  const carteiraReal = ctx ? calcularCarteira(ctx.movimentacoes, ctx.ativos, ctx.cotacoes) : null;
+  const posicoesReais = new Map([...(carteiraReal?.posicoes ?? []), ...(carteiraReal?.encerradas ?? [])].map((p) => [p.ticker, p]));
+  const valorCarteiraInvestida = carteiraReal?.totais.valorMercado ?? 0;
+  const enriquecer = (s: SinalEstrategia): SinalEstrategia => {
+    if (!s.ticker || s.tipo === 'APORTE') return { ...s, precoReferencia: null, valorEstimado: null, quantidadeAtual: 0, precoMedioAtual: null, valorPosicaoAtual: 0, percentualPosicao: null, percentualCarteira: null };
+    const p = posicoesReais.get(s.ticker);
+    const precoReferencia = precos.em(s.ticker, hoje) ?? ctx?.cotacoes.get(s.ticker) ?? null;
+    const valorEstimado = precoReferencia === null ? null : round2(s.quantidade * precoReferencia);
+    const quantidadeAtual = p?.quantidade ?? 0;
+    const valorPosicaoAtual = p?.valorMercado ?? 0;
+    return {
+      ...s, precoReferencia, valorEstimado, quantidadeAtual,
+      precoMedioAtual: quantidadeAtual > 0 ? p!.precoMedio : null,
+      valorPosicaoAtual,
+      percentualPosicao: valorEstimado !== null && valorPosicaoAtual > 0 ? valorEstimado / valorPosicaoAtual : null,
+      percentualCarteira: valorEstimado !== null && valorCarteiraInvestida > 0 ? valorEstimado / valorCarteiraInvestida : null,
+    };
+  };
+  return { pregaoAberto, cotacoesDe: horas[0] ?? null, confirmados: (await arbitrar(confirmados)).map(enriquecer), previa: (await arbitrar(previa)).map(enriquecer), temCenarioPromovido: promovidos.length > 0 };
 }
 
 /** Regras (estratégias) que valem nos cenários promovidos: aba Regras ativas da tela Ordens. */
