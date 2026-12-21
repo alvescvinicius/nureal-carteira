@@ -127,8 +127,10 @@ export const BUSCA = {
   conjuntosSensibilidade: 5,
   /** Intervalo de cedência do event loop enquanto avalia candidatos em lotes. */
   loteSimulacoes: 8,
-  /** Combinador: acima disto, a 2ª etapa deixa de testar tudo e faz busca coordenada. */
+  /** Combinador: acima disto, troca a grade exaustiva por teste de pares e expansão progressiva. */
   maximoExaustivo: 4000,
+  /** Quando a grade completa é grande: quantos pares e conjuntos de cada tamanho seguem para expansão. */
+  larguraBuscaProgressiva: 16,
   /**
    * Combinador: a busca para e devolve o que achou depois disto. O ajuste um a um de todos os parâmetros leva ~15 s por
    * combinação de 5 a 7 estratégias: 20 min cobrem ~80 combinações (todas, com até 6 estratégias).

@@ -700,10 +700,9 @@ interface CombinacaoAvaliada {
 
 /**
  * Testa as combinações das estratégias escolhidas sobre o mesmo ponto de partida e período. Sem ajustar parâmetros,
- * roda todos os subconjuntos. Com ajuste, em duas etapas: (1) cada estratégia sozinha com dezenas de variações de
- * parâmetros, guardando as melhores no período de escolha (média com as vizinhas, para não premiar sorte); (2) todas
- * as combinações de "fora / como salva / uma das finalistas" (exaustivo quando cabe; senão, busca coordenada a partir
- * das melhores combinações). O período é dividido: escolhe-se nos 2/3 iniciais e prova-se no 1/3 final. Nada é gravado.
+ * roda todos os subconjuntos. Com ajuste: avalia cada regra isolada, preserva finalistas eficientes e algumas
+ * alternativas, testa pares e combina progressivamente os melhores conjuntos quando a grade completa é grande.
+ * Refinamento de parâmetros só é feito nos conjuntos promissores. O período é dividido para escolha e prova. Nada é gravado.
  */
 export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: ProgressoBusca) => void = () => {}) {
   const t0 = Date.now();
@@ -845,19 +844,26 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
         }
         return v.reduce((s, y) => s + y, 0) / v.length;
       };
+      const pontuacao = (x: (typeof notas)[number]) => suavizada(x);
       const ranqueadas = notas
         .filter((x) => x.r.operacoes > 0 && x.r.escolha > pSem.escolha + 1e-9)
-        .sort((a, b) => suavizada(b) - suavizada(a))
-        .map((x) => x.k.parametros);
+        .sort((a, b) => pontuacao(b) - pontuacao(a));
+      // Uma regra pode ser útil em conjunto mesmo que isolada não supere a carteira. Reserva uma vaga
+      // para a melhor alternativa ativa, além das eficientes, para que a etapa de pares possa medir sinergia.
+      const alternativas = notas.filter((x) => x.r.operacoes > 0).sort((a, b) => pontuacao(b) - pontuacao(a));
+      const candidatas = semRepetir([
+        ...ranqueadas.slice(0, BUSCA.finalistasPorEstrategia - 1).map((x) => x.k.parametros),
+        ...alternativas.slice(0, 1).map((x) => x.k.parametros),
+      ]);
       const ajustadas: Params[] = [];
       // Não ajusta o padrão sem evidência de eficiência; parte do melhor candidato aprovado.
-      for (const inicial of interrompida ? [] : semRepetir(ranqueadas.slice(0, 1))) {
+      for (const inicial of interrompida ? [] : candidatas.slice(0, 1)) {
         progresso({ fase: `Ajustando um a um os parâmetros de ${e.codigo} ${e.nome}`, feitas: i + 1, total: N });
         const r = await ajustarUmAUm({ inicial: new Map([[i, inicial]]), dimensoes: dimensoesDe([i]), nota: notaEscolha, parar: tempoAcabou });
         ajustadas.push(r.melhor.get(i)!);
         if (r.interrompida) { interrompida = true; break; }
       }
-      finalistas.push(semRepetir([...ajustadas, ...ranqueadas]).slice(0, BUSCA.finalistasPorEstrategia));
+      finalistas.push(semRepetir([...ajustadas, ...candidatas]).slice(0, BUSCA.finalistasPorEstrategia));
     }
 
     // 2ª etapa: estratégias sem variação eficiente mantêm apenas a opção salva.
@@ -876,29 +882,59 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
         if (++feitas2 % 8 === 0) progresso({ fase: 'Combinando estratégias e parâmetros', feitas: feitas2, total: totalExaustivo });
       }
     } else {
-      // Busca coordenada: parte das melhores combinações e troca uma estratégia por vez enquanto melhorar
-      const partidas = [...cache.values()].filter((x): x is CombinacaoAvaliada => !!x).sort((a, b) => b.escolha - a.escolha).slice(0, 5);
-      for (const [n0, inicial] of partidas.entries()) {
-        const ix = estrategias.map((e, i) => {
-          const par = inicial.parametros[e.versaoId] ?? (inicial.versaoIds.includes(e.versaoId) ? e.base : null);
-          return Math.max(0, opcoes[i].findIndex((o) => JSON.stringify(o) === JSON.stringify(par)));
-        });
-        let melhor = (await avaliar(escolhaDe(ix)))?.escolha ?? -Infinity;
-        for (let volta = 0, mudou = true; mudou && volta < 4 && !interrompida; volta++) {
-          mudou = false;
-          for (let i = 0; i < N && !interrompida; i++) {
-            for (let j = 0; j < opcoes[i].length; j++) {
+      // Busca progressiva: mede todos os pares possíveis de finalistas e expande os melhores
+      // conjuntos um nível de cada vez, em vez de explorar a grade cartesiana inteira.
+      const comparar = (a: CombinacaoAvaliada, b: CombinacaoAvaliada) => b.escolha - a.escolha || b.prova - a.prova || a.drawdown - b.drawdown;
+      const pares: CombinacaoAvaliada[] = [];
+      let paresFeitos = 0;
+      for (let i = 0; i < N && !interrompida; i++) {
+        for (let j = i + 1; j < N && !interrompida; j++) {
+          for (const pi of opcoes[i].slice(1)) {
+            for (const pj of opcoes[j].slice(1)) {
               if (tempoAcabou()) { interrompida = true; break; }
-              if (j === ix[i]) continue;
-              const tent = [...ix];
-              tent[i] = j;
-              if (tent.every((x) => x === 0)) continue;
-              const r = await avaliar(escolhaDe(tent));
-              if (r && r.escolha > melhor + 1e-9) { melhor = r.escolha; ix[i] = j; mudou = true; }
+              const r = await avaliar(new Map([[i, pi!], [j, pj!]]));
+              if (r?.operacoes) pares.push(r);
             }
-            progresso({ fase: `Ajustando a combinação ${n0 + 1} de ${partidas.length}`, feitas: i + 1, total: N });
+            if (interrompida) break;
           }
+          paresFeitos++;
+          progresso({ fase: 'Testando pares de estratégias', feitas: paresFeitos, total: N * (N - 1) / 2 });
         }
+      }
+      const manterDiversos = (candidatos: CombinacaoAvaliada[]) => {
+        const grupos = new Map<string, CombinacaoAvaliada[]>();
+        for (const c of [...candidatos].sort(comparar)) {
+          const chave = [...c.versaoIds].sort((a, b) => a - b).join(',');
+          const grupo = grupos.get(chave) ?? [];
+          // Mantém até duas parametrizações por conjunto de regras para não perder sinergias distintas.
+          if (grupo.length < 2) { grupo.push(c); grupos.set(chave, grupo); }
+        }
+        return [...grupos.values()].slice(0, BUSCA.larguraBuscaProgressiva).flat();
+      };
+      let fronteira = manterDiversos(pares);
+      for (let tamanho = 3; tamanho <= N && fronteira.length && !interrompida; tamanho++) {
+        const proximos: CombinacaoAvaliada[] = [];
+        const vistos = new Set<string>();
+        for (const c of fronteira) {
+          const escolhida = escolhaDaCombinacao(c);
+          for (let i = 0; i < N; i++) {
+            if (escolhida.has(i)) continue;
+            for (const par of opcoes[i].slice(1)) {
+              if (tempoAcabou()) { interrompida = true; break; }
+              const tentativa = new Map(escolhida);
+              tentativa.set(i, par!);
+              const assinatura = chaveDe(tentativa);
+              if (vistos.has(assinatura)) continue;
+              vistos.add(assinatura);
+              const r = await avaliar(tentativa);
+              if (r?.operacoes) proximos.push(r);
+            }
+            if (interrompida) break;
+          }
+          if (interrompida) break;
+        }
+        fronteira = manterDiversos(proximos);
+        progresso({ fase: `Expandindo conjuntos com ${tamanho} estratégias`, feitas: N - tamanho + 1, total: N - 2 });
       }
     }
 
