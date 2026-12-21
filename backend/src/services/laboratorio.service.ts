@@ -1106,7 +1106,15 @@ export async function previaSinais(agora = new Date()) {
     if (!lista.length) continue;
     // Decididas no último fechamento já processado: valem para o próximo pregão
     if (cv.processadoAte && cv.processadoAte >= ultimoPregaoFechado(agora)) {
-      for (const e of lista) for (const o of e.memoria?.pendentes ?? []) confirmados.push(sinal(cv, e.id, o));
+      for (const e of lista) {
+        const permitidos = e.ativosCompra === null ? null : new Set(e.ativosCompra.map((t) => t.toUpperCase()));
+        for (const o of e.memoria?.pendentes ?? []) {
+          // A restrição pode ter sido alterada depois que a ordem foi decidida. Não mostre compras
+          // antigas que já não são autorizadas; ordens de venda continuam válidas.
+          if (o.tipo === 'COMPRA' && permitidos !== null && !permitidos.has(o.ticker.toUpperCase())) continue;
+          confirmados.push(sinal(cv, e.id, o));
+        }
+      }
     }
     if (!pregaoAberto || (cv.processadoAte && cv.processadoAte >= hoje)) continue;
     for (const e of lista) [...definicao(e.tipo).tickers(e.parametros), ...(e.ativosCompra ?? [])].forEach((t) => usados.add(t));

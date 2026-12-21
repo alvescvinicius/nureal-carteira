@@ -350,7 +350,10 @@ export function executarEstrategias(a: {
         rendimentoCdi: (de) => cdiRef.fator(de, d) - 1,
         rendimentoCdiEntre: (de, ate) => cdiRef.fator(de, ate <= d ? ate : d) - 1,
       };
-      e.mem.pendentes.push(...decidirComVendas(e.definicao, ctx, params, e.mem.estado));
+      const decididas = decidirComVendas(e.definicao, ctx, params, e.mem.estado);
+      e.mem.pendentes.push(...decididas.filter((o) =>
+        o.tipo !== 'COMPRA' || e.ativosCompra === null || e.ativosCompra.has(o.ticker.toUpperCase()),
+      ));
     }
     processadoAte = d;
     diasProcessados++;
