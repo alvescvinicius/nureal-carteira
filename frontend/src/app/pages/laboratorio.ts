@@ -2,7 +2,7 @@ import { recurso } from '../core/atualizacao';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { msgErro } from '../core/api.service';
-import { BacktestAnual, CenarioResumo, Estrategia, LAB, LaboratorioService, Ranking, resumoParametros, ROTULO_EVIDENCIA, TipoEstrategia } from '../core/laboratorio';
+import { BacktestAnual, CenarioResumo, Estrategia, LAB, LaboratorioService, Ranking, resumoParametros, ROTULO_EVIDENCIA, ROTULO_PAPEL_ESTRATEGIA, TipoEstrategia } from '../core/laboratorio';
 import { NOME_PERIODO, Opcao, PERIODO_PADRAO, PERIODOS_TELA, PeriodoTela } from '../core/periodo';
 import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../ui/estado.component';
@@ -89,7 +89,7 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
                 <li [class.desligada]="s.ativa === false"><button class="item estr" type="button" (click)="acoes.set(s)">
                   <span class="t"><span class="codigo">E{{ s.id }}</span>{{ s.nome }}</span>
                   <span class="x">{{ s.ativa === false ? 'desativada' : usos(s) ? (usos(s) | plural: 'cenário' : 'cenários') : 'sem uso' }}</span>
-                  <span class="s" style="grid-column: 1 / -1"><b>{{ tipoDe(s.tipo)?.nome ?? s.tipo }}</b>@if (tipoDe(s.tipo)?.evidencia; as ev) { <span class="selo-evidencia" [class]="'ev-' + ev.nivel" [title]="ev.resumo">{{ rotuloEvidencia[ev.nivel] }}</span> } · {{ resumo(s) }}</span>
+                  <span class="s" style="grid-column: 1 / -1"><b>{{ tipoDe(s.tipo)?.nome ?? s.tipo }}</b>@if (tipoDe(s.tipo); as t) { <span class="selo-evidencia">{{ rotuloPapel[t.papel] }}</span> }@if (tipoDe(s.tipo)?.evidencia; as ev) { <span class="selo-evidencia" [class]="'ev-' + ev.nivel" [title]="ev.resumo">{{ rotuloEvidencia[ev.nivel] }}</span> } · {{ resumo(s) }}</span>
                   @if (s.cenarios?.length) { <span class="s nomes" style="grid-column: 1 / -1">{{ nomesCenarios(s) }}</span> }
                 </button></li>
               } @empty { <li class="sem-nada">Nenhuma estratégia ainda.<br /><button class="btn btn-primario" type="button" (click)="novaEstrategia()">Criar estratégia</button></li> }
@@ -171,11 +171,11 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
           <div class="campo" style="flex: 1 1 100%"><label for="e-nome">Nome</label><input id="e-nome" type="text" [value]="ne().nome" #en (input)="setNe('nome', en.value)" /></div>
           <div class="campo" style="flex: 1 1 100%"><label for="e-tipo">Tipo</label>
             <select id="e-tipo" #et (change)="escolherTipo(et.value)" [disabled]="!!edicao()">
-              @for (t of tipos.value() ?? []; track t.tipo) { <option [value]="t.tipo" [selected]="ne().tipo === t.tipo">{{ t.nome }}</option> }
+              @for (g of tiposAgrupados(); track g.papel) { <optgroup [label]="g.rotulo">@for (t of g.itens; track t.tipo) { <option [value]="t.tipo" [selected]="ne().tipo === t.tipo">{{ t.nome }}</option> }</optgroup> }
             </select></div>
         </div>
         @if (tipoAtual(); as t) {
-          <p class="pequeno suave" style="margin-top: 8px">{{ t.descricao }}</p>
+          <p class="pequeno suave" style="margin-top: 8px"><b>{{ rotuloPapel[t.papel] }}.</b> {{ t.descricao }}</p>
           @if (t.evidencia; as ev) {
             <div class="caixa-evidencia" [class]="'ev-' + ev.nivel">
               <b>{{ rotuloEvidencia[ev.nivel] }}.</b> {{ ev.resumo }}
@@ -234,6 +234,10 @@ export class LaboratorioPage {
   protected readonly cenarios = recurso<CenarioResumo[]>(() => `${LAB}/carteiras`);
   protected readonly estrategias = recurso<Estrategia[]>(() => `${LAB}/estrategias`);
   protected readonly tipos = recurso<TipoEstrategia[]>(() => `${LAB}/estrategias/tipos`);
+  protected readonly rotuloPapel = ROTULO_PAPEL_ESTRATEGIA;
+  protected readonly tiposAgrupados = computed(() => (['COMPRA', 'VENDA', 'COMPRA_E_VENDA', 'GESTAO', 'APORTE'] as const).map((papel) => ({
+    papel, rotulo: ROTULO_PAPEL_ESTRATEGIA[papel], itens: (this.tipos.value() ?? []).filter((t) => t.papel === papel),
+  })).filter((g) => g.itens.length));
   protected readonly rotuloEvidencia = ROTULO_EVIDENCIA;
   protected readonly cls = sinalClasse;
   protected readonly hoje = hojeISO();

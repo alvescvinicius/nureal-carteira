@@ -485,7 +485,7 @@ export class BacktestComponent {
   );
   /** Estratégias salvas que o combinador pode juntar. */
   protected readonly combinaveis = computed<EstrategiaCombinavel[]>(() =>
-    (this.estrategias.value() ?? []).filter((e) => e.atual).map((e) => ({ versaoId: e.atual!.id, id: e.id, nome: e.nome, nomeTipo: this.tipoDe(e.tipo)?.nome ?? e.tipo, ativa: e.ativa !== false })),
+    (this.estrategias.value() ?? []).filter((e) => e.atual).map((e) => ({ versaoId: e.atual!.id, id: e.id, nome: e.nome, nomeTipo: this.tipoDe(e.tipo)?.nome ?? e.tipo, papel: this.tipoDe(e.tipo)?.papel ?? 'GESTAO', ativa: e.ativa !== false })),
   );
   protected readonly cartoes = computed(() => {
     const noCenario = new Set(this.idsCenario());
@@ -788,8 +788,14 @@ export class BacktestComponent {
       return `"${n.nome.trim()}" criada e incluída na simulação.`;
     });
   }
-  protected usarOtimizada(o: { tipo: string; nome: string; parametros: Params }) {
+  protected usarOtimizada(o: { tipo: string; nome: string; parametros: Params; regras?: { tipo: string; nomeTipo: string; parametros: Params }[] }) {
     return this.gravar(async () => {
+      if (o.regras?.length) {
+        for (const r of o.regras) await this.criarETrazer({
+          nome: `${r.tipo === o.regras[0].tipo ? 'Compra' : 'Venda'} otimizada · ${r.nomeTipo}`.slice(0, 120), tipo: r.tipo, parametros: r.parametros,
+        });
+        return `Par de compra e venda criado e incluído na simulação.`;
+      }
       await this.criarETrazer(o);
       return `"${o.nome}" criada e incluída na simulação.`;
     });

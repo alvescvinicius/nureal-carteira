@@ -5,7 +5,7 @@ import { calcularCarteira } from '../domain/carteira';
 import type { Movimentacao } from '../domain/types';
 import { ObsCdi } from '../domain/cdi';
 import { ConfigFatia, Fatia, LIVRE, reproduzirFatiado, validarFatias } from '../domain/fatias';
-import { definicao, ESTRATEGIAS, executarEstrategias, MemoriaExecucao, pregoesAntes } from '../domain/estrategias';
+import { definicao, ESTRATEGIAS, executarEstrategias, MemoriaExecucao, papelEstrategia, pregoesAntes } from '../domain/estrategias';
 import {
   amostrar, caixaParaCompra, diasBase, evolucaoAtivos, calcularCotas, calcularMetricas, comPontoDePartida, criarIndiceCdi, diasUteis,
   diaUtilAnterior, Livro, Metricas, OperacaoVirtual, ordenarOps, PontoCota, INDICES, janelasRentabilidade, rebasear, rentabilidadeMensal,
@@ -289,7 +289,7 @@ export function explicarEstrategia(tipo: string, parametros: unknown) {
 
 export function tiposEstrategia() {
   return ESTRATEGIAS.map((e) => ({
-    tipo: e.tipo, nome: e.nome, descricao: e.descricao, padrao: e.padrao, campos: e.campos,
+    tipo: e.tipo, nome: e.nome, descricao: e.descricao, padrao: e.padrao, campos: e.campos, papel: papelEstrategia(e.tipo),
     evidencia: e.evidencia ?? null, otimizacao: e.otimizacao ?? null,
   }));
 }

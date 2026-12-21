@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { TIPOS_OP_VIRTUAL } from '../domain/laboratorio';
 import { BUSCA, CONFIG_BACKTEST, FATIA } from '../domain/backtest';
+import { TIPOS_OTIMIZAVEIS } from '../domain/estrategias';
 import * as lab from '../services/laboratorio.service';
 import * as bt from '../services/backtest.service';
 import { validar } from './http';
@@ -280,7 +281,7 @@ laboratorioRoutes.post('/otimizar', async (req, res) => {
   const b = validar(
     z.object({
       config: configBacktest,
-      tipos: z.array(z.string()).min(1).max(10),
+      tipos: z.array(z.string()).min(1).max(TIPOS_OTIMIZAVEIS.length),
       ativos: z.array(z.string().trim().toUpperCase().min(2).max(20)).min(1).max(10),
       maximoPorTipo: z.number().int().min(10).max(1000).optional(),
     }),

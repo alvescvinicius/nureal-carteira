@@ -11,7 +11,7 @@ import { calcularIR } from '../domain/imposto';
 import type { Ativo, Movimentacao } from '../domain/types';
 import { ConfigFatia, Fatia, LIVRE, reproduzirFatiado, validarFatias } from '../domain/fatias';
 import {
-  ajustarUmAUm, camposOtimizaveis, comAtivos, comEventosDaSerie, definicao, DefinicaoEstrategia, Dimensao, executarEstrategias, gerarCombinacoes, TIPOS_OTIMIZAVEIS,
+  ajustarUmAUm, camposOtimizaveis, comAtivos, comEventosDaSerie, definicao, DefinicaoEstrategia, Dimensao, executarEstrategias, gerarCombinacoes, papelEstrategia, TIPOS_OTIMIZAVEIS,
   valoresDoCampo,
 } from '../domain/estrategias';
 import {
@@ -581,16 +581,19 @@ export async function otimizar(p: PedidoOtimizacao) {
   type Resultado = {
     tipo: string; nomeTipo: string; parametros: Record<string, unknown>; indices: Record<string, number>;
     rentabilidade: number; h1: number; h2: number; drawdown: number; operacoes: number; vizinhos: number | null; robusta: boolean;
+    regras?: { tipo: string; nomeTipo: string; parametros: Record<string, unknown> }[];
     /** Melhor ponto achado pelo ajuste um a um (cada parâmetro testado em toda a faixa, um por vez). */
     ajustada?: boolean;
   };
   const resultados: Resultado[] = [];
+  const tiposOtimizados = p.tipos.filter((t) => TIPOS_OTIMIZAVEIS.includes(t));
+  const tiposConcluidos = new Set<string>();
   let simulacoes = 0;
   const t0 = Date.now();
   const tempoAcabou = () => Date.now() - t0 > BUSCA.limiteOtimizadorMs;
   let interrompida = false;
   let ajustes = 0;
-  for (const tipo of p.tipos.filter((t) => TIPOS_OTIMIZAVEIS.includes(t))) {
+  for (const tipo of tiposOtimizados) {
     const d = definicao(tipo);
     let base: Record<string, unknown> = { ...(d.padrao as Record<string, unknown>) };
     if ('alocacao' in base) base.alocacao = ativosAlvo.map((t) => ({ ticker: t, percentual: Math.floor((100 / ativosAlvo.length) * 100) / 100 }));
@@ -618,7 +621,7 @@ export async function otimizar(p: PedidoOtimizacao) {
         x = {
           tipo, nomeTipo: d.nome, parametros: d.schema.parse(parametros) as Record<string, unknown>, indices,
           rentabilidade: m.rentabilidade, h1: h.h1, h2: h.h2, drawdown: m.drawdownMaximo, operacoes: r.novas.length, vizinhos: null,
-          robusta: h.h1 >= hSem.h1 - 1e-9 && h.h2 >= hSem.h2 - 1e-9 && r.novas.length > 0 && m.rentabilidade > mSem.rentabilidade,
+          robusta: h.h1 >= hSem.h1 - 1e-9 && h.h2 >= hSem.h2 - 1e-9 && m.drawdownMaximo <= mSem.drawdownMaximo + 1e-9 && r.novas.length > 0 && m.rentabilidade > mSem.rentabilidade,
         };
         doTipo.push(x);
       }
@@ -679,13 +682,54 @@ export async function otimizar(p: PedidoOtimizacao) {
       x.vizinhos = viz.length ? viz.reduce((a, b) => a + b, 0) / viz.length : null;
     }
     resultados.push(...doTipo);
+    tiposConcluidos.add(tipo);
     if (interrompida) break;
   }
-  if (interrompida) prep.avisos.push(`A busca parou depois de ${Math.round(BUSCA.limiteOtimizadorMs / 60000)} minutos, com ${simulacoes} simulações; escolha menos tipos para testar tudo.`);
-  resultados.sort((a, b) => b.rentabilidade - a.rentabilidade);
-  // Recomendação: entre as robustas, a de melhor média com os vizinhos (menos chance de ser sorte)
+  // Além de medir cada regra isolada, testa pares de entrada e saída juntos. Para manter a busca rápida,
+  // combina até três configurações promissoras de cada lado; a carteira e o caixa são compartilhados no motor.
+  if (!interrompida) {
+    const entradas = p.tipos.filter((t) => TIPOS_OTIMIZAVEIS.includes(t) && papelEstrategia(t) === 'COMPRA');
+    const saidas = p.tipos.filter((t) => TIPOS_OTIMIZAVEIS.includes(t) && papelEstrategia(t) === 'VENDA');
+    const candidatasDoTipo = (tipo: string) => resultados.filter((x) => x.tipo === tipo)
+      .sort((a, b) => Number(b.robusta) - Number(a.robusta) || b.h1 - a.h1 || b.rentabilidade - a.rentabilidade).slice(0, 3);
+    for (const entrada of entradas) for (const saida of saidas) {
+      const configsEntrada = candidatasDoTipo(entrada), configsSaida = candidatasDoTipo(saida);
+      for (const cEntrada of configsEntrada) for (const cSaida of configsSaida) {
+        if (tempoAcabou()) { interrompida = true; break; }
+        const r = sim.rodar([
+          { definicao: definicao(entrada), parametros: cEntrada.parametros },
+          { definicao: definicao(saida), parametros: cSaida.parametros },
+        ]);
+        simulacoes++;
+        const ops = [...r.operacoes, ...r.novas];
+        const pontos = aplicarImpostoEstimado(serie(ops), ops, prep.ativos);
+        const m = calcularMetricas(pontos, prep.base.cdi100);
+        if (!m) continue;
+        const h = metade(pontos);
+        const nomeEntrada = definicao(entrada).nome;
+        const nomeSaida = definicao(saida).nome;
+        resultados.push({
+          tipo: 'PAR_COMPRA_VENDA', nomeTipo: `${nomeEntrada} + ${nomeSaida}`, parametros: {}, indices: {},
+          regras: [
+            { tipo: entrada, nomeTipo: nomeEntrada, parametros: cEntrada.parametros },
+            { tipo: saida, nomeTipo: nomeSaida, parametros: cSaida.parametros },
+          ],
+          rentabilidade: m.rentabilidade, h1: h.h1, h2: h.h2, drawdown: m.drawdownMaximo, operacoes: r.novas.length, vizinhos: null,
+          robusta: h.h1 >= hSem.h1 - 1e-9 && h.h2 >= hSem.h2 - 1e-9 && m.drawdownMaximo <= mSem.drawdownMaximo + 1e-9 && r.novas.length > 0 && m.rentabilidade > mSem.rentabilidade,
+        });
+      }
+      if (interrompida) break;
+    }
+    if (entradas.length && saidas.length) prep.avisos.push('Os pares usam até três configurações promissoras de cada lado. Para refinar os parâmetros em conjunto, leve o par ao cenário e use o Combinador.');
+  }
+  if (interrompida) {
+    const faltamTipos = tiposOtimizados.filter((t) => !tiposConcluidos.has(t)).map((t) => definicao(t).nome);
+    prep.avisos.push(`A busca atingiu ${Math.round(BUSCA.limiteOtimizadorMs / 60000)} minutos após ${simulacoes} simulações. ${faltamTipos.length ? `Tipos ainda não avaliados: ${faltamTipos.join(', ')}.` : 'Os tipos individuais terminaram; alguns pares podem ter ficado pendentes.'}`);
+  }
+  resultados.sort((a, b) => Number(b.robusta) - Number(a.robusta) || b.h2 - a.h2 || b.rentabilidade - a.rentabilidade);
+  // A prova fora da amostra decide a recomendação; retorno total não deve escolher quem acabou de ser testado.
   const robustas = resultados.filter((x) => x.robusta);
-  const recomendada = [...robustas].sort((a, b) => (b.vizinhos ?? b.rentabilidade) - (a.vizinhos ?? a.rentabilidade))[0] ?? null;
+  const recomendada = [...robustas].sort((a, b) => b.h2 - a.h2 || b.rentabilidade - a.rentabilidade || b.drawdown - a.drawdown)[0] ?? null;
   const limpar = (x: (typeof resultados)[number]) => ({ ...x, indices: undefined });
   return {
     inicio, fim: sem[sem.length - 1].data, meio, simulacoes, ativos: ativosAlvo,
@@ -828,7 +872,7 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
         parametros: Object.fromEntries(lista.filter(([i, par]) => JSON.stringify(par) !== JSON.stringify(estrategias[i].salvos)).map(([i, par]) => [estrategias[i].versaoId, par])),
         valorMinimo: cfg.valorMinimo, carencia: cfg.carencia,
         rentabilidade: m.rentabilidade, escolha: pt.escolha, prova: pt.prova, drawdown: m.drawdownMaximo, operacoes: r.novas.length, vizinhos: null,
-        robusta: pt.escolha >= pSem.escolha - 1e-9 && pt.prova >= pSem.prova - 1e-9 && r.novas.length > 0 && m.rentabilidade > mSem.rentabilidade,
+        robusta: pt.escolha >= pSem.escolha - 1e-9 && pt.prova >= pSem.prova - 1e-9 && m.drawdownMaximo <= mSem.drawdownMaximo + 1e-9 && r.novas.length > 0 && m.rentabilidade > mSem.rentabilidade,
       };
     }
     cache.set(k, res);
@@ -1036,16 +1080,15 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
   }
 
   const todas = [...cache.values()].filter((x): x is CombinacaoAvaliada => !!x);
-  // Com parâmetros ajustados a ordem é pelo período de escolha (o de prova é a checagem honesta); sem ajuste, pelo total
-  const ordem = p.ajustarParametros ? (a: CombinacaoAvaliada, b: CombinacaoAvaliada) => b.escolha - a.escolha : (a: CombinacaoAvaliada, b: CombinacaoAvaliada) => b.rentabilidade - a.rentabilidade;
-  todas.sort((a, b) => ordem(a, b) || a.versaoIds.length - b.versaoIds.length || Number(!!b.ajustada) - Number(!!a.ajustada));
+  // Exibe primeiro combinações robustas, ordenadas pela prova; o período total só desempata.
+  todas.sort((a, b) => Number(b.robusta) - Number(a.robusta) || b.prova - a.prova || b.rentabilidade - a.rentabilidade || a.versaoIds.length - b.versaoIds.length || Number(!!b.ajustada) - Number(!!a.ajustada));
   // Parâmetros diferentes com o mesmo resultado (empate): mostra um só
   const assinatura = (c: CombinacaoAvaliada) => JSON.stringify([[...c.versaoIds].sort((a, b) => a - b), c.rentabilidade, c.escolha, c.prova, c.operacoes, c.valorMinimo, c.carencia]);
   const vistas = new Set<string>();
   const melhores = todas.filter((c) => !vistas.has(assinatura(c)) && vistas.add(assinatura(c))).slice(0, 30);
 
   // Recomendação: a de melhor resultado entre as que bateram o manter na escolha e na prova
-  const recomendada = todas.filter((x) => x.robusta).sort((a, b) => b.rentabilidade - a.rentabilidade)[0] ?? null;
+  const recomendada = todas.filter((x) => x.robusta).sort((a, b) => b.prova - a.prova || b.rentabilidade - a.rentabilidade || b.drawdown - a.drawdown)[0] ?? null;
   if (recomendada && !melhores.includes(recomendada)) melhores.push(recomendada);
 
   // Sensibilidade das melhores com parâmetros trocados: cada parâmetro numérico um passo acima e abaixo

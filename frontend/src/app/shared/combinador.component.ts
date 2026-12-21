@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { msgErro } from '../core/api.service';
-import { CombinacaoTestada, ConfigBacktest, EstadoBusca, LaboratorioService, ResultadoCombinacao, resumoParametros, TipoEstrategia } from '../core/laboratorio';
+import { CombinacaoTestada, ConfigBacktest, EstadoBusca, LaboratorioService, ResultadoCombinacao, resumoParametros, ROTULO_PAPEL_ESTRATEGIA, TipoEstrategia } from '../core/laboratorio';
 import { FORMATOS, sinalClasse } from '../core/formatos';
 
 /** Até quantas estratégias entram de uma vez (2^10 − 1 = 1.023 simulações); o servidor tem o mesmo limite. */
@@ -11,6 +11,7 @@ export interface EstrategiaCombinavel {
   id: number;
   nome: string;
   nomeTipo: string;
+  papel: TipoEstrategia['papel'];
   /** Desligada na tela de Estratégias: fica fora da busca até ser marcada. */
   ativa: boolean;
 }
@@ -40,19 +41,24 @@ export interface CombinacaoEscolhida {
         </div>
       </div>
       <div class="lista-estrategias" role="group" aria-label="Escolha as estratégias para combinar">
-        @for (e of estrategias(); track e.versaoId) {
-          <label class="estrategia-opcao" [class.selecionada]="escolhidas().includes(e.versaoId)"
-            [class.bloqueada]="!escolhidas().includes(e.versaoId) && escolhidas().length >= maximo">
-            <input type="checkbox" [checked]="escolhidas().includes(e.versaoId)"
-              [disabled]="!escolhidas().includes(e.versaoId) && escolhidas().length >= maximo"
-              (change)="alternar(e.versaoId)" [attr.aria-label]="'Incluir E' + e.id + ' ' + e.nome" />
-            <span class="estrategia-dados"><span class="estrategia-nome"><span class="codigo">E{{ e.id }}</span><strong>{{ e.nome }}</strong></span>
-              <span class="estrategia-status">{{ atuais().includes(e.versaoId) ? 'No cenário' : e.ativa ? e.nomeTipo : 'Desativada' }}</span></span>
-            @if (escolhidas().includes(e.versaoId)) { <span class="badge badge-ok">Selecionada</span> }
-          </label>
+        @for (g of gruposEstrategias(); track g.papel) {
+          <section class="grupo-estrategias"><h3>{{ g.rotulo }}</h3>
+            @for (e of g.itens; track e.versaoId) {
+              <label class="estrategia-opcao" [class.selecionada]="escolhidas().includes(e.versaoId)"
+                [class.bloqueada]="!escolhidas().includes(e.versaoId) && escolhidas().length >= maximo">
+                <input type="checkbox" [checked]="escolhidas().includes(e.versaoId)"
+                  [disabled]="!escolhidas().includes(e.versaoId) && escolhidas().length >= maximo"
+                  (change)="alternar(e.versaoId)" [attr.aria-label]="'Incluir E' + e.id + ' ' + e.nome" />
+                <span class="estrategia-dados"><span class="estrategia-nome"><span class="codigo">E{{ e.id }}</span><strong>{{ e.nome }}</strong></span>
+                  <span class="estrategia-status">{{ atuais().includes(e.versaoId) ? 'No cenário' : e.ativa ? e.nomeTipo : 'Desativada' }}</span></span>
+                @if (escolhidas().includes(e.versaoId)) { <span class="badge badge-ok">Selecionada</span> }
+              </label>
+            }
+          </section>
         } @empty { <span class="pequeno suave">Você ainda não tem estratégias salvas.</span> }
       </div>
     </div>
+    <p class="pequeno suave" style="margin: 6px 0 0">As estratégias selecionadas rodam juntas, cada uma seguindo o próprio gatilho. Regras de compra e venda aparecem separadas; regras híbridas e de gestão mantêm seu funcionamento completo.</p>
     @if (config()?.ativos?.length) {
       <p class="pequeno" style="margin-top: 8px">Todas as estratégias operam só em <b>{{ config()!.ativos!.join(', ') }}</b> (os "Ativos para comprar" acima),
         inclusive as de alocação fixa, como 50% DIVO11 + 50% IVVB11.</p>
@@ -90,7 +96,7 @@ export interface CombinacaoEscolhida {
         @if (r.atual; as a) { <div>Combinação que está no cenário hoje: <strong [class]="cls(a.rentabilidade)">{{ a.rentabilidade | pct: true }}</strong>.</div> }
         <div class="pequeno" style="margin-top: 4px">{{ r.simulacoes }} simulações em {{ r.segundos }} s
           @if (r.aplicouAosAtivos) { sobre {{ r.ativos.join(', ') }} } · {{ r.quantasBatem }} renderam mais que manter ·
-          <strong>{{ r.quantasRobustas }} bateram o manter na escolha e na prova</strong>.
+          <strong>{{ r.quantasRobustas }} superaram manter na escolha e na prova, com queda máxima igual ou menor</strong>.
           @if (r.combinacoesParaAjustar) { {{ r.combinacoesAjustadas }} de {{ r.combinacoesParaAjustar }} combinações com todos os parâmetros ajustados um a um. }
           A busca escolhe olhando só até {{ r.corte | dataBr }} (2/3 do período); o que vem depois é a prova, que ela não viu.</div>
         @for (a of r.avisos; track $index) { <div class="pequeno">• {{ a }}</div> }
@@ -108,11 +114,11 @@ export interface CombinacaoEscolhida {
             ({{ pp(m.rentabilidade - r.manter.rentabilidade) }} sobre manter) · escolha {{ m.escolha | pct: true }} · prova {{ m.prova | pct: true }}
             @if (m.vizinhos !== null) { · vizinhos {{ m.vizinhos | pct: true }} }
             · maior queda {{ m.drawdown | pct }} · {{ m.operacoes }} operações.
-            <span class="suave">Entre as que bateram o manter na escolha e na prova, a de melhor resultado. @if (m.vizinhos !== null && m.vizinhos < m.rentabilidade - 0.03) { <strong>Atenção: com os parâmetros vizinhos o resultado cai bastante; é sensível.</strong> }</span>
+            <span class="suave">Entre as robustas, esta teve o maior retorno na prova. As robustas também limitam a queda máxima ao nível de manter. @if (m.vizinhos !== null && m.vizinhos < m.rentabilidade - 0.03) { <strong>Atenção: com os parâmetros vizinhos o resultado cai bastante; é sensível.</strong> }</span>
           </p>
         </div>
       } @else {
-        <div class="aviso aviso-alerta" style="margin-top: 10px">Nenhuma combinação bateu o manter na escolha e na prova.
+        <div class="aviso aviso-alerta" style="margin-top: 10px">Nenhuma combinação bateu o manter na escolha e na prova sem exceder a queda máxima de manter.
           @if (r.quantasBatem) { Algumas renderam mais no total, mas só numa das partes do período. }
           Para esta partida e período, <strong>manter parado foi o melhor</strong>.</div>
       }
@@ -145,7 +151,7 @@ export interface CombinacaoEscolhida {
         Cada linha é um grupo de estratégias rodando juntas desde o início, sobre o mesmo ponto de partida. "Escolha" = 2/3 iniciais do período,
         onde a busca compara; "Prova" = 1/3 final, que ela não usou para escolher. Em verde = rendeu mais que manter naquela parte.
         "Vizinhos" = média com cada parâmetro um passo acima ou abaixo: muito abaixo do resultado = combinação sensível, que acertou por pouco.
-        A ordem, com parâmetros ajustados, é pela escolha. Com "valor mínimo e dias", as melhores combinações são refeitas com cada valor mínimo
+        Uma combinação robusta rende pelo menos tanto quanto manter nas duas janelas, supera manter no período total e não tem queda máxima maior que manter. As robustas aparecem primeiro, ordenadas pelo resultado na prova; o retorno total desempata. A busca dos parâmetros é feita na janela de escolha. Com "valor mínimo e dias", as melhores combinações são refeitas com cada valor mínimo
         por operação (R$ 0 a R$ 2.000) e carência das vendas (0 a 30 dias); custo por operação e % do CDI do caixa não entram, porque são fatos da corretora. As fatias do cenário não entram na busca (todas dividem a carteira). "Usar" coloca a combinação na simulação
         acima e abre "Aplicar ao cenário"; nada muda no cenário até você confirmar. Resultados só de preço, sem proventos e IR.
       </details>
@@ -154,7 +160,9 @@ export interface CombinacaoEscolhida {
   styles: `
     .selecao-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
     .selecao-acoes { margin: 0; gap: 6px; }
-    .lista-estrategias { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; max-height: 360px; overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
+    .lista-estrategias { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 420px; overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
+    .grupo-estrategias { min-width: 0; }
+    .grupo-estrategias h3 { margin: 2px 0 5px; font-size: 12px; color: var(--cor-texto-suave); }
     .estrategia-opcao { display: flex; align-items: center; gap: 10px; min-height: 56px; min-width: 0; padding: 8px 10px; border: 1px solid var(--cor-borda); border-radius: 10px; background: var(--cor-superficie); cursor: pointer; }
     .estrategia-opcao.selecionada { border-color: var(--cor-acao); background: var(--cor-recomendado-fundo); }
     .estrategia-opcao.bloqueada { opacity: .55; }
@@ -163,7 +171,7 @@ export interface CombinacaoEscolhida {
     .estrategia-nome { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
     .estrategia-nome strong { overflow-wrap: anywhere; line-height: 1.2; }
     .estrategia-status { color: var(--cor-texto-suave); font-size: 11px; }
-    @media (max-width: 600px) { .lista-estrategias { grid-template-columns: 1fr; max-height: 330px; } .estrategia-opcao { min-height: 60px; } }
+    @media (max-width: 600px) { .lista-estrategias { grid-template-columns: 1fr; max-height: 420px; } .estrategia-opcao { min-height: 60px; } }
     .estr-card { border: 1px solid var(--cor-borda); border-radius: var(--raio); padding: 10px 12px; margin-top: 10px; }
     .estr-card.recomendada { border-color: var(--cor-acao); background: var(--cor-recomendado-fundo); }
     .estr-topo { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
@@ -181,6 +189,9 @@ export class CombinadorComponent {
   /** Estratégias ativas no cenário hoje (entram primeiro e servem de comparação). */
   readonly atuais = input<number[]>([]);
   readonly tipos = input<TipoEstrategia[]>([]);
+  protected readonly gruposEstrategias = computed(() => (['COMPRA', 'VENDA', 'COMPRA_E_VENDA', 'GESTAO', 'APORTE'] as const).map((papel) => ({
+    papel, rotulo: ROTULO_PAPEL_ESTRATEGIA[papel], itens: this.estrategias().filter((e) => e.papel === papel),
+  })).filter((g) => g.itens.length));
   readonly escolher = output<CombinacaoEscolhida>();
 
   protected readonly maximo = MAXIMO;

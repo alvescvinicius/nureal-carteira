@@ -31,6 +31,22 @@ export const ESTRATEGIAS: DefinicaoEstrategia<any>[] = [ // eslint-disable-line 
   tendenciaMeses, momentoDuplo, volCarteira, paridadeRisco, momentoAcelerado,
 ];
 
+/** Papel principal para organizar regras e formar pares de entrada/saída no Laboratório. */
+export type PapelEstrategia = 'COMPRA' | 'VENDA' | 'COMPRA_E_VENDA' | 'GESTAO' | 'APORTE';
+const PAPEIS: Record<string, PapelEstrategia> = {
+  BUY_AND_HOLD: 'GESTAO', REBALANCEAMENTO: 'GESTAO', COMPRA_EM_QUEDAS: 'COMPRA',
+  FORCA_MOVIMENTO: 'COMPRA_E_VENDA', VENDA_ESCALONADA: 'COMPRA_E_VENDA', REALIZAR_ACIMA_CDI: 'VENDA',
+  SEGUIR_TENDENCIA: 'COMPRA_E_VENDA', APORTES: 'APORTE', MEDIA_MOVEL: 'COMPRA_E_VENDA',
+  MOMENTO_ABSOLUTO: 'COMPRA_E_VENDA', ROTACAO_MOMENTO: 'GESTAO', VOLATILIDADE_ALVO: 'GESTAO',
+  IFR_CURTO: 'COMPRA_E_VENDA', ESTACIONAR_CAIXA: 'GESTAO', TENDENCIA_MESES: 'GESTAO',
+  MOMENTO_DUPLO: 'GESTAO', VOL_ALVO_CARTEIRA: 'GESTAO', PARIDADE_RISCO: 'GESTAO', MOMENTO_ACELERADO: 'GESTAO',
+};
+export const papelEstrategia = (tipo: string): PapelEstrategia => {
+  const papel = PAPEIS[tipo];
+  if (!papel) throw Object.assign(new Error(`Papel não definido para a estratégia ${tipo}.`), { status: 500 });
+  return papel;
+};
+
 export function definicao(tipo: string): DefinicaoEstrategia<unknown> {
   const d = ESTRATEGIAS.find((e) => e.tipo === tipo);
   if (!d) throw Object.assign(new Error(`Estratégia desconhecida: ${tipo}`), { status: 400 });

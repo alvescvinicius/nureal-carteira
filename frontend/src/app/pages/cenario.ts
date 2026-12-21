@@ -2,7 +2,7 @@ import { recurso } from '../core/atualizacao';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { msgErro } from '../core/api.service';
-import { Campo, DetalheCenario, Estrategia, EstrategiaNoCenario, LAB, LaboratorioService, LimiteCompra, OperacaoVirtual, Proposta, Rentabilidade, resumoParametros, TipoEstrategia, TipoOpVirtual } from '../core/laboratorio';
+import { Campo, DetalheCenario, Estrategia, EstrategiaNoCenario, LAB, LaboratorioService, LimiteCompra, OperacaoVirtual, Proposta, Rentabilidade, resumoParametros, ROTULO_PAPEL_ESTRATEGIA, TipoEstrategia, TipoOpVirtual } from '../core/laboratorio';
 import { comprarPorValor, ModoCompra, MODOS_COMPRA, numero } from '../core/compra';
 import { baseDoPeriodo, NOME_PERIODO, Opcao, PERIODO_PADRAO, PERIODOS_TELA, PeriodoTela } from '../core/periodo';
 import { AcaoTela, TelaService } from '../core/tela.service';
@@ -409,11 +409,11 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
               <div class="campo"><label for="ne-nome">Nome</label><input id="ne-nome" type="text" placeholder="ex.: Escalonada IVVB11" [value]="criar().nome" #nn (input)="criar.set({ ...criar(), nome: nn.value })" /></div>
               <div class="campo"><label for="ne-tipo">Tipo</label>
                 <select id="ne-tipo" #nt (change)="escolherTipo(nt.value)">
-                  @for (t of tipos.value() ?? []; track t.tipo) { <option [value]="t.tipo" [selected]="criar().tipo === t.tipo">{{ t.nome }}</option> }
+                  @for (g of tiposAgrupados(); track g.papel) { <optgroup [label]="g.rotulo">@for (t of g.itens; track t.tipo) { <option [value]="t.tipo" [selected]="criar().tipo === t.tipo">{{ t.nome }}</option> }</optgroup> }
                 </select></div>
             </div>
             @if (tipoCriar(); as t) {
-              <p class="pequeno suave" style="margin-top: 8px">{{ t.descricao }}</p>
+              <p class="pequeno suave" style="margin-top: 8px"><b>{{ rotuloPapel[t.papel] }}.</b> {{ t.descricao }}</p>
               <p class="pequeno suave">Configure os ativos que a estratégia pode comprar. Os demais ativos continuam disponíveis às regras de venda. Os outros parâmetros ficam no Backtest.</p>
               <app-parametros [campos]="camposAtivos(t.campos)" [(valor)]="paramsCriar" />
             }
@@ -706,6 +706,10 @@ export class CenarioPage {
   });
 
   protected readonly tipos = recurso<TipoEstrategia[]>(() => `${LAB}/estrategias/tipos`);
+  protected readonly rotuloPapel = ROTULO_PAPEL_ESTRATEGIA;
+  protected readonly tiposAgrupados = computed(() => (['COMPRA', 'VENDA', 'COMPRA_E_VENDA', 'GESTAO', 'APORTE'] as const).map((papel) => ({
+    papel, rotulo: ROTULO_PAPEL_ESTRATEGIA[papel], itens: (this.tipos.value() ?? []).filter((t) => t.papel === papel),
+  })).filter((g) => g.itens.length));
   protected readonly modosAdicionar: Opcao<'existente' | 'nova'>[] = [{ id: 'existente', rotulo: 'Das minhas' }, { id: 'nova', rotulo: 'Criar nova' }];
   protected readonly modoAdicionar = signal<'existente' | 'nova'>('existente');
   protected readonly erroEstr = signal<string | null>(null);

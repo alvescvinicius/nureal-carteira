@@ -42,6 +42,7 @@ export interface Evidencia {
 
 export interface TipoEstrategia {
   tipo: string;
+  papel: 'COMPRA' | 'VENDA' | 'COMPRA_E_VENDA' | 'GESTAO' | 'APORTE';
   nome: string;
   descricao: string;
   padrao: Record<string, unknown>;
@@ -51,6 +52,10 @@ export interface TipoEstrategia {
   /** Aparece no otimizador; `marcada` = já vem escolhida. */
   otimizacao?: { rotulo: string; marcada: boolean } | null;
 }
+
+export const ROTULO_PAPEL_ESTRATEGIA: Record<TipoEstrategia['papel'], string> = {
+  COMPRA: 'Compra', VENDA: 'Venda/saída', COMPRA_E_VENDA: 'Compra e venda', GESTAO: 'Gestão', APORTE: 'Aportes',
+};
 
 export const ROTULO_EVIDENCIA: Record<Evidencia['nivel'], string> = {
   FORTE: 'Evidência forte',
@@ -475,6 +480,7 @@ export interface CandidataOtimizacao {
   tipo: string;
   nomeTipo: string;
   parametros: Record<string, unknown>;
+  regras?: { tipo: string; nomeTipo: string; parametros: Record<string, unknown> }[];
   rentabilidade: number;
   h1: number;
   h2: number;
