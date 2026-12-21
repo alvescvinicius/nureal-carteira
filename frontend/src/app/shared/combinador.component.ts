@@ -31,16 +31,26 @@ export interface CombinacaoEscolhida {
   selector: 'app-combinador',
   imports: [...FORMATOS],
   template: `
-    <div class="campo"><label>Estratégias que entram nas combinações</label>
-      <div class="chips">
-        @for (e of estrategias(); track e.versaoId) {
-          <button class="chip" type="button" [class.ativo]="escolhidas().includes(e.versaoId)" (click)="alternar(e.versaoId)"
-            [disabled]="!escolhidas().includes(e.versaoId) && escolhidas().length >= maximo">E{{ e.id }} {{ e.nome }}</button>
-        } @empty { <span class="pequeno suave">Você ainda não tem estratégias salvas.</span> }
+    <div class="campo seletor-estrategias">
+      <div class="selecao-cab">
+        <div><strong>Estratégias da busca</strong><div class="pequeno suave">{{ escolhidas().length }} de {{ maximo }} selecionadas · {{ combinacoes() }} combinações</div></div>
+        <div class="acoes selecao-acoes">
+          <button class="btn btn-mini" type="button" (click)="marcarTodas()" [disabled]="estrategias().length <= escolhidas().length">Marcar até {{ maximo }}</button>
+          <button class="btn btn-mini" type="button" (click)="limparSelecao()" [disabled]="!escolhidas().length">Limpar</button>
+        </div>
       </div>
-      <div class="pequeno suave" style="margin-top: 4px">
-        {{ escolhidas().length }} de no máximo {{ maximo }} · {{ combinacoes() }} combinações a testar.
-        @if (estrategias().length > 1) { <button class="btn-link pequeno" type="button" (click)="marcarTodas()">Marcar {{ estrategias().length > maximo ? 'as ' + maximo + ' primeiras' : 'todas' }}</button> }
+      <div class="lista-estrategias" role="group" aria-label="Escolha as estratégias para combinar">
+        @for (e of estrategias(); track e.versaoId) {
+          <label class="estrategia-opcao" [class.selecionada]="escolhidas().includes(e.versaoId)"
+            [class.bloqueada]="!escolhidas().includes(e.versaoId) && escolhidas().length >= maximo">
+            <input type="checkbox" [checked]="escolhidas().includes(e.versaoId)"
+              [disabled]="!escolhidas().includes(e.versaoId) && escolhidas().length >= maximo"
+              (change)="alternar(e.versaoId)" [attr.aria-label]="'Incluir E' + e.id + ' ' + e.nome" />
+            <span class="estrategia-dados"><span class="estrategia-nome"><span class="codigo">E{{ e.id }}</span><strong>{{ e.nome }}</strong></span>
+              <span class="estrategia-status">{{ atuais().includes(e.versaoId) ? 'No cenário' : e.ativa ? e.nomeTipo : 'Desativada' }}</span></span>
+            @if (escolhidas().includes(e.versaoId)) { <span class="badge badge-ok">Selecionada</span> }
+          </label>
+        } @empty { <span class="pequeno suave">Você ainda não tem estratégias salvas.</span> }
       </div>
     </div>
     @if (config()?.ativos?.length) {
@@ -141,6 +151,18 @@ export interface CombinacaoEscolhida {
     }
   `,
   styles: `
+    .selecao-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .selecao-acoes { margin: 0; gap: 6px; }
+    .lista-estrategias { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; max-height: 360px; overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
+    .estrategia-opcao { display: flex; align-items: center; gap: 10px; min-height: 56px; min-width: 0; padding: 8px 10px; border: 1px solid var(--cor-borda); border-radius: 10px; background: var(--cor-superficie); cursor: pointer; }
+    .estrategia-opcao.selecionada { border-color: var(--cor-acao); background: var(--cor-recomendado-fundo); }
+    .estrategia-opcao.bloqueada { opacity: .55; }
+    .estrategia-opcao input { flex: none; width: 20px; height: 20px; margin: 0; }
+    .estrategia-dados { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+    .estrategia-nome { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+    .estrategia-nome strong { overflow-wrap: anywhere; line-height: 1.2; }
+    .estrategia-status { color: var(--cor-texto-suave); font-size: 11px; }
+    @media (max-width: 600px) { .lista-estrategias { grid-template-columns: 1fr; max-height: 330px; } .estrategia-opcao { min-height: 60px; } }
     .estr-card { border: 1px solid var(--cor-borda); border-radius: var(--raio); padding: 10px 12px; margin-top: 10px; }
     .estr-card.recomendada { border-color: var(--cor-acao); background: var(--cor-recomendado-fundo); }
     .estr-topo { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
@@ -204,6 +226,9 @@ export class CombinadorComponent {
   }
   protected marcarTodas() {
     this.marcadas.set(this.estrategias().map((e) => e.versaoId).slice(0, MAXIMO));
+  }
+  protected limparSelecao() {
+    this.marcadas.set([]);
   }
   protected pp(x: number) {
     return `${x >= 0 ? '+' : ''}${(x * 100).toFixed(2).replace('.', ',')} p.p.`;
