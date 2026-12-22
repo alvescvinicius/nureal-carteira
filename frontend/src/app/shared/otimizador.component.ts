@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, input, linkedSignal, output, signal, untracked } from '@angular/core';
-import { msgErro } from '../core/api.service';
-import { CandidataOtimizacao, ConfigBacktest, LaboratorioService, ResultadoOtimizacao, resumoParametros, ROTULO_PAPEL_ESTRATEGIA, TipoEstrategia } from '../core/laboratorio';
+import { BuscasLaboratorioService } from '../core/buscas-laboratorio';
+import { CandidataOtimizacao, ConfigBacktest, ResultadoOtimizacao, resumoParametros, ROTULO_PAPEL_ESTRATEGIA, TipoEstrategia } from '../core/laboratorio';
 import { ExplicacaoComponent } from './explicacao.component';
 import { FORMATOS, sinalClasse } from '../core/formatos';
 
@@ -66,13 +66,20 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
           Para este ativo e período, <strong>manter parado foi o melhor</strong> entre as estratégias testadas.</div>
       }
 
+      <div class="ot-paginacao">
+        <input type="search" placeholder="Buscar tipo ou parâmetro…" aria-label="Buscar candidatas" [value]="buscaCandidatas()" (input)="buscarCandidatas($any($event.target).value)" />
+        <label>Por página <select [value]="tamanhoCandidatas()" (change)="mudarTamanho($any($event.target).value)"><option value="10">10</option><option value="25">25</option><option value="50">50</option></select></label>
+        <span>{{ inicioCandidatas() }}–{{ fimCandidatas() }} de {{ melhoresFiltradas().length }}</span>
+        <button class="btn btn-mini" type="button" [disabled]="paginaCandidatas() === 0" (click)="paginaCandidatas.update(p => p - 1)">‹</button>
+        <button class="btn btn-mini" type="button" [disabled]="paginaCandidatas() + 1 >= paginasCandidatas()" (click)="paginaCandidatas.update(p => p + 1)">›</button>
+      </div>
       <div class="tabela-wrap rolagem" style="margin-top: 10px"><table>
         <thead><tr><th>#</th><th>Estratégia e parâmetros</th><th class="num">Resultado</th><th class="num">vs. manter</th><th class="num">1ª metade</th><th class="num">2ª metade</th>
           <th class="num">Vizinhos</th><th class="num">Maior queda</th><th class="num">Ops.</th><th></th></tr></thead>
         <tbody>
-          @for (c of r.melhores; track $index; let i = $index) {
+          @for (c of melhoresPagina(); track $index; let i = $index) {
             <tr [class.robusta]="c.robusta">
-              <td>{{ i + 1 }}</td>
+              <td>{{ paginaCandidatas() * tamanhoCandidatas() + i + 1 }}</td>
               <td class="pequeno"><span class="badge">{{ c.regras?.length ? 'Par compra + venda' : rotulo(c.tipo) }}</span> <strong>{{ c.nomeTipo }}</strong>@if (c.robusta) { <span class="badge badge-ok">prova + risco ✓</span> }@if (c.ajustada) { <span class="badge" title="Melhor ponto achado testando cada parâmetro em toda a faixa, um por vez">ajuste fino</span> }<div>{{ resumo(c) }}</div></td>
               <td class="num" [class]="cls(c.rentabilidade)"><strong>{{ c.rentabilidade | pct: true }}</strong></td>
               <td class="num" [class]="cls(c.rentabilidade - r.manter.rentabilidade)">{{ pp(c.rentabilidade - r.manter.rentabilidade) }}</td>
@@ -95,6 +102,11 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
   `,
   styles: `
     .grupos-regras { display: grid; gap: 7px; }
+    .ot-paginacao { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-top:10px; }
+    .ot-paginacao input { flex:1 1 200px; min-width:120px; }
+    .ot-paginacao label,.ot-paginacao span { color:var(--cor-texto-suave); font-size:11px; }
+    .ot-paginacao select { width:auto; min-height:34px; padding:5px 22px 5px 8px; }
+    .ot-paginacao span { margin-left:auto; white-space:nowrap; }
     .estr-card { border: 1px solid var(--cor-borda); border-radius: var(--raio); padding: 10px 12px; margin-top: 10px; }
     .estr-card.recomendada { border-color: var(--cor-acao); background: var(--cor-recomendado-fundo); }
     .estr-topo { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
@@ -102,7 +114,8 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
   `,
 })
 export class OtimizadorComponent {
-  private readonly lab = inject(LaboratorioService);
+  private readonly buscaFundo = inject(BuscasLaboratorioService);
+  readonly cenarioId = input.required<number>();
   /** Partida e período da simulação (sem estratégias). */
   readonly config = input<ConfigBacktest | null>(null);
   /** Retrato do cenário de partida: se mudar, o que foi encontrado deixa de valer. */
@@ -127,10 +140,24 @@ export class OtimizadorComponent {
   protected readonly criando = signal(false);
   protected readonly erro = signal<string | null>(null);
   protected readonly res = signal<ResultadoOtimizacao | null>(null);
+  protected readonly buscaCandidatas = signal('');
+  protected readonly paginaCandidatas = signal(0);
+  protected readonly tamanhoCandidatas = signal(10);
+  protected readonly melhoresFiltradas = computed(() => {
+    const termo = this.buscaCandidatas().trim().toLocaleLowerCase('pt-BR');
+    return (this.res()?.melhores ?? []).filter((c) => !termo || `${c.nomeTipo} ${this.resumo(c)} ${JSON.stringify(c.parametros)}`.toLocaleLowerCase('pt-BR').includes(termo));
+  });
+  protected readonly paginasCandidatas = computed(() => Math.max(1, Math.ceil(this.melhoresFiltradas().length / this.tamanhoCandidatas())));
+  protected readonly melhoresPagina = computed(() => this.melhoresFiltradas().slice(this.paginaCandidatas() * this.tamanhoCandidatas(), (this.paginaCandidatas() + 1) * this.tamanhoCandidatas()));
+  protected readonly inicioCandidatas = computed(() => this.melhoresFiltradas().length ? this.paginaCandidatas() * this.tamanhoCandidatas() + 1 : 0);
+  protected readonly fimCandidatas = computed(() => Math.min((this.paginaCandidatas() + 1) * this.tamanhoCandidatas(), this.melhoresFiltradas().length));
+  private readonly chaveBusca = computed(() => JSON.stringify([this.config(), this.situacao(), this.escolhidos(), this.ativos()]));
 
   protected alternar(t: string) {
     this.escolhidos.update((l) => (l.includes(t) ? l.filter((x) => x !== t) : [...l, t]));
   }
+  protected buscarCandidatas(v: string) { this.buscaCandidatas.set(v); this.paginaCandidatas.set(0); }
+  protected mudarTamanho(v: string) { this.tamanhoCandidatas.set(Number(v) || 10); this.paginaCandidatas.set(0); }
   protected pp(x: number) {
     return `${x >= 0 ? '+' : ''}${(x * 100).toFixed(2).replace('.', ',')} p.p.`;
   }
@@ -148,19 +175,14 @@ export class OtimizadorComponent {
     return `Otimizada ${c.nomeTipo.split(/[ (,]/)[0]} ${this.ativos().join('+')} ${nums.join('/')}`.slice(0, 115);
   }
 
-  private pedido = 0;
-  /**
-   * O que define a busca, comparado pelo conteúdo: recarregar a tela (depois de uma gravação, cotação nova ou voltar à aba)
-   * cria objetos novos com os mesmos valores, e isso não pode cancelar uma busca em andamento.
-   */
-  private readonly chaveBusca = computed(() => JSON.stringify([this.config(), this.situacao()]));
   constructor() {
     effect(() => {
-      this.chaveBusca();
+      const chave = this.chaveBusca();
+      const busca = this.buscaFundo.encontrar(chave, 'parametros');
       untracked(() => {
-        this.pedido++;
-        this.res.set(null);
-        this.rodando.set(false);
+        this.res.set(busca?.resultadoOtimizacao ?? null);
+        this.erro.set(busca?.erro ?? null);
+        this.rodando.set(!!busca && !busca.pronta);
       });
     });
   }
@@ -168,17 +190,11 @@ export class OtimizadorComponent {
   async procurar() {
     const cfg = this.config();
     if (!cfg) return;
-    const n = ++this.pedido;
     this.rodando.set(true);
     this.erro.set(null);
-    try {
-      const r = await this.lab.otimizar({ config: { ...cfg, versaoIds: [], parametros: {} }, tipos: this.escolhidos(), ativos: this.ativos() });
-      if (n === this.pedido) this.res.set(r);
-    } catch (e) {
-      if (n === this.pedido) this.erro.set(msgErro(e));
-    } finally {
-      if (n === this.pedido) this.rodando.set(false);
-    }
+    await this.buscaFundo.otimizar({ cenarioId: this.cenarioId(), chave: this.chaveBusca(), pedido: {
+      config: { ...cfg, versaoIds: [], parametros: {} }, tipos: this.escolhidos(), ativos: this.ativos(),
+    } });
   }
 
   protected usar(c: CandidataOtimizacao) {

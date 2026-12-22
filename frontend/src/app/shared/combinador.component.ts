@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { msgErro } from '../core/api.service';
-import { CombinacaoTestada, ConfigBacktest, EstadoBusca, LaboratorioService, ResultadoCombinacao, resumoParametros, ROTULO_PAPEL_ESTRATEGIA, TipoEstrategia } from '../core/laboratorio';
+import { BuscasLaboratorioService } from '../core/buscas-laboratorio';
+import { CombinacaoTestada, ConfigBacktest, EstadoBusca, ResultadoCombinacao, resumoParametros, ROTULO_PAPEL_ESTRATEGIA, TipoEstrategia } from '../core/laboratorio';
 import { FORMATOS, sinalClasse } from '../core/formatos';
 
 /** Até quantas estratégias entram de uma vez (2^10 − 1 = 1.023 simulações); o servidor tem o mesmo limite. */
@@ -123,13 +124,20 @@ export interface CombinacaoEscolhida {
           Para esta partida e período, <strong>manter parado foi o melhor</strong>.</div>
       }
 
+      <div class="comb-paginacao">
+        <input type="search" placeholder="Buscar estratégias ou parâmetros…" aria-label="Buscar combinações" [value]="buscaCandidatas()" (input)="buscarCandidatas($any($event.target).value)" />
+        <label>Por página <select [value]="tamanhoCandidatas()" (change)="mudarTamanho($any($event.target).value)"><option value="10">10</option><option value="25">25</option><option value="50">50</option></select></label>
+        <span>{{ inicioCandidatas() }}–{{ fimCandidatas() }} de {{ melhoresFiltradas().length }}</span>
+        <button class="btn btn-mini" type="button" [disabled]="paginaCandidatas() === 0" (click)="paginaCandidatas.update(p => p - 1)">‹</button>
+        <button class="btn btn-mini" type="button" [disabled]="paginaCandidatas() + 1 >= paginasCandidatas()" (click)="paginaCandidatas.update(p => p + 1)">›</button>
+      </div>
       <div class="tabela-wrap rolagem" style="margin-top: 10px"><table>
         <thead><tr><th>#</th><th>Estratégias juntas</th><th class="num">Resultado</th><th class="num">vs. manter</th><th class="num">Escolha</th><th class="num">Prova</th>
           @if (r.ajustouParametros) { <th class="num">Vizinhos</th> }<th class="num">Maior queda</th><th class="num">Ops.</th><th></th></tr></thead>
         <tbody>
-          @for (c of r.melhores; track $index; let i = $index) {
+          @for (c of melhoresPagina(); track $index; let i = $index) {
             <tr [class.robusta]="c.robusta" [class.atual]="ehAtual(c)">
-              <td>{{ i + 1 }}</td>
+              <td>{{ paginaCandidatas() * tamanhoCandidatas() + i + 1 }}</td>
               <td class="pequeno">{{ nomes(c) }}
                 @if (c.robusta) { <span class="badge badge-ok">escolha e prova ✓</span> }
                 @if (c.ajustada) { <span class="badge" title="Todos os parâmetros desta combinação testados em toda a faixa, um por vez">ajuste fino</span> }
@@ -174,13 +182,19 @@ export interface CombinacaoEscolhida {
     @media (max-width: 600px) { .lista-estrategias { grid-template-columns: 1fr; max-height: 420px; } .estrategia-opcao { min-height: 60px; } }
     .estr-card { border: 1px solid var(--cor-borda); border-radius: var(--raio); padding: 10px 12px; margin-top: 10px; }
     .estr-card.recomendada { border-color: var(--cor-acao); background: var(--cor-recomendado-fundo); }
+    .comb-paginacao { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-top:10px; }
+    .comb-paginacao input { flex:1 1 200px; min-width:120px; }
+    .comb-paginacao label,.comb-paginacao span { color:var(--cor-texto-suave); font-size:11px; }
+    .comb-paginacao select { width:auto; min-height:34px; padding:5px 22px 5px 8px; }
+    .comb-paginacao span { margin-left:auto; white-space:nowrap; }
     .estr-topo { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
     tr.robusta td:first-child { box-shadow: inset 3px 0 0 var(--cor-acao); }
     tr.atual td { font-weight: 600; }
   `,
 })
 export class CombinadorComponent {
-  private readonly lab = inject(LaboratorioService);
+  private readonly buscaFundo = inject(BuscasLaboratorioService);
+  readonly cenarioId = input.required<number>();
   /** Partida e período da simulação (sem estratégias). */
   readonly config = input<ConfigBacktest | null>(null);
   /** Retrato do cenário de partida: se mudar, o que foi encontrado deixa de valer. */
@@ -214,20 +228,42 @@ export class CombinadorComponent {
   protected readonly rodando = signal(false);
   protected readonly erro = signal<string | null>(null);
   protected readonly res = signal<ResultadoCombinacao | null>(null);
+  protected readonly buscaCandidatas = signal('');
+  protected readonly paginaCandidatas = signal(0);
+  protected readonly tamanhoCandidatas = signal(10);
+  protected readonly melhoresFiltradas = computed(() => {
+    const termo = this.buscaCandidatas().trim().toLocaleLowerCase('pt-BR');
+    return (this.res()?.melhores ?? []).filter((c) => !termo || `${this.nomes(c)} ${this.ajustes(c).join(' ')} ${JSON.stringify(c)}`.toLocaleLowerCase('pt-BR').includes(termo));
+  });
+  protected readonly paginasCandidatas = computed(() => Math.max(1, Math.ceil(this.melhoresFiltradas().length / this.tamanhoCandidatas())));
+  protected readonly melhoresPagina = computed(() => this.melhoresFiltradas().slice(this.paginaCandidatas() * this.tamanhoCandidatas(), (this.paginaCandidatas() + 1) * this.tamanhoCandidatas()));
+  protected readonly inicioCandidatas = computed(() => this.melhoresFiltradas().length ? this.paginaCandidatas() * this.tamanhoCandidatas() + 1 : 0);
+  protected readonly fimCandidatas = computed(() => Math.min((this.paginaCandidatas() + 1) * this.tamanhoCandidatas(), this.melhoresFiltradas().length));
 
   private pedido = 0;
   /**
    * O que define a busca, comparado pelo conteúdo: recarregar a tela (depois de uma gravação, cotação nova ou voltar à aba)
    * cria objetos novos com os mesmos valores, e isso não pode cancelar uma busca em andamento.
    */
-  private readonly chaveBusca = computed(() => JSON.stringify([this.config(), this.situacao()]));
+  private readonly chaveBusca = computed(() => JSON.stringify([
+    this.config(), this.situacao(), this.escolhidas(), this.aplicarAosAtivos(), this.ajustarParametros(), this.ajustarCenario(),
+  ]));
   constructor() {
     effect(() => {
-      this.chaveBusca();
+      const chave = this.chaveBusca();
+      const busca = this.buscaFundo.encontrar(chave, 'combinacoes');
       untracked(() => {
-        this.pedido++;
-        this.res.set(null);
-        this.rodando.set(false);
+        if (busca?.chave === chave) {
+          this.andamento.set(busca.progresso);
+          this.rodando.set(!busca.pronta);
+          this.res.set(busca.resultado);
+          this.erro.set(busca.erro);
+        } else {
+          this.pedido++;
+          this.res.set(null);
+          this.rodando.set(false);
+          this.andamento.set(null);
+        }
       });
     });
   }
@@ -236,6 +272,8 @@ export class CombinadorComponent {
     const l = this.escolhidas();
     this.marcadas.set(l.includes(v) ? l.filter((x) => x !== v) : l.length < MAXIMO ? [...l, v] : l);
   }
+  protected buscarCandidatas(v: string) { this.buscaCandidatas.set(v); this.paginaCandidatas.set(0); }
+  protected mudarTamanho(v: string) { this.tamanhoCandidatas.set(Number(v) || 10); this.paginaCandidatas.set(0); }
   protected marcarTodas() {
     this.marcadas.set(this.estrategias().map((e) => e.versaoId).slice(0, MAXIMO));
   }
@@ -275,30 +313,21 @@ export class CombinadorComponent {
   async procurar() {
     const cfg = this.config();
     if (!cfg) return;
-    const n = ++this.pedido;
     this.rodando.set(true);
     this.erro.set(null);
     try {
       this.andamento.set(null);
-      const { id } = await this.lab.iniciarCombinacao({
+      await this.buscaFundo.iniciar({
+        cenarioId: this.cenarioId(),
+        chave: this.chaveBusca(),
+        pedido: {
         config: { ...cfg, versaoIds: [], parametros: {}, fatias: {} }, versaoIds: this.escolhidas(), aplicarAosAtivos: this.aplicarAosAtivos(),
         ajustarParametros: this.ajustarParametros(), ajustarCenario: this.ajustarCenario(), atuais: this.atuais(),
+        },
       });
-      // Acompanha a busca até terminar (ou até outra ser pedida)
-      while (n === this.pedido) {
-        await new Promise((ok) => setTimeout(ok, 1500));
-        if (n !== this.pedido) return;
-        const e = await this.lab.estadoCombinacao(id);
-        this.andamento.set(e.progresso);
-        if (!e.pronta) continue;
-        if (e.erro) throw new Error(e.erro);
-        this.res.set(e.resultado);
-        break;
-      }
     } catch (e) {
-      if (n === this.pedido) this.erro.set(msgErro(e));
-    } finally {
-      if (n === this.pedido) this.rodando.set(false);
+      this.erro.set(msgErro(e));
+      this.rodando.set(false);
     }
   }
 

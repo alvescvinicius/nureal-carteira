@@ -63,6 +63,13 @@ const ESPERA_MS = 800;
   selector: 'app-backtest',
   imports: [FolhaComponent, SegmentosComponent, ResultadoBacktestComponent, ParametrosComponent, ExplicacaoComponent, VariacoesComponent, OtimizadorComponent, CombinadorComponent, FatiaComponent, ...FORMATOS],
   template: `
+    <nav class="bt-etapas" aria-label="Etapas do backtest">
+      <button type="button" [class.ativa]="etapa() === 'configuracao'" (click)="etapa.set('configuracao')"><span>01</span>Configurar</button>
+      <button type="button" [class.ativa]="etapa() === 'busca'" (click)="etapa.set('busca')"><span>02</span>Buscar configurações</button>
+      <button type="button" [class.ativa]="etapa() === 'resultado'" (click)="etapa.set('resultado')"><span>03</span>Resultado @if (r()) { <i>Pronto</i> }</button>
+    </nav>
+    @if (etapa() === 'configuracao') {
+    <div class="bt-etapa-conteudo">
     <app-segmentos rotulo="Período do backtest" [opcoes]="janelas" [valor]="janela()" (valorChange)="escolherJanela($event)" />
     <div class="bt-montagem">
       <div class="placar" aria-live="polite" [class.velho]="velho()">
@@ -122,18 +129,28 @@ const ESPERA_MS = 800;
         </section>
       }
     </div>
+    <div class="bt-etapa-acoes"><button class="btn btn-primario" type="button" (click)="etapa.set('busca')">Buscar configurações <span aria-hidden="true">→</span></button><button class="btn" type="button" (click)="etapa.set('resultado')" [disabled]="!r()">Ver resultado</button></div>
+    </div>
+    }
 
+    @if (etapa() === 'busca') {
+    <div class="bt-etapa-conteudo">
     <section class="card busca-principal">
       <div class="titulo-lista"><h2>Encontrar a melhor configuração</h2></div>
       <p class="pequeno suave">Compare combinações de estratégias ou procure parâmetros. A busca usa o mesmo período e ponto de partida definidos acima.</p>
       <app-segmentos rotulo="Ferramenta de busca" [opcoes]="modosBusca" [valor]="modoBusca()" (valorChange)="modoBusca.set($event)" />
       @if (modoBusca() === 'combinar') {
-        <app-combinador [config]="configSemEstrategias()" [situacao]="situacao()" [estrategias]="combinaveis()" [atuais]="idsCenario()" [tipos]="tipos.value() ?? []" (escolher)="usarCombinacao($event)" />
+        <app-combinador [cenarioId]="cenarioId()" [config]="configSemEstrategias()" [situacao]="situacao()" [estrategias]="combinaveis()" [atuais]="idsCenario()" [tipos]="tipos.value() ?? []" (escolher)="usarCombinacao($event)" />
       } @else {
-        <app-otimizador [config]="configSemEstrategias()" [situacao]="situacao()" [ativosSugeridos]="ativos()" [tiposEstrategia]="tipos.value() ?? []" (escolher)="usarOtimizada($event)" />
+        <app-otimizador [cenarioId]="cenarioId()" [config]="configSemEstrategias()" [situacao]="situacao()" [ativosSugeridos]="ativos()" [tiposEstrategia]="tipos.value() ?? []" (escolher)="usarOtimizada($event)" />
       }
     </section>
+    <div class="bt-etapa-acoes"><button class="btn" type="button" (click)="etapa.set('configuracao')">← Configurar</button><button class="btn btn-primario" type="button" (click)="etapa.set('resultado')">Abrir resultados →</button></div>
+    </div>
+    }
 
+    @if (etapa() === 'resultado') {
+    <div class="bt-etapa-conteudo resultado-etapa">
     <section class="card" [class.velho]="velho()">
       <div class="titulo-lista">
         <h2>Resultado</h2>
@@ -143,6 +160,9 @@ const ESPERA_MS = 800;
       @if (erro(); as e) { <div class="aviso aviso-erro" style="margin-top: 10px">{{ e }}</div> }
       <app-resultado-backtest [r]="r()" [contexto]="contextoRelatorio()" />
     </section>
+    <div class="bt-etapa-acoes"><button class="btn" type="button" (click)="etapa.set('configuracao')">← Configurar</button><button class="btn btn-primario" type="button" (click)="etapa.set('busca')">Buscar outra configuração →</button></div>
+    </div>
+    }
 
     @if (partindo()) {
       <app-folha titulo="Ponto de partida" (fechar)="partindo.set(false)">
@@ -337,6 +357,7 @@ const ESPERA_MS = 800;
     }
   `,
   styles: `
+    :host { display:flex; flex-direction:column; min-height:0; height:100%; gap:10px; }
     .placar { display: flex; gap: 8px; margin-bottom: 14px; padding: 10px 16px; border-radius: var(--raio); background: var(--gradiente-escuro); color: var(--cor-sobre-escuro); }
     .placar > div { flex: 1 1 0; min-width: 0; }
     .placar span { display: block; font-size: 11px; color: var(--cor-sobre-escuro-suave); white-space: nowrap; }
@@ -407,6 +428,7 @@ export class BacktestComponent {
   protected readonly tipos = recurso<TipoEstrategia[]>(() => `${LAB}/estrategias/tipos`);
   protected readonly cls = sinalClasse;
   protected readonly hoje = hojeISO();
+  protected readonly etapa = signal<'configuracao' | 'busca' | 'resultado'>('configuracao');
   protected readonly janelas: Opcao[] = [{ id: '1', rotulo: '1M' }, { id: '3', rotulo: '3M' }, { id: '6', rotulo: '6M' }, { id: '12', rotulo: '12M' }, { id: 'data', rotulo: 'Data' }];
   protected readonly janela = computed(() => this.janelas.find((j) => j.id !== 'data' && this.dataDe(Number(j.id)) === this.inicio())?.id ?? 'data');
   protected escolherJanela(id: string) {

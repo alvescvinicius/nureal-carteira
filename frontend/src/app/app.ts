@@ -16,6 +16,7 @@ import { PaletaComponent } from './shell/paleta.component';
 import { SinaisFaixaComponent } from './shared/sinais-faixa.component';
 import { SinaisService } from './core/sinais';
 import { alternarValoresOcultos, valoresOcultos } from './core/privacidade';
+import { BuscasLaboratorioService } from './core/buscas-laboratorio';
 
 @Component({
   selector: 'app-root',
@@ -29,6 +30,7 @@ export class App {
   private readonly dados = inject(AtualizacaoService);
   protected readonly tela = inject(TelaService);
   protected readonly sinais = inject(SinaisService);
+  protected readonly buscas = inject(BuscasLaboratorioService);
   protected readonly atalhos = computed(() => this.tela.config().atalhos?.() ?? []);
   protected readonly opcoes = computed(() => this.tela.config().menu?.() ?? []);
   protected readonly principal = computed(() => this.tela.config().principal?.() ?? null);

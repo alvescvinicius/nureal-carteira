@@ -209,7 +209,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
       }
       <!-- Fica montado depois da primeira visita: trocar de aba não perde o que está sendo testado -->
       @if (backtestAberto()) {
-        <div [hidden]="aba() !== 'backtest'"><app-backtest [cenarioId]="v.carteira.id" [doCenario]="ativas()" [situacao]="situacao()" (rascunhoChange)="rascunho.set($event)" /></div>
+        <div class="backtest-page" [hidden]="aba() !== 'backtest'"><app-backtest [cenarioId]="v.carteira.id" [doCenario]="ativas()" [situacao]="situacao()" (rascunhoChange)="rascunho.set($event)" /></div>
       }
       @if (listaTipo()) {
         <app-lista-generica [titulo]="listaTitulo()" [itens]="itensLista()" [filtros]="filtrosLista()" [primaria]="primariaLista()" [acoesLote]="acoesLista()" (fechar)="listaTipo.set(null)" (acao)="acaoLista($event)" />

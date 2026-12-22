@@ -80,6 +80,19 @@ kbd { display: inline-flex; align-items: center; padding: 2px 6px; border: 1px s
 
 .flutuante, .puxar { display: none; }
 
+/* Execução do otimizador permanece visível entre navegações. */
+.busca-em-segundo-plano { position: fixed; z-index: 45; right: 24px; bottom: 22px; width: min(350px, calc(100vw - 32px)); display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 11px 13px; color: var(--cor-texto); text-decoration: none; border: 1px solid var(--cor-vidro-borda); border-radius: 16px; background: var(--cor-vidro-forte); box-shadow: var(--sombra-alta); backdrop-filter: var(--vidro-desfoque); -webkit-backdrop-filter: var(--vidro-desfoque); animation: painel-entra var(--duracao-2) var(--curva) both; }
+.busca-em-segundo-plano:hover { color: var(--cor-texto); text-decoration: none; border-color: var(--cor-acao); }
+.busca-pulso { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 11px; color: var(--cor-sobre-escuro); background: var(--gradiente-acao); font-weight: 800; animation: busca-respira 1.5s ease-in-out infinite; }
+.busca-pulso.concluida { color: var(--cor-positivo-texto); background: var(--cor-positivo-suave); animation: none; }
+.busca-texto { min-width: 0; display: grid; gap: 2px; }
+.busca-texto strong { font-size: 12px; }
+.busca-texto small { overflow: hidden; color: var(--cor-texto-suave); font-size: 10px; white-space: nowrap; text-overflow: ellipsis; }
+.busca-progresso { grid-column: 2 / -1; height: 3px; overflow: hidden; border-radius: 3px; background: var(--cor-trilho); }
+.busca-progresso i { display: block; height: 100%; border-radius: inherit; background: var(--cor-acao); transition: width 300ms ease; }
+.busca-em-segundo-plano > button { width: 27px; height: 27px; border: 0; border-radius: 8px; background: var(--cor-hover); color: var(--cor-texto-suave); font-size: 18px; }
+@keyframes busca-respira { 50% { box-shadow: 0 0 0 5px var(--cor-foco); } }
+
 /* Busca rápida (Ctrl+K) */
 dialog.paleta { width: min(620px, calc(100vw - 32px)); margin: 12vh auto auto; padding: 0; border: 1px solid var(--cor-borda); border-radius: 16px; background: var(--cor-superficie-solida); color: var(--cor-texto); box-shadow: 0 24px 64px rgba(var(--cinza-950-rgb), 0.22); overflow: hidden;
   animation: painel-entra var(--duracao-2) var(--curva) backwards;
@@ -212,6 +225,7 @@ dialog.paleta { width: min(620px, calc(100vw - 32px)); margin: 12vh auto auto; p
   .flutuante { display: inline-flex; align-items: center; gap: 8px; position: fixed; right: 16px; bottom: calc(var(--barra-inferior) + 14px + env(safe-area-inset-bottom)); z-index: 25; height: 52px; padding: 0 20px 0 16px; border: none; border-radius: 26px; background: var(--gradiente-acao); color: var(--cor-sobre-acao); font: inherit; font-size: 15px; font-weight: 650; box-shadow: var(--sombra-flutuante); transition: transform var(--duracao-1) var(--curva-mola); cursor: pointer;
     svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round; } &:active { transform: scale(0.97); } }
   .puxar.ativa { display: grid; place-items: center; overflow: hidden; color: var(--cor-acao-forte); svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; } }
+  .busca-em-segundo-plano { right: 12px; bottom: calc(var(--barra-inferior) + 12px + env(safe-area-inset-bottom)); }
 }
 
 @keyframes tela-movel-entra {

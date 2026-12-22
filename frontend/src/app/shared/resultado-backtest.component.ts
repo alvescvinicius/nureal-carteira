@@ -193,8 +193,15 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
               @if (copiado(); as c) { <span class="pequeno pos">{{ c }}</span> }
             </div>
           </div>
+          <div class="operacoes-controles">
+            <input type="search" aria-label="Buscar operações" placeholder="Buscar ativo, tipo ou estratégia…" [value]="buscaOps()" (input)="buscarOperacoes($any($event.target).value)" />
+            <label>Por página <select [value]="tamanhoOps()" (change)="mudarTamanho($any($event.target).value)"><option value="10">10</option><option value="25">25</option><option value="50">50</option></select></label>
+            <span>{{ inicioOps() }}–{{ fimOps() }} de {{ filtradasOps().length }}</span>
+            <button class="btn btn-mini" type="button" [disabled]="paginaOps() === 0" (click)="paginaOps.update(p => p - 1)">‹</button>
+            <button class="btn btn-mini" type="button" [disabled]="paginaOps() + 1 >= paginasOps()" (click)="paginaOps.update(p => p + 1)">›</button>
+          </div>
           <ul class="lista so-movel">
-            @for (o of r.operacoes; track o.id) {
+            @for (o of operacoesPagina(); track o.id) {
               <li><div class="item">
                 <span class="t">{{ nomeOp[o.tipo] ?? o.tipo }} {{ o.ticker }}</span><span class="v">{{ o.valor | brl }}</span>
                 <span class="s">{{ o.data | dataBr }}</span>
@@ -215,7 +222,7 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
           <div class="tabela-wrap rolagem so-desktop"><table>
             <thead><tr><th>Data</th><th>Operação</th><th>Ativo</th><th class="num">Quantidade</th><th class="num">Preço unitário</th><th class="num">Valor da operação</th><th class="num">Custos</th><th class="num">Lucro realizado</th><th>Feita por</th></tr></thead>
             <tbody>
-              @for (o of r.operacoes; track o.id) {
+              @for (o of operacoesPagina(); track o.id) {
                 <tr>
                   <td>{{ o.data | dataBr }}</td><td>{{ nomeOp[o.tipo] ?? o.tipo }}</td><td>{{ o.ticker }}</td>
                   <td class="num">{{ o.quantidade ? (o.quantidade | qtd) : '' }}</td><td class="num">{{ o.preco ? (o.preco | brl) : '' }}</td><td class="num">{{ o.valor | brl }}</td>
@@ -327,6 +334,11 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
     .resultado-op { font-variant-numeric: tabular-nums; }
     .valor-resultado.pos-resultado { color: var(--cor-positivo); }
     .valor-resultado.neg-resultado { color: var(--cor-negativo); }
+    .operacoes-controles { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin:8px 0; }
+    .operacoes-controles input { flex:1 1 220px; min-width:120px; }
+    .operacoes-controles select { width:auto; min-height:34px; padding:5px 24px 5px 8px; }
+    .operacoes-controles > span { margin-left:auto; color:var(--cor-texto-suave); font-size:11px; white-space:nowrap; }
+    .operacoes-controles > button { min-width:34px; }
   `,
 })
 export class ResultadoBacktestComponent {
@@ -456,12 +468,25 @@ export class ResultadoBacktestComponent {
     this.avisar('CSV baixado ✓');
   }
   protected readonly cls = sinalClasse;
+  protected readonly buscaOps = signal('');
+  protected readonly paginaOps = signal(0);
+  protected readonly tamanhoOps = signal(10);
+  protected readonly filtradasOps = computed(() => {
+    const termo = this.buscaOps().trim().toLocaleLowerCase('pt-BR');
+    return (this.r()?.operacoes ?? []).filter((o) => !termo || `${o.ticker} ${o.tipo} ${o.estrategia ?? ''} ${o.motivo ?? ''} ${o.data}`.toLocaleLowerCase('pt-BR').includes(termo));
+  });
+  protected readonly paginasOps = computed(() => Math.max(1, Math.ceil(this.filtradasOps().length / this.tamanhoOps())));
+  protected readonly operacoesPagina = computed(() => this.filtradasOps().slice(this.paginaOps() * this.tamanhoOps(), (this.paginaOps() + 1) * this.tamanhoOps()));
+  protected readonly inicioOps = computed(() => this.filtradasOps().length ? this.paginaOps() * this.tamanhoOps() + 1 : 0);
+  protected readonly fimOps = computed(() => Math.min((this.paginaOps() + 1) * this.tamanhoOps(), this.filtradasOps().length));
   /** Lucro líquido da venda dividido pelo custo médio da quantidade vendida. */
   protected percentualLucro(o: ResultadoBacktest['operacoes'][number]): number | null {
     if (o.lucro === null) return null;
     const custo = o.valor - o.taxas - o.lucro;
     return custo > 0 ? o.lucro / custo : null;
   }
+  protected buscarOperacoes(termo: string) { this.buscaOps.set(termo); this.paginaOps.set(0); }
+  protected mudarTamanho(valor: string) { this.tamanhoOps.set(Number(valor) || 10); this.paginaOps.set(0); }
   protected readonly aba = signal<'resumo' | 'ativos' | 'operacoes' | 'precisao'>('resumo');
   protected readonly abas = computed(() => [
     { id: 'resumo' as const, rotulo: 'Resumo' },

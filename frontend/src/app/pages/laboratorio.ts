@@ -42,8 +42,14 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
             </select>
             @if (backtests.isLoading()) { <span>Calculando backtests…</span> }
           </div>
+          <div class="lista-controles-lab">
+            <input type="search" aria-label="Buscar cenário" placeholder="Buscar cenário…" [value]="buscaCenario()" (input)="buscarCenario($any($event.target).value)" />
+            <span>{{ inicioCenarios() }}–{{ fimCenarios() }} de {{ cenariosFiltrados().length }}</span>
+            <button class="btn btn-mini" type="button" [disabled]="paginaCenario() === 0" (click)="paginaCenario.update(p => p - 1)">‹</button>
+            <button class="btn btn-mini" type="button" [disabled]="paginaCenario() + 1 >= paginasCenarios()" (click)="paginaCenario.update(p => p + 1)">›</button>
+          </div>
           <section class="cartoes">
-            @for (c of lista(); track c.id) {
+            @for (c of cenariosPaginados(); track c.id) {
               <article class="card cenario" [class.inativa]="c.arquivada" [class.melhor]="melhorBacktest() === c.id">
                 @if (melhorBacktest() === c.id) { <span class="selo">Melhor backtest</span> }
                 <a class="linha-dupla titulo-cenario" [routerLink]="['/laboratorio', c.id]"><strong class="nome-cenario">{{ c.nome }}</strong><strong class="grande" [class]="cls(noPeriodo(c)?.rentabilidade)">{{ noPeriodo(c)?.rentabilidade | pct: true }}</strong></a>
@@ -71,8 +77,9 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
                 </div>
                 @if (c.pendentes && c.promovido) { <div class="pequeno aprox" style="margin: 8px 0 0">{{ c.pendentes | plural: 'ordem' : 'ordens' }} para o próximo pregão</div> }
               </article>
-            }
+            } @empty { <div class="sem-nada">Nenhum cenário corresponde à busca.</div> }
           </section>
+          @if (paginasCenarios() > 1) { <div class="paginacao-lab"><span>Página {{ paginaCenario() + 1 }} de {{ paginasCenarios() }}</span><button class="btn btn-mini" type="button" [disabled]="paginaCenario() === 0" (click)="paginaCenario.update(p => p - 1)">Anterior</button><button class="btn btn-mini" type="button" [disabled]="paginaCenario() + 1 >= paginasCenarios()" (click)="paginaCenario.update(p => p + 1)">Próxima</button></div> }
           <app-execucao-card class="execucao-lab" />
         } @else {
           <section class="card sem-nada">Crie uma carteira virtual para testar estratégias sem mexer na sua.<br /><button class="btn btn-primario" type="button" (click)="abrirCenario()">Criar cenário</button></section>
@@ -232,12 +239,17 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
     .bt > small { font-size: 12px; color: var(--cor-texto-suave); }
     .ordem { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; flex-wrap: wrap; }
     .ordem select { width: auto; min-height: 34px; padding: 4px 8px; }
+    .lista-controles-lab,.paginacao-lab { display:flex; align-items:center; gap:7px; margin:0 0 9px; }
+    .lista-controles-lab input { flex:1; min-width:120px; }
+    .lista-controles-lab span,.paginacao-lab span { color:var(--cor-texto-suave); font-size:11px; white-space:nowrap; }
+    .paginacao-lab { justify-content:flex-end; padding:8px 0; border-top:1px solid var(--cor-borda); }
     .grupo { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin: 16px 0 8px; }
     li.desligada { opacity: 0.6; }
     .nomes { font-size: 12px; }
     .usos { list-style: none; margin: 4px 0 12px; padding: 0; }
     .usos li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--cor-borda); }
     .cenario .faixa { margin-top: 12px; display: grid; grid-template-columns: auto auto auto; justify-content: space-between; gap: 12px; }
+    @media (max-width: 600px) { .cartoes { grid-template-columns: 1fr; } .lista-controles-lab input { font-size:16px; } .cenario .faixa { gap:6px; margin-top:7px; } .cenario .faixa span { font-size:10px; } .cenario .faixa b { font-size:12px; } .cenario .atalhos-cenario { margin-top:7px; } .cenario .atalho-cenario { min-height:32px; padding:6px 9px; font-size:10px; } .cenario .bt { margin-top:7px; padding-top:7px; } }
     `,
 })
 export class LaboratorioPage {
@@ -301,6 +313,18 @@ export class LaboratorioPage {
     return l.length > 1 && janelas.size === 1 ? l.reduce((a, b) => (b.rentabilidade! > a.rentabilidade! ? b : a)).id : null;
   });
   protected readonly ordem = signal<'backtest' | 'periodo' | 'nome'>((localStorage.getItem('lab.ordem') as 'backtest') ?? 'backtest');
+  protected readonly buscaCenario = signal('');
+  protected readonly paginaCenario = signal(0);
+  private readonly tamanhoCenario = 2;
+  protected readonly cenariosFiltrados = computed(() => {
+    const termo = this.buscaCenario().trim().toLocaleLowerCase('pt-BR');
+    return this.lista().filter((c) => !termo || `${c.nome} ${c.descricao ?? ''} ${c.estrategias.map((e) => e.nome).join(' ')}`.toLocaleLowerCase('pt-BR').includes(termo));
+  });
+  protected readonly paginasCenarios = computed(() => Math.max(1, Math.ceil(this.cenariosFiltrados().length / this.tamanhoCenario)));
+  protected readonly cenariosPaginados = computed(() => this.cenariosFiltrados().slice(this.paginaCenario() * this.tamanhoCenario, (this.paginaCenario() + 1) * this.tamanhoCenario));
+  protected readonly inicioCenarios = computed(() => this.cenariosFiltrados().length ? this.paginaCenario() * this.tamanhoCenario + 1 : 0);
+  protected readonly fimCenarios = computed(() => Math.min((this.paginaCenario() + 1) * this.tamanhoCenario, this.cenariosFiltrados().length));
+  protected buscarCenario(termo: string) { this.buscaCenario.set(termo); this.paginaCenario.set(0); }
   private readonly _guardaOrdem = effect(() => localStorage.setItem('lab.ordem', this.ordem()));
 
   protected readonly lista = computed(() => {

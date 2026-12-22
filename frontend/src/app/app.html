@@ -96,6 +96,15 @@
       </button>
     }
 
+    @if (!semMoldura() && buscas.atual(); as busca) {
+      <a class="busca-em-segundo-plano" [routerLink]="['/laboratorio', busca.cenarioId, 'otimizador']" [attr.aria-label]="busca.pronta ? 'Abrir resultado da busca' : 'A busca continua em segundo plano. Abrir acompanhamento'" title="A busca continua enquanto você navega">
+        <span class="busca-pulso" [class.concluida]="busca.pronta">{{ busca.pronta ? (busca.erro ? '!' : '✓') : '↗' }}</span>
+        <span class="busca-texto"><strong>{{ busca.pronta ? (busca.erro ? 'Busca não concluída' : 'Busca concluída') : (busca.tipo === 'combinacoes' ? 'Combinações em execução' : 'Otimização em execução') }}</strong><small>{{ busca.progresso.fase }}@if (busca.progresso.total) { · {{ busca.progresso.feitas }} / {{ busca.progresso.total }} }@else if (!busca.pronta) { · pode continuar navegando }</small></span>
+        @if (!busca.pronta && busca.progresso.total) { <span class="busca-progresso" role="progressbar" [attr.aria-valuenow]="busca.progresso.feitas" [attr.aria-valuemax]="busca.progresso.total"><i [style.width.%]="100 * busca.progresso.feitas / busca.progresso.total"></i></span> }
+        @if (busca.pronta) { <button type="button" aria-label="Dispensar aviso da busca" (click)="$event.preventDefault(); $event.stopPropagation(); buscas.limparConcluida()">×</button> }
+      </a>
+    }
+
     <!-- Celular: atalhos principais embaixo, ao alcance do polegar -->
     <nav class="barra-inferior" aria-label="Atalhos">
       <a routerLink="/carteira" routerLinkActive="ativo" (click)="aoTopo('/carteira')">
