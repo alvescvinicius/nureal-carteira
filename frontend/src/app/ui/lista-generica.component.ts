@@ -27,7 +27,7 @@ export interface ItemListaGenerica {
       @if (selecionados().size) {
         <div class="lg-lote"><span>{{ selecionados().size }} selecionados</span>
           @for (a of acoesLote(); track a) { <button type="button" class="btn btn-mini" (click)="acao.emit({ tipo: a, ids: [...selecionados()] })">{{ a }}</button> }
-          <button type="button" class="btn btn-mini" (click)="selecionados.set(new Set())">Limpar</button>
+          <button type="button" class="btn btn-mini" (click)="limparSelecao()">Limpar</button>
         </div>
       }
       <ul class="lg-itens">
@@ -66,4 +66,5 @@ export class ListaGenericaComponent {
   protected readonly paginas = computed(() => Math.max(1, Math.ceil(this.filtrados().length / this.tamanho())));
   protected readonly paginaItens = computed(() => this.filtrados().slice(this.pagina() * this.tamanho(), (this.pagina() + 1) * this.tamanho()));
   protected alternar(id: string | number) { this.selecionados.update((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; }); }
+  protected limparSelecao() { this.selecionados.set(new Set<string | number>()); }
 }
