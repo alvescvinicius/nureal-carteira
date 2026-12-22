@@ -62,9 +62,9 @@ export interface CombinacaoEscolhida {
       }
     </section>
     <div class="bt-busca-opcoes">
-      @if (!config()?.ativos?.length) { <label><input type="checkbox" [checked]="aplicarAosAtivos()" (change)="aplicarAosAtivos.set(!aplicarAosAtivos())" /> Usar ativos da carteira</label> }
-      <label><input type="checkbox" [checked]="ajustarParametros()" (change)="ajustarParametros.set(!ajustarParametros())" /> Ajustar parâmetros <small>até 20 min</small></label>
-      <label><input type="checkbox" [checked]="ajustarCenario()" (change)="ajustarCenario.set(!ajustarCenario())" /> Ajustar regras do cenário</label>
+      @if (!config()?.ativos?.length) { <label title="Usar os ativos da carteira na busca"><input type="checkbox" [checked]="aplicarAosAtivos()" (change)="aplicarAosAtivos.set(!aplicarAosAtivos())" /> <span>Ativos da carteira</span></label> }
+      <label title="Ajustar parâmetros por até 20 minutos"><input type="checkbox" [checked]="ajustarParametros()" (change)="ajustarParametros.set(!ajustarParametros())" /> <span>Parâmetros <small>· 20 min</small></span></label>
+      <label title="Ajustar as regras do cenário"><input type="checkbox" [checked]="ajustarCenario()" (change)="ajustarCenario.set(!ajustarCenario())" /> <span>Regras do cenário</span></label>
     </div>
     <button class="btn btn-primario bt-busca-executar" type="button" (click)="procurar()" [disabled]="rodando() || !config() || !escolhidas().length">
       {{ rodando() ? 'Testando…' : 'Testar ' + combinacoes() + ' combinações' }}</button>
@@ -189,7 +189,7 @@ export interface CombinacaoEscolhida {
     .estrategia-nome strong { overflow-wrap: anywhere; line-height: 1.2; }
     .estrategia-status { color: var(--cor-texto-suave); font-size: 11px; }
     @media (max-width: 600px) { .lista-estrategias { grid-template-columns: 1fr; } .estrategia-opcao { min-height:46px; } .selecao-cab { gap:4px; } .selecao-acoes .btn { padding:4px 6px; font-size:10px; } }
-    .bt-busca-opcoes{display:flex;align-items:center;gap:5px;flex-wrap:wrap}.bt-busca-opcoes label{display:flex;align-items:center;gap:5px;min-height:34px;padding:4px 7px;border:1px solid var(--cor-borda);border-radius:10px;font-size:11px}.bt-busca-opcoes input{width:16px;height:16px;margin:0}.bt-busca-opcoes small{color:var(--cor-texto-suave)}.bt-busca-executar{width:100%;min-height:48px}
+    .bt-busca-opcoes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:4px}.bt-busca-opcoes label{display:flex;align-items:center;justify-content:flex-start;gap:6px;min-width:0;min-height:34px;padding:4px 7px;border:1px solid var(--cor-borda);border-radius:10px;font-size:11px;line-height:1.15;white-space:nowrap}.bt-busca-opcoes label span{min-width:0;overflow:hidden;text-overflow:ellipsis}.bt-busca-opcoes input{flex:none;width:16px;height:16px;margin:0}.bt-busca-opcoes small{color:var(--cor-texto-suave);font-size:10px}.bt-busca-executar.btn{display:flex;width:100%;height:44px;min-height:44px;max-height:44px;flex:none;margin:0;padding:0 12px;font-size:14px;line-height:1.1}
     .combinador-resultados { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; padding:0 2px 4px; }
     :host.tem-resultado .seletor-estrategias { flex:0 1 42%; min-height:84px; }
     :host.tem-resultado .lista-estrategias { min-height:48px; }
