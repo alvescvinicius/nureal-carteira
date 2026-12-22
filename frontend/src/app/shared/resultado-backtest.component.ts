@@ -5,6 +5,7 @@ import { NOME_PARTIDA, ResultadoBacktest } from '../core/laboratorio';
 import { ContextoRelatorio, gerarRelatorioBacktest, verificarBacktest } from './relatorio-backtest';
 import { fmtBRL, FORMATOS, sinalClasse } from '../core/formatos';
 import { FolhaComponent } from '../ui/folha.component';
+import { PaginacaoComponent } from '../ui/paginacao.component';
 import { CORES, GraficoComponent } from './grafico.component';
 import { GRAFICO } from '../core/tema';
 import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosComponent } from './evolucao-ativos.component';
@@ -12,7 +13,7 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
 /** Resultado de um backtest: indicadores, gráfico, estratégias, operações e conferência dos dados. */
 @Component({
   selector: 'app-resultado-backtest',
-  imports: [FolhaComponent, GraficoComponent, EvolucaoAtivosComponent, ResultadoAtivosComponent, PrecosOperacoesComponent, ...FORMATOS],
+  imports: [FolhaComponent, PaginacaoComponent, GraficoComponent, EvolucaoAtivosComponent, ResultadoAtivosComponent, PrecosOperacoesComponent, ...FORMATOS],
   template: `
       @if (r(); as r) {
         <p class="pequeno suave" style="margin: 0 0 10px">{{ r.inicio | dataBr }} a {{ r.fim | dataBr }}. Nada foi gravado.
@@ -195,10 +196,8 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
           </div>
           <div class="operacoes-controles">
             <input type="search" aria-label="Buscar operações" placeholder="Buscar ativo, tipo ou estratégia…" [value]="buscaOps()" (input)="buscarOperacoes($any($event.target).value)" />
-            <label>Por página <select [value]="tamanhoOps()" (change)="mudarTamanho($any($event.target).value)"><option value="10">10</option><option value="25">25</option><option value="50">50</option></select></label>
-            <span>{{ inicioOps() }}–{{ fimOps() }} de {{ filtradasOps().length }}</span>
-            <button class="btn btn-mini" type="button" [disabled]="paginaOps() === 0" (click)="paginaOps.update(p => p - 1)">‹</button>
-            <button class="btn btn-mini" type="button" [disabled]="paginaOps() + 1 >= paginasOps()" (click)="paginaOps.update(p => p + 1)">›</button>
+            <label>Por página <select [value]="tamanhoOps()" (change)="mudarTamanho($any($event.target).value)"><option value="4">4</option><option value="10">10</option><option value="25">25</option><option value="50">50</option></select></label>
+            <app-paginacao [total]="filtradasOps().length" [pagina]="paginaOps()" [tamanho]="tamanhoOps()" rotulo="operações" (paginaChange)="paginaOps.set($event)" />
           </div>
           <ul class="lista so-movel">
             @for (o of operacoesPagina(); track o.id) {
@@ -299,7 +298,7 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
           </tbody>
         </table></div>
 
-        <details style="margin-top: 10px" open>
+        <details style="margin-top: 10px">
           <summary>Como esta simulação é calculada</summary>
           <ul class="pequeno" style="margin: 6px 0 0; padding-left: 18px; line-height: 1.6">
             <li>Preços de fechamento oficiais da brapi (buscados de novo a cada dia) e CDI do Banco Central{{ r.cdiDesde ? ' (disponível desde ' + (r.cdiDesde | dataBr) + ')' : '' }}.</li>
@@ -470,7 +469,7 @@ export class ResultadoBacktestComponent {
   protected readonly cls = sinalClasse;
   protected readonly buscaOps = signal('');
   protected readonly paginaOps = signal(0);
-  protected readonly tamanhoOps = signal(10);
+  protected readonly tamanhoOps = signal(4);
   protected readonly filtradasOps = computed(() => {
     const termo = this.buscaOps().trim().toLocaleLowerCase('pt-BR');
     return (this.r()?.operacoes ?? []).filter((o) => !termo || `${o.ticker} ${o.tipo} ${o.estrategia ?? ''} ${o.motivo ?? ''} ${o.data}`.toLocaleLowerCase('pt-BR').includes(termo));

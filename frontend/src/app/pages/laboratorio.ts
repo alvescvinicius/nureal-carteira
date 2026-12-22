@@ -90,13 +90,14 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
       @if ((estrategias.value() ?? []).length > 3) {
         <div class="filtros-estr">
           <div class="campo"><label for="busca-estr">Buscar</label>
-            <input id="busca-estr" type="search" placeholder="Nome, código (E7) ou ativo" [value]="busca()" #bq (input)="busca.set(bq.value)" /></div>
-          <app-segmentos rotulo="Mostrar" [opcoes]="filtrosStatus" [valor]="filtroStatus()" (valorChange)="filtroStatus.set($any($event))" />
+            <input id="busca-estr" type="search" placeholder="Nome, código (E7) ou ativo" [value]="busca()" #bq (input)="buscarEstrategia(bq.value)" /></div>
+          <app-segmentos rotulo="Mostrar" [opcoes]="filtrosStatus" [valor]="filtroStatus()" (valorChange)="filtrarStatus($any($event))" />
         </div>
+        <div class="controles-pagina"><span>{{ inicioEstrategias() }}–{{ fimEstrategias() }} de {{ estrategiasFiltradas().length }} estratégias</span><button class="btn btn-mini" type="button" [disabled]="paginaEstrategia() === 0" (click)="paginaEstrategia.update(p => p - 1)">‹</button><b>{{ paginaEstrategia() + 1 }} / {{ paginasEstrategias() }}</b><button class="btn btn-mini" type="button" [disabled]="paginaEstrategia() + 1 >= paginasEstrategias()" (click)="paginaEstrategia.update(p => p + 1)">›</button></div>
       }
       @for (g of grupos(); track g.titulo) {
-        @if (g.itens.length || (g.titulo === 'Ativas' && !busca() && filtroStatus() !== 'desativadas')) {
-          <h2 class="grupo">{{ g.titulo }} <span class="suave">{{ g.itens.length }}</span></h2>
+        @if (g.itens.length || estrategiasFiltradas().length === 0) {
+          <h2 class="grupo">{{ g.titulo }}</h2>
           <section class="card">
             <ul class="lista quebra">
               @for (s of g.itens; track s.id) {
@@ -437,15 +438,22 @@ export class LaboratorioPage {
   protected readonly busca = signal('');
   protected readonly filtrosStatus: Opcao<'todas' | 'ativas' | 'desativadas'>[] = [{ id: 'todas', rotulo: 'Todas' }, { id: 'ativas', rotulo: 'Ativas' }, { id: 'desativadas', rotulo: 'Desativadas' }];
   protected readonly filtroStatus = signal<'todas' | 'ativas' | 'desativadas'>('todas');
+  protected readonly paginaEstrategia = signal(0);
+  private readonly tamanhoEstrategia = 4;
+  protected buscarEstrategia(termo: string) { this.busca.set(termo); this.paginaEstrategia.set(0); }
+  protected filtrarStatus(status: 'todas' | 'ativas' | 'desativadas') { this.filtroStatus.set(status); this.paginaEstrategia.set(0); }
+  protected readonly estrategiasFiltradas = computed(() => {
+    const termo = this.busca().trim().toLocaleLowerCase('pt-BR');
+    return (this.estrategias.value() ?? []).filter((s) => (!termo
+      || `e${s.id} ${s.nome} ${this.tipoDe(s.tipo)?.nome ?? s.tipo} ${this.resumo(s)}`.toLocaleLowerCase('pt-BR').includes(termo))
+      && (this.filtroStatus() === 'todas' || (this.filtroStatus() === 'ativas' ? s.ativa !== false : s.ativa === false)));
+  });
+  protected readonly paginasEstrategias = computed(() => Math.max(1, Math.ceil(this.estrategiasFiltradas().length / this.tamanhoEstrategia)));
+  protected readonly inicioEstrategias = computed(() => this.estrategiasFiltradas().length ? this.paginaEstrategia() * this.tamanhoEstrategia + 1 : 0);
+  protected readonly fimEstrategias = computed(() => Math.min((this.paginaEstrategia() + 1) * this.tamanhoEstrategia, this.estrategiasFiltradas().length));
   protected readonly grupos = computed(() => {
-    const termo = this.busca().trim().toLowerCase();
-    const l = (this.estrategias.value() ?? []).filter((s) => !termo
-      || `e${s.id} ${s.nome} ${this.tipoDe(s.tipo)?.nome ?? s.tipo} ${this.resumo(s)}`.toLowerCase().includes(termo));
-    const f = this.filtroStatus();
-    return [
-      { titulo: 'Ativas', itens: f === 'desativadas' ? [] : l.filter((s) => s.ativa !== false) },
-      { titulo: 'Desativadas', itens: f === 'ativas' ? [] : l.filter((s) => s.ativa === false) },
-    ];
+    const itens = this.estrategiasFiltradas().slice(this.paginaEstrategia() * this.tamanhoEstrategia, (this.paginaEstrategia() + 1) * this.tamanhoEstrategia);
+    return [{ titulo: this.filtroStatus() === 'todas' ? 'Estratégias' : this.filtroStatus() === 'ativas' ? 'Ativas' : 'Desativadas', itens }];
   });
   protected resumo(s: Estrategia) {
     return resumoParametros(this.tipoDe(s.tipo), (s.atual?.parametros ?? {}) as Record<string, unknown>);

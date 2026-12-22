@@ -13,6 +13,7 @@ import { SinaisService } from '../core/sinais';
 import { TelaService } from '../core/tela.service';
 import { FolhaComponent } from '../ui/folha.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
+import { PaginacaoComponent } from '../ui/paginacao.component';
 
 export type AbaOrdens = 'proximo' | 'executadas' | 'regras';
 type FiltroLado = 'todas' | OrderSide;
@@ -38,7 +39,7 @@ const diasAtras = (n: number) => {
  */
 @Component({
   selector: 'app-ordens',
-  imports: [RouterLink, SegmentosComponent, FolhaComponent, ...FORMATOS],
+  imports: [RouterLink, SegmentosComponent, PaginacaoComponent, FolhaComponent, ...FORMATOS],
   template: `
     <header class="page-header so-desktop">
       <div><h1>Ordens</h1><p class="suave">O que as estratégias dos cenários decidiram. Você executa na corretora; o saldo real só muda com o extrato da B3.</p></div>
@@ -91,7 +92,7 @@ const diasAtras = (n: number) => {
       } @else if (aba() === 'executadas' && executadas.error()) {
         <p class="pequeno suave">Não deu para carregar o histórico agora.</p>
       } @else if (linhas().length) {
-        <div class="controles-pagina"><span>{{ inicioOrdem() }}–{{ fimOrdem() }} de {{ linhas().length }} ordens</span><button class="btn btn-mini" type="button" [disabled]="pagina() === 0" (click)="pagina.update(p => p - 1)">‹</button><b>{{ pagina() + 1 }} / {{ paginasOrdens() }}</b><button class="btn btn-mini" type="button" [disabled]="pagina() + 1 >= paginasOrdens()" (click)="pagina.update(p => p + 1)">›</button></div>
+        <app-paginacao [total]="linhas().length" [pagina]="pagina()" [tamanho]="tamanhoPagina" rotulo="ordens" (paginaChange)="pagina.set($event)" />
         <ul class="lista ordens">
           @for (o of linhasPagina(); track o.id; let i = $index) {
             @if (aba() === 'proximo' && (i === 0 || linhasPagina()[i - 1].isPreview !== o.isPreview)) {

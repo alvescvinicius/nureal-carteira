@@ -9,6 +9,7 @@ import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../ui/estado.component';
 import { FolhaComponent } from '../ui/folha.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
+import { PaginacaoComponent } from '../ui/paginacao.component';
 import { FORMATOS, NOME_FORMATO, hojeISO } from '../core/formatos';
 
 interface ItemLote { nome: string; formato: 'movimentacao' | 'negociacao' | null; estado: 'aguardando' | 'ok' | 'erro'; texto: string }
@@ -17,7 +18,7 @@ const somaDias = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:0
 
 @Component({
   selector: 'app-importar',
-  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, ...FORMATOS, HistoricoB3Component],
+  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, ...FORMATOS, HistoricoB3Component],
   template: `
     <header class="page-header so-desktop">
       <div><h1>Importar da B3</h1><p class="suave">Reenviar arquivos ou períodos repetidos é seguro: nada é duplicado.</p></div>
@@ -165,7 +166,7 @@ const somaDias = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:0
       <app-estado [carregando]="historico.isLoading() && !historico.value()" [erro]="historico.error()" />
       @if (historico.value(); as lista) {
         @if (lista.length) {
-          <div class="controles-pagina"><span>{{ inicioHistorico() }}–{{ fimHistorico() }} de {{ lista.length }}</span><button class="btn btn-mini" type="button" [disabled]="paginaHistorico() === 0" (click)="paginaHistorico.update(p => p - 1)">‹</button><b>{{ paginaHistorico() + 1 }} / {{ paginasHistorico() }}</b><button class="btn btn-mini" type="button" [disabled]="paginaHistorico() + 1 >= paginasHistorico()" (click)="paginaHistorico.update(p => p + 1)">›</button></div>
+          <app-paginacao [total]="lista.length" [pagina]="paginaHistorico()" [tamanho]="tamanhoHistorico" rotulo="importações" (paginaChange)="paginaHistorico.set($event)" />
           <ul class="lista">
             @for (i of historicoPagina(); track i.id) {
               <li><button class="item" type="button" (click)="aberta.set(i)">

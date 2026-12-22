@@ -8,6 +8,7 @@ import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../ui/estado.component';
 import { FolhaComponent } from '../ui/folha.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
+import { PaginacaoComponent } from '../ui/paginacao.component';
 import { RentabilidadeComponent } from '../shared/rentabilidade.component';
 import { pregao } from '../core/pregao';
 import { FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
@@ -36,7 +37,7 @@ function periodoInicial(): PeriodoId {
 
 @Component({
   selector: 'app-carteira',
-  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, RentabilidadeComponent, IconeComponent, AlocacaoComponent, EvolucaoPatrimonioComponent, ExecucaoCardComponent, ...FORMATOS],
+  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, RentabilidadeComponent, IconeComponent, AlocacaoComponent, EvolucaoPatrimonioComponent, ExecucaoCardComponent, ...FORMATOS],
   host: { '(document:click)': 'popAberto.set(null)', '(document:keydown.escape)': 'popAberto.set(null)' },
   template: `
     <header class="page-header cabecalho-tela so-desktop">
@@ -140,7 +141,7 @@ function periodoInicial(): PeriodoId {
         }
 
         @if (linhas().length) {
-          <div class="controles-pagina so-movel"><span>{{ inicioPosicao() }}–{{ fimPosicao() }} de {{ linhas().length }} ativos</span><button class="btn btn-mini" type="button" [disabled]="paginaPosicao() === 0" (click)="paginaPosicao.update(p => p - 1)">‹</button><b>{{ paginaPosicao() + 1 }} / {{ paginasPosicoes() }}</b><button class="btn btn-mini" type="button" [disabled]="paginaPosicao() + 1 >= paginasPosicoes()" (click)="paginaPosicao.update(p => p + 1)">›</button></div>
+          <app-paginacao class="so-movel" [total]="linhas().length" [pagina]="paginaPosicao()" [tamanho]="tamanhoPosicao" rotulo="ativos" (paginaChange)="paginaPosicao.set($event)" />
           <p class="legenda-lista so-movel">Valor e peso de hoje · resultado {{ legendaPeriodo() }}</p>
           <ul class="lista so-movel">
             @for (p of linhasPagina(); track p.ticker) {

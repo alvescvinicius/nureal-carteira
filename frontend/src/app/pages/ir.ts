@@ -8,11 +8,12 @@ import { EstadoComponent } from '../ui/estado.component';
 import { FolhaComponent } from '../ui/folha.component';
 import { MesComponent, nomeDoMes } from '../ui/mes.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
+import { PaginacaoComponent } from '../ui/paginacao.component';
 import { FORMATOS, sinalClasse } from '../core/formatos';
 
 @Component({
   selector: 'app-ir',
-  imports: [EstadoComponent, FolhaComponent, MesComponent, SegmentosComponent, ...FORMATOS],
+  imports: [EstadoComponent, FolhaComponent, MesComponent, SegmentosComponent, PaginacaoComponent, ...FORMATOS],
   template: `
     <header class="page-header so-desktop">
       <div><h1>Imposto de renda</h1><p class="suave">Apuração mensal estimada de renda variável.</p></div>
@@ -56,7 +57,7 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
       } @else {
       <section class="card">
         <h2>Meses com vendas</h2>
-        <div class="controles-pagina"><span>{{ inicioMeses() }}–{{ fimMeses() }} de {{ meses().length }} meses</span><button class="btn btn-mini" type="button" [disabled]="paginaMeses() === 0" (click)="paginaMeses.update(p => p - 1)">‹</button><b>{{ paginaMeses() + 1 }} / {{ paginasMeses() }}</b><button class="btn btn-mini" type="button" [disabled]="paginaMeses() + 1 >= paginasMeses()" (click)="paginaMeses.update(p => p + 1)">›</button></div>
+        <app-paginacao [total]="meses().length" [pagina]="paginaMeses()" [tamanho]="tamanhoMeses" rotulo="meses" (paginaChange)="paginaMeses.set($event)" />
         <ul class="lista">
           @for (x of mesesPagina(); track x.mes) {
             <li><button class="item" type="button" (click)="mesDetalhe.set(x.mes)">

@@ -10,6 +10,7 @@ import { EstadoComponent } from '../ui/estado.component';
 import { FolhaComponent } from '../ui/folha.component';
 import { MesComponent } from '../ui/mes.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
+import { PaginacaoComponent } from '../ui/paginacao.component';
 import { FORMATOS, hojeISO, NOME_FORMATO } from '../core/formatos';
 
 const LANCAMENTO: Categoria[] = ['COMPRA', 'VENDA', 'DIVIDENDO', 'JCP', 'RENDIMENTO', 'DESDOBRO', 'GRUPAMENTO', 'BONIFICACAO', 'AMORTIZACAO'];
@@ -30,7 +31,7 @@ const DICAS: Partial<Record<Categoria, string>> = {
 
 @Component({
   selector: 'app-movimentacoes',
-  imports: [EstadoComponent, FolhaComponent, MesComponent, SegmentosComponent, ...FORMATOS],
+  imports: [EstadoComponent, FolhaComponent, MesComponent, SegmentosComponent, PaginacaoComponent, ...FORMATOS],
   template: `
     <header class="page-header so-desktop">
       <div><h1>Movimentações</h1><p class="suave">Tudo que foi importado ou lançado à mão.</p></div>
@@ -44,7 +45,7 @@ const DICAS: Partial<Record<Categoria, string>> = {
     <section class="card">
       <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
       @if (res.value(); as r) {
-        <div class="controles-pagina"><span>{{ inicioLista() }}–{{ fimLista() }} de {{ r.total }} movimentações</span><button class="btn btn-mini" type="button" [disabled]="pagina() === 0" (click)="pagina.update(p => p - 1)">‹</button><b>{{ pagina() + 1 }} / {{ paginasLista() }}</b><button class="btn btn-mini" type="button" [disabled]="pagina() + 1 >= paginasLista()" (click)="pagina.update(p => p + 1)">›</button></div>
+        <app-paginacao [total]="r.itens.length" [pagina]="pagina()" [tamanho]="tamanhoLista" rotulo="carregadas" (paginaChange)="pagina.set($event)" />
         @if (r.itens.length) {
           <ul class="lista">
             @for (g of dias(); track g.data) {

@@ -9,12 +9,13 @@ import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../ui/estado.component';
 import { FolhaComponent } from '../ui/folha.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
+import { PaginacaoComponent } from '../ui/paginacao.component';
 import { fmtBRL, FORMATOS, sinalClasse } from '../core/formatos';
 import { CORES, GraficoComponent } from '../shared/grafico.component';
 
 @Component({
   selector: 'app-ativo',
-  imports: [RouterLink, GraficoComponent, EstadoComponent, FolhaComponent, SegmentosComponent, ...FORMATOS],
+  imports: [RouterLink, GraficoComponent, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, ...FORMATOS],
   template: `
     <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
     @if (res.value(); as d) {
@@ -53,7 +54,7 @@ import { CORES, GraficoComponent } from '../shared/grafico.component';
 
       <section class="card">
         <app-segmentos rotulo="Mostrar" [opcoes]="visoes" [valor]="visao()" (valorChange)="mudarVisao($event)" />
-        <div class="controles-pagina"><span>{{ inicioLista() }}–{{ fimLista() }} de {{ totalLista() }}</span><button class="btn btn-mini" type="button" [disabled]="paginaLista() === 0" (click)="paginaLista.update(p => p - 1)">‹</button><b>{{ paginaLista() + 1 }} / {{ paginasLista() }}</b><button class="btn btn-mini" type="button" [disabled]="paginaLista() + 1 >= paginasLista()" (click)="paginaLista.update(p => p + 1)">›</button></div>
+        <app-paginacao [total]="totalLista()" [pagina]="paginaLista()" [tamanho]="tamanhoLista" rotulo="registros" (paginaChange)="paginaLista.set($event)" />
         <ul class="lista">
           @switch (visao()) {
             @case ('movs') {
