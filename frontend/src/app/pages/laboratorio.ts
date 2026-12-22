@@ -47,6 +47,13 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
               <article class="card cenario" [class.inativa]="c.arquivada" [class.melhor]="melhorBacktest() === c.id">
                 @if (melhorBacktest() === c.id) { <span class="selo">Melhor backtest</span> }
                 <a class="linha-dupla titulo-cenario" [routerLink]="['/laboratorio', c.id]"><strong class="nome-cenario">{{ c.nome }}</strong><strong class="grande" [class]="cls(noPeriodo(c)?.rentabilidade)">{{ noPeriodo(c)?.rentabilidade | pct: true }}</strong></a>
+                <nav class="atalhos-cenario" aria-label="Abrir função do cenário">
+                  <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'operacoes']">Operações</a>
+                  <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'resultados']">Resultados</a>
+                  <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'estrategias']">Estratégias</a>
+                  <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'otimizador']">Otimizador</a>
+                  <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'ativos']">Ativos</a>
+                </nav>
                 <div class="linha-dupla pequeno suave"><span>{{ c.arquivada ? 'Arquivado' : ativasDe(c).length ? (ativasDe(c).length | plural: 'estratégia' : 'estratégias') : 'Operado à mão' }}@if (c.promovido && !c.arquivada) { · <b class="promovido">manda ordens</b> }</span><span><b [class]="cls(noPeriodo(c)?.resultado)">{{ noPeriodo(c)?.resultado | brl: true }}</b> {{ desdeQuando(c) }}</span></div>
                 <div class="faixa">
                   <div><span>Patrimônio</span><b>{{ c.patrimonio | brl }}</b></div>
@@ -63,13 +70,6 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
                   } @else { <small>{{ backtests.error() ? 'não calculado' : 'calculando…' }}</small> }
                 </div>
                 @if (c.pendentes && c.promovido) { <div class="pequeno aprox" style="margin: 8px 0 0">{{ c.pendentes | plural: 'ordem' : 'ordens' }} para o próximo pregão</div> }
-                <nav class="atalhos-cenario" aria-label="Abrir função do cenário">
-                  <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'operacoes']">Operações</a>
-                  <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'resultados']">Resultados</a>
-                  <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'estrategias']">Estratégias</a>
-                  <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'otimizador']">Otimizador</a>
-                  <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'ativos']">Ativos</a>
-                </nav>
               </article>
             }
           </section>
