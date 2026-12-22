@@ -79,7 +79,6 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
               </article>
             } @empty { <div class="sem-nada">Nenhum cenário corresponde à busca.</div> }
           </section>
-          @if (paginasCenarios() > 1) { <div class="paginacao-lab"><span>Página {{ paginaCenario() + 1 }} de {{ paginasCenarios() }}</span><button class="btn btn-mini" type="button" [disabled]="paginaCenario() === 0" (click)="paginaCenario.update(p => p - 1)">Anterior</button><button class="btn btn-mini" type="button" [disabled]="paginaCenario() + 1 >= paginasCenarios()" (click)="paginaCenario.update(p => p + 1)">Próxima</button></div> }
           <app-execucao-card class="execucao-lab" />
         } @else {
           <section class="card sem-nada">Crie uma carteira virtual para testar estratégias sem mexer na sua.<br /><button class="btn btn-primario" type="button" (click)="abrirCenario()">Criar cenário</button></section>
@@ -254,7 +253,17 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
     .usos { list-style: none; margin: 4px 0 12px; padding: 0; }
     .usos li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--cor-borda); }
     .cenario .faixa { margin-top: 12px; display: grid; grid-template-columns: auto auto auto; justify-content: space-between; gap: 12px; }
-    @media (max-width: 600px) { :host{flex:1;min-height:0;overflow:hidden}.cartoes,.lab-lista-estrategias{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:2px 3px 12px}.cartoes { grid-template-columns: 1fr; align-content:start; } .lista-controles-lab input { font-size:16px; } .cenario .faixa { gap:6px; margin-top:7px; } .cenario .faixa span { font-size:10px; } .cenario .faixa b { font-size:12px; } .cenario .atalhos-cenario { margin-top:7px; } .cenario .atalho-cenario { min-height:40px; padding:8px 10px; font-size:11px; } .cenario .bt { margin-top:7px; padding-top:7px; } }
+    @media (max-width: 600px) {
+      :host{flex:1;min-height:0;overflow:hidden}
+      .cartoes,.lab-lista-estrategias{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:2px 3px 12px}
+      .cartoes { grid-template-columns:1fr;align-content:start;overflow:visible; }
+      .execucao-lab { display:none; }
+      .lista-controles-lab input { font-size:16px; }
+      .cenario .faixa { display:none; }
+      .cenario .atalhos-cenario { display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;overflow:visible;margin:6px -2px 0;padding:0; }
+      .cenario .atalho-cenario { display:grid;place-items:center;min-width:0;min-height:40px;padding:5px 2px;font-size:9px;text-align:center; }
+      .cenario .bt { margin-top:7px;padding-top:7px; }
+    }
     `,
 })
 export class LaboratorioPage {
@@ -320,7 +329,7 @@ export class LaboratorioPage {
   protected readonly ordem = signal<'backtest' | 'periodo' | 'nome'>((localStorage.getItem('lab.ordem') as 'backtest') ?? 'backtest');
   protected readonly buscaCenario = signal('');
   protected readonly paginaCenario = signal(0);
-  private readonly tamanhoCenario = 2;
+  private readonly tamanhoCenario = typeof window !== 'undefined' && window.matchMedia('(max-width: 600px)').matches ? 1 : 2;
   protected readonly cenariosFiltrados = computed(() => {
     const termo = this.buscaCenario().trim().toLocaleLowerCase('pt-BR');
     return this.lista().filter((c) => !termo || `${c.nome} ${c.descricao ?? ''} ${c.estrategias.map((e) => e.nome).join(' ')}`.toLocaleLowerCase('pt-BR').includes(termo));
