@@ -8,12 +8,12 @@ import { EstadoComponent } from '../ui/estado.component';
 import { FolhaComponent } from '../ui/folha.component';
 import { MesComponent, nomeDoMes } from '../ui/mes.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
-import { PaginacaoComponent } from '../ui/paginacao.component';
+import { ItemListaGenerica, ListaGenericaComponent } from '../ui/lista-generica.component';
 import { FORMATOS, sinalClasse } from '../core/formatos';
 
 @Component({
   selector: 'app-ir',
-  imports: [EstadoComponent, FolhaComponent, MesComponent, SegmentosComponent, PaginacaoComponent, ...FORMATOS],
+  imports: [EstadoComponent, FolhaComponent, MesComponent, SegmentosComponent, ListaGenericaComponent, ...FORMATOS],
   template: `
     <header class="page-header so-desktop">
       <div><h1>Imposto de renda</h1><p class="suave">Apuração mensal estimada de renda variável.</p></div>
@@ -41,7 +41,8 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
       <section class="card">
         <div class="linha-dupla"><strong>Ainda pode vender sem imposto</strong><strong class="num">{{ margem() | brl }}</strong></div>
         <div class="barra" [class.ambar]="usado() >= 0.8" role="progressbar" [attr.aria-valuenow]="Math.round(usado() * 100)" aria-valuemin="0" aria-valuemax="100"><span [style.width.%]="usado() * 100"></span></div>
-        <p class="pequeno suave" style="margin: 0">Você vendeu {{ (m()?.vendasAcoes ?? 0) | brl }} em ações no mês, de um limite de {{ r.config.limiteIsencaoAcoes | brl }}. ETF, BDR e FII não têm isenção.</p>
+        <div class="linha-dupla pequeno suave"><span>Vendas de ações no mês</span><b>{{ (m()?.vendasAcoes ?? 0) | brl }} / {{ r.config.limiteIsencaoAcoes | brl }}</b></div>
+        <details class="nota pequeno"><summary>Como funciona o limite</summary><p>A isenção considera o total vendido em ações. ETF, BDR e FII não têm essa isenção.</p></details>
       </section>
 
       @for (a of alertasMes(); track $index) {
@@ -53,21 +54,9 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
         <div class="ir-metricas-ano"><div><span>Imposto devido</span><b>{{ r.resumo.impostoDevido | brl }}</b></div><div><span>DARFs</span><b>{{ r.resumo.darfs | brl }}</b></div><div><span>Lucro isento</span><b class="pos">{{ r.resumo.lucroIsento | brl }}</b></div></div>
         <details class="nota pequeno"><summary>Ver totais e retenções</summary><dl class="pares"><div><dt>Vendas de ações</dt><dd>{{ r.resumo.vendasAcoes | brl }}</dd></div>@if (r.resumo.irrf) { <div><dt>IRRF já descontado</dt><dd>{{ r.resumo.irrf | brl }}</dd></div> }@if (r.resumo.irRendaFixa) { <div><dt>Retido na renda fixa</dt><dd>{{ r.resumo.irRendaFixa | brl }}</dd></div> }</dl></details>
       </section>
-      <p class="pequeno suave ir-nota">Estimativa para planejamento; confira o informe ou contador antes de pagar.</p>
+      <button class="btn-link pequeno ir-nota" type="button" (click)="folha.set('regras')">Estimativa · ver regras de cálculo</button>
       } @else {
-      <section class="card">
-        <h2>Meses com vendas</h2>
-        <app-paginacao [total]="meses().length" [pagina]="paginaMeses()" [tamanho]="tamanhoMeses" rotulo="meses" (paginaChange)="paginaMeses.set($event)" />
-        <ul class="lista">
-          @for (x of mesesPagina(); track x.mes) {
-            <li><button class="item" type="button" (click)="mesDetalhe.set(x.mes)">
-              <span class="t">{{ nomeDoMes(x.mes) }}</span><span class="v" [class]="cls(lucro(x))">{{ lucro(x) | brl: true }}</span>
-              <span class="s">@if (x.darf > 0) { DARF de {{ x.darf | brl }} } @else if (x.impostoDevido > 0) { Imposto de {{ x.impostoDevido | brl }} } @else if (x.lucroIsento > 0) { Isento } @else { Sem imposto }</span>
-              <span class="x">vendas {{ x.vendasAcoes + x.vendasEtfBdr + x.vendasFII + x.vendasDayTrade | brl }}</span>
-            </button></li>
-          } @empty { <li class="sem-nada">Nenhuma venda de renda variável em {{ r.ano }}.</li> }
-        </ul>
-      </section>
+      <app-lista-generica [titulo]="'Apuração ' + r.ano" [itens]="itensMeses()" [filtros]="filtrosMeses" primaria="" [acoesLote]="semAcoesLista" (fechar)="visao.set('resumo')" (acao)="acaoListaMes($event)" />
       }
 
       @if (detalhe(); as x) {
@@ -117,6 +106,13 @@ export class IrPage {
     { id: 'resumo', rotulo: 'Resumo' }, { id: 'meses', rotulo: 'Meses' },
   ];
   protected readonly visao = signal<'resumo' | 'meses'>('resumo');
+  protected readonly filtrosMeses = ['Todos', 'DARF', 'Isento', 'Sem imposto'];
+  protected readonly semAcoesLista: string[] = [];
+  protected readonly itensMeses = computed<ItemListaGenerica[]>(() => this.meses().map((x) => {
+    const vendas = x.vendasAcoes + x.vendasEtfBdr + x.vendasFII + x.vendasDayTrade;
+    const estado = x.darf > 0 ? `DARF de ${x.darf.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}` : x.impostoDevido > 0 ? 'Imposto devido' : x.lucroIsento > 0 ? 'Isento' : 'Sem imposto';
+    return { id: x.mes, titulo: nomeDoMes(x.mes), valor: `${x.lucroAcoes + x.lucroEtfBdr + x.lucroFII + x.lucroDayTrade >= 0 ? '+' : ''}${(x.lucroAcoes + x.lucroEtfBdr + x.lucroFII + x.lucroDayTrade).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`, resumo: estado, detalhe: `Vendas ${vendas.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`, busca: estado };
+  }));
   protected readonly paginaMeses = signal(0);
   private readonly tamanhoMeses = 4;
   protected readonly paginasMeses = computed(() => Math.max(1, Math.ceil(this.meses().length / this.tamanhoMeses)));
@@ -127,6 +123,9 @@ export class IrPage {
   private readonly tela = inject(TelaService);
   protected readonly Math = Math;
   protected readonly nomeDoMes = nomeDoMes;
+  protected acaoListaMes(evento: { tipo: string; ids: (string | number)[] }) {
+    if (evento.tipo === 'abrir' && evento.ids.length) { this.mesDetalhe.set(String(evento.ids[0])); this.visao.set('resumo'); }
+  }
   /** Abre no mês atual; o ano da apuração é o do mês escolhido. */
   protected readonly mes = signal(mesAtual());
   protected readonly anoAtual = Number(mesAtual().slice(0, 4));

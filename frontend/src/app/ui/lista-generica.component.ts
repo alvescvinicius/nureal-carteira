@@ -12,11 +12,11 @@ export interface ItemListaGenerica {
 @Component({
   selector: 'app-lista-generica',
   template: `
-    <section class="lista-generica" role="dialog" aria-modal="true" [attr.aria-label]="titulo()">
+      <section class="lista-generica" role="dialog" aria-modal="true" [attr.aria-label]="titulo()">
       <header class="lg-topo">
         <button type="button" class="btn" (click)="fechar.emit()">‹ Voltar</button>
         <div><h1>{{ titulo() }}</h1><span class="suave pequeno">{{ filtrados().length }} itens</span></div>
-        <button class="btn btn-primario" type="button" (click)="acao.emit({ tipo: 'primaria', ids: [] })">{{ primaria() }}</button>
+          @if (primaria()) { <button class="btn btn-primario" type="button" (click)="acao.emit({ tipo: 'primaria', ids: [] })">{{ primaria() }}</button> }
       </header>
       <div class="lg-controles">
         <input type="search" aria-label="Buscar na lista" placeholder="Buscar…" [value]="busca()" (input)="busca.set($any($event.target).value); pagina.set(0)" />
