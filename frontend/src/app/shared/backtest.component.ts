@@ -125,9 +125,8 @@ const ESPERA_MS = 800;
 
     @if (etapa() === 'busca') {
     <div class="bt-etapa-conteudo">
-    <section class="card busca-principal">
-      <div class="titulo-lista"><h2>Encontrar a melhor configuração</h2></div>
-      <p class="pequeno suave">Compare combinações de estratégias ou procure parâmetros. A busca usa o mesmo período e ponto de partida definidos acima.</p>
+    <section class="busca-principal" aria-label="Busca e otimização">
+      <div class="busca-titulo"><h2>Buscar configurações</h2><span class="pequeno suave">{{ inicio() | dataBr }} · {{ partida() === 'CENARIO' ? 'carteira atual' : partida() === 'REAL' ? 'carteira real' : (capital() | brl) }}</span></div>
       <app-segmentos rotulo="Ferramenta de busca" [opcoes]="modosBusca" [valor]="modoBusca()" (valorChange)="modoBusca.set($event)" />
       @if (modoBusca() === 'combinar') {
         <app-combinador [cenarioId]="cenarioId()" [config]="configSemEstrategias()" [situacao]="situacao()" [estrategias]="combinaveis()" [atuais]="idsCenario()" [tipos]="tipos.value() ?? []" (escolher)="usarCombinacao($event)" />

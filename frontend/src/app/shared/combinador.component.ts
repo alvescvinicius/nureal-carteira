@@ -41,46 +41,29 @@ export interface CombinacaoEscolhida {
           <button class="btn btn-mini" type="button" (click)="limparSelecao()" [disabled]="!escolhidas().length">Limpar</button>
         </div>
       </div>
+      <div class="bt-busca-lista-topo"><input type="search" placeholder="Buscar estratégia…" aria-label="Buscar estratégia" [value]="buscaEstrategias()" (input)="buscarEstrategias($any($event.target).value)" /><span>{{ inicioEstrategias() }}–{{ fimEstrategias() }} de {{ estrategiasFiltradas().length }}</span></div>
       <div class="lista-estrategias" role="group" aria-label="Escolha as estratégias para combinar">
-        @for (g of gruposEstrategias(); track g.papel) {
-          <section class="grupo-estrategias"><h3>{{ g.rotulo }}</h3>
-            @for (e of g.itens; track e.versaoId) {
-              <label class="estrategia-opcao" [class.selecionada]="escolhidas().includes(e.versaoId)"
-                [class.bloqueada]="!escolhidas().includes(e.versaoId) && escolhidas().length >= maximo">
-                <input type="checkbox" [checked]="escolhidas().includes(e.versaoId)"
-                  [disabled]="!escolhidas().includes(e.versaoId) && escolhidas().length >= maximo"
-                  (change)="alternar(e.versaoId)" [attr.aria-label]="'Incluir E' + e.id + ' ' + e.nome" />
-                <span class="estrategia-dados"><span class="estrategia-nome"><span class="codigo">E{{ e.id }}</span><strong>{{ e.nome }}</strong></span>
-                  <span class="estrategia-status">{{ atuais().includes(e.versaoId) ? 'No cenário' : e.ativa ? e.nomeTipo : 'Desativada' }}</span></span>
-                @if (escolhidas().includes(e.versaoId)) { <span class="badge badge-ok">Selecionada</span> }
-              </label>
-            }
-          </section>
-        } @empty { <span class="pequeno suave">Você ainda não tem estratégias salvas.</span> }
+        @for (e of estrategiasPagina(); track e.versaoId) {
+          <label class="estrategia-opcao" [class.selecionada]="escolhidas().includes(e.versaoId)"
+            [class.bloqueada]="!escolhidas().includes(e.versaoId) && escolhidas().length >= maximo">
+            <input type="checkbox" [checked]="escolhidas().includes(e.versaoId)"
+              [disabled]="!escolhidas().includes(e.versaoId) && escolhidas().length >= maximo"
+              (change)="alternar(e.versaoId)" [attr.aria-label]="'Incluir E' + e.id + ' ' + e.nome" />
+            <span class="estrategia-dados"><span class="estrategia-nome"><span class="codigo">E{{ e.id }}</span><strong>{{ e.nome }}</strong></span>
+              <span class="estrategia-status">{{ e.papel }} · {{ atuais().includes(e.versaoId) ? 'No cenário' : e.ativa ? 'Ativa' : 'Desativada' }}</span></span>
+            @if (escolhidas().includes(e.versaoId)) { <span class="badge badge-ok">✓</span> }
+          </label>
+        } @empty { <span class="pequeno suave">Nenhuma estratégia encontrada.</span> }
       </div>
+      <div class="bt-busca-paginacao"><button class="btn btn-mini" type="button" [disabled]="paginaEstrategias() === 0" (click)="paginaEstrategias.update(p => p - 1)">‹</button><span>{{ paginaEstrategias() + 1 }} / {{ paginasEstrategias() }}</span><button class="btn btn-mini" type="button" [disabled]="paginaEstrategias() + 1 >= paginasEstrategias()" (click)="paginaEstrategias.update(p => p + 1)">›</button><label>Por página <select [value]="tamanhoEstrategias()" (change)="mudarTamanhoEstrategias($any($event.target).value)"><option value="4">4</option><option value="6">6</option><option value="10">10</option></select></label></div>
     </div>
-    <p class="pequeno suave" style="margin: 6px 0 0">As estratégias selecionadas rodam juntas, cada uma seguindo o próprio gatilho. Regras de compra e venda aparecem separadas; regras híbridas e de gestão mantêm seu funcionamento completo.</p>
-    @if (config()?.ativos?.length) {
-      <p class="pequeno" style="margin-top: 8px">Todas as estratégias operam só em <b>{{ config()!.ativos!.join(', ') }}</b> (os "Ativos para comprar" acima),
-        inclusive as de alocação fixa, como 50% DIVO11 + 50% IVVB11.</p>
-    } @else {
-      <label class="pequeno" style="display: flex; gap: 6px; align-items: center; margin-top: 8px">
-        <input type="checkbox" [checked]="aplicarAosAtivos()" (change)="aplicarAosAtivos.set(!aplicarAosAtivos())" />
-        Aplicar cada estratégia aos ativos da carteira (troca os ativos e a alocação salvos nela pelos da partida)
-      </label>
-    }
-    <label class="pequeno" style="display: flex; gap: 6px; align-items: center; margin-top: 6px">
-      <input type="checkbox" [checked]="ajustarParametros()" (change)="ajustarParametros.set(!ajustarParametros())" />
-      Testar os parâmetros: cada um em toda a faixa, um por vez, em cada combinação (mais demorado: até 20 minutos)
-    </label>
-    <label class="pequeno" style="display: flex; gap: 6px; align-items: center; margin-top: 6px">
-      <input type="checkbox" [checked]="ajustarCenario()" (change)="ajustarCenario.set(!ajustarCenario())" />
-      Testar também o valor mínimo por operação e os dias até o dinheiro das vendas voltar a comprar (nas melhores combinações)
-    </label>
-    <div style="margin-top: 10px">
-      <button class="btn btn-primario" type="button" (click)="procurar()" [disabled]="rodando() || !config() || !escolhidas().length">
-        {{ rodando() ? 'Testando…' : 'Testar todas as combinações' }}</button>
+    <div class="bt-busca-opcoes">
+      @if (!config()?.ativos?.length) { <label><input type="checkbox" [checked]="aplicarAosAtivos()" (change)="aplicarAosAtivos.set(!aplicarAosAtivos())" /> Usar ativos da carteira</label> }
+      <label><input type="checkbox" [checked]="ajustarParametros()" (change)="ajustarParametros.set(!ajustarParametros())" /> Ajustar parâmetros <small>até 20 min</small></label>
+      <label><input type="checkbox" [checked]="ajustarCenario()" (change)="ajustarCenario.set(!ajustarCenario())" /> Ajustar regras do cenário</label>
     </div>
+    <button class="btn btn-primario bt-busca-executar" type="button" (click)="procurar()" [disabled]="rodando() || !config() || !escolhidas().length">
+      {{ rodando() ? 'Testando…' : 'Testar ' + combinacoes() + ' combinações' }}</button>
     @if (rodando() && andamento(); as a) {
       <div class="pequeno" style="margin-top: 8px">{{ a.fase }}@if (a.total) { · {{ a.feitas }} de {{ a.total }} }</div>
       @if (a.total) { <progress [value]="a.feitas" [max]="a.total" style="width: 100%"></progress> }
@@ -168,7 +151,7 @@ export interface CombinacaoEscolhida {
   styles: `
     .selecao-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
     .selecao-acoes { margin: 0; gap: 6px; }
-    .lista-estrategias { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 420px; overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
+    .lista-estrategias { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 2px; }
     .grupo-estrategias { min-width: 0; }
     .grupo-estrategias h3 { margin: 2px 0 5px; font-size: 12px; color: var(--cor-texto-suave); }
     .estrategia-opcao { display: flex; align-items: center; gap: 10px; min-height: 56px; min-width: 0; padding: 8px 10px; border: 1px solid var(--cor-borda); border-radius: 10px; background: var(--cor-superficie); cursor: pointer; }
@@ -179,7 +162,8 @@ export interface CombinacaoEscolhida {
     .estrategia-nome { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
     .estrategia-nome strong { overflow-wrap: anywhere; line-height: 1.2; }
     .estrategia-status { color: var(--cor-texto-suave); font-size: 11px; }
-    @media (max-width: 600px) { .lista-estrategias { grid-template-columns: 1fr; max-height: 420px; } .estrategia-opcao { min-height: 60px; } }
+    @media (max-width: 600px) { .lista-estrategias { grid-template-columns: 1fr; } .estrategia-opcao { min-height: 48px; } }
+    .bt-busca-lista-topo,.bt-busca-paginacao{display:flex;align-items:center;gap:8px}.bt-busca-lista-topo{margin:7px 0}.bt-busca-lista-topo input{flex:1;min-width:0}.bt-busca-lista-topo span,.bt-busca-paginacao span,.bt-busca-paginacao label{font-size:11px;color:var(--cor-texto-suave);white-space:nowrap}.bt-busca-paginacao{justify-content:flex-end;margin-top:5px}.bt-busca-paginacao label{margin-left:auto}.bt-busca-paginacao select{width:auto;min-height:32px;padding:4px 20px 4px 7px}.bt-busca-opcoes{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.bt-busca-opcoes label{display:flex;align-items:center;gap:5px;padding:5px 7px;border:1px solid var(--cor-borda);border-radius:10px;font-size:11px}.bt-busca-opcoes input{width:16px;height:16px;margin:0}.bt-busca-opcoes small{color:var(--cor-texto-suave)}.bt-busca-executar{width:100%;min-height:44px}
     .estr-card { border: 1px solid var(--cor-borda); border-radius: var(--raio); padding: 10px 12px; margin-top: 10px; }
     .estr-card.recomendada { border-color: var(--cor-acao); background: var(--cor-recomendado-fundo); }
     .comb-paginacao { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-top:10px; }
@@ -221,6 +205,17 @@ export class CombinadorComponent {
     return [...cenario, ...ativas].slice(0, MAXIMO);
   });
   protected readonly combinacoes = computed(() => 2 ** this.escolhidas().length - 1);
+  protected readonly buscaEstrategias = signal('');
+  protected readonly paginaEstrategias = signal(0);
+  protected readonly tamanhoEstrategias = signal(6);
+  protected readonly estrategiasFiltradas = computed(() => {
+    const termo = this.buscaEstrategias().trim().toLocaleLowerCase('pt-BR');
+    return this.estrategias().filter((e) => !termo || `E${e.id} ${e.nome} ${e.nomeTipo} ${e.papel}`.toLocaleLowerCase('pt-BR').includes(termo));
+  });
+  protected readonly paginasEstrategias = computed(() => Math.max(1, Math.ceil(this.estrategiasFiltradas().length / this.tamanhoEstrategias())));
+  protected readonly estrategiasPagina = computed(() => this.estrategiasFiltradas().slice(this.paginaEstrategias() * this.tamanhoEstrategias(), (this.paginaEstrategias() + 1) * this.tamanhoEstrategias()));
+  protected readonly inicioEstrategias = computed(() => this.estrategiasFiltradas().length ? this.paginaEstrategias() * this.tamanhoEstrategias() + 1 : 0);
+  protected readonly fimEstrategias = computed(() => Math.min((this.paginaEstrategias() + 1) * this.tamanhoEstrategias(), this.estrategiasFiltradas().length));
   protected readonly aplicarAosAtivos = signal(true);
   protected readonly ajustarParametros = signal(true);
   protected readonly ajustarCenario = signal(false);
@@ -273,6 +268,8 @@ export class CombinadorComponent {
     this.marcadas.set(l.includes(v) ? l.filter((x) => x !== v) : l.length < MAXIMO ? [...l, v] : l);
   }
   protected buscarCandidatas(v: string) { this.buscaCandidatas.set(v); this.paginaCandidatas.set(0); }
+  protected buscarEstrategias(v: string) { this.buscaEstrategias.set(v); this.paginaEstrategias.set(0); }
+  protected mudarTamanhoEstrategias(v: string) { this.tamanhoEstrategias.set(Number(v) || 6); this.paginaEstrategias.set(0); }
   protected mudarTamanho(v: string) { this.tamanhoCandidatas.set(Number(v) || 10); this.paginaCandidatas.set(0); }
   protected marcarTodas() {
     this.marcadas.set(this.estrategias().map((e) => e.versaoId).slice(0, MAXIMO));
