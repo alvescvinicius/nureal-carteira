@@ -34,33 +34,33 @@ export interface CombinacaoEscolhida {
   imports: [...FORMATOS],
   host: { '[class.tem-resultado]': '!!res()' },
   template: `
-    <div class="campo seletor-estrategias">
+    <section class="campo seletor-estrategias">
       <div class="selecao-cab">
-        <div><strong>Estratégias da busca</strong><div class="pequeno suave">{{ escolhidas().length }} de {{ maximo }} selecionadas · {{ combinacoes() }} combinações</div></div>
+        <button class="selecao-titulo" type="button" [attr.aria-expanded]="listaAberta()" (click)="listaAberta.update(v => !v)">
+          <span><strong>Estratégias</strong><small>{{ escolhidas().length }}/{{ maximo }} · {{ combinacoes() }} combinações</small></span>
+          <span aria-hidden="true">{{ listaAberta() ? 'Recolher ⌃' : 'Selecionar ⌄' }}</span>
+        </button>
         <div class="acoes selecao-acoes">
-          <button class="btn btn-mini" type="button" (click)="marcarTodas()" [disabled]="estrategias().length <= escolhidas().length">Marcar até {{ maximo }}</button>
+          <button class="btn btn-mini" type="button" (click)="marcarTodas()" [disabled]="estrategias().length <= escolhidas().length">Marcar {{ maximo }}</button>
           <button class="btn btn-mini" type="button" (click)="limparSelecao()" [disabled]="!escolhidas().length">Limpar</button>
         </div>
       </div>
-      <div class="bt-busca-lista-topo">
-        <button class="btn btn-mini" type="button" [attr.aria-expanded]="mostrarBuscaEstrategias() || !!buscaEstrategias()" (click)="mostrarBuscaEstrategias.update(v => !v)">⌕ {{ buscaEstrategias() ? 'Busca ativa' : 'Buscar' }}</button>
-        @if (mostrarBuscaEstrategias() || buscaEstrategias()) { <input type="search" placeholder="Código ou nome" aria-label="Buscar estratégia" [value]="buscaEstrategias()" (input)="buscarEstrategias($any($event.target).value)" /> }
-      </div>
-      <div class="lista-estrategias" role="group" aria-label="Escolha as estratégias para combinar">
-        @for (e of estrategiasPagina(); track e.versaoId) {
-          <label class="estrategia-opcao" [class.selecionada]="escolhidas().includes(e.versaoId)"
-            [class.bloqueada]="!escolhidas().includes(e.versaoId) && escolhidas().length >= maximo">
-            <input type="checkbox" [checked]="escolhidas().includes(e.versaoId)"
+      @if (listaAberta()) {
+        <div class="lista-estrategias" role="group" aria-label="Estratégias incluídas na busca">
+          @for (e of estrategias(); track e.versaoId) {
+            <button class="estrategia-opcao" type="button" [class.selecionada]="escolhidas().includes(e.versaoId)"
+              [class.bloqueada]="!escolhidas().includes(e.versaoId) && escolhidas().length >= maximo"
               [disabled]="!escolhidas().includes(e.versaoId) && escolhidas().length >= maximo"
-              (change)="alternar(e.versaoId)" [attr.aria-label]="'Incluir E' + e.id + ' ' + e.nome" />
-            <span class="estrategia-dados"><span class="estrategia-nome"><span class="codigo">E{{ e.id }}</span><strong>{{ e.nome }}</strong></span>
-              <span class="estrategia-status">{{ e.papel }} · {{ atuais().includes(e.versaoId) ? 'No cenário' : e.ativa ? 'Ativa' : 'Desativada' }}</span></span>
-            @if (escolhidas().includes(e.versaoId)) { <span class="badge badge-ok">✓</span> }
-          </label>
-        } @empty { <span class="pequeno suave">Nenhuma estratégia encontrada.</span> }
-      </div>
-      <div class="bt-busca-paginacao"><span>{{ inicioEstrategias() }}–{{ fimEstrategias() }} de {{ estrategiasFiltradas().length }}</span><button class="btn btn-mini" type="button" aria-label="Página anterior" [disabled]="paginaEstrategias() === 0" (click)="paginaEstrategias.update(p => p - 1)">‹</button><b>{{ paginaEstrategias() + 1 }} / {{ paginasEstrategias() }}</b><button class="btn btn-mini" type="button" aria-label="Próxima página" [disabled]="paginaEstrategias() + 1 >= paginasEstrategias()" (click)="paginaEstrategias.update(p => p + 1)">›</button><label>Itens <select aria-label="Itens por página" [value]="tamanhoEstrategias()" (change)="mudarTamanhoEstrategias($any($event.target).value)"><option value="4">4</option><option value="6">6</option><option value="10">10</option></select></label></div>
-    </div>
+              [attr.aria-pressed]="escolhidas().includes(e.versaoId)" (click)="alternar(e.versaoId)">
+              <span class="selecao-marca" aria-hidden="true">{{ escolhidas().includes(e.versaoId) ? '✓' : '' }}</span>
+              <span class="estrategia-dados"><span class="estrategia-nome"><span class="codigo">E{{ e.id }}</span><strong>{{ e.nome }}</strong></span>
+                <span class="estrategia-status">{{ e.papel }} · {{ atuais().includes(e.versaoId) ? 'No cenário' : e.ativa ? 'Ativa' : 'Desativada' }}</span></span>
+              @if (escolhidas().includes(e.versaoId)) { <span class="badge badge-ok">Selecionada</span> }
+            </button>
+          } @empty { <span class="pequeno suave">Nenhuma estratégia disponível.</span> }
+        </div>
+      }
+    </section>
     <div class="bt-busca-opcoes">
       @if (!config()?.ativos?.length) { <label><input type="checkbox" [checked]="aplicarAosAtivos()" (change)="aplicarAosAtivos.set(!aplicarAosAtivos())" /> Usar ativos da carteira</label> }
       <label><input type="checkbox" [checked]="ajustarParametros()" (change)="ajustarParametros.set(!ajustarParametros())" /> Ajustar parâmetros <small>até 20 min</small></label>
@@ -166,24 +166,32 @@ export interface CombinacaoEscolhida {
   `,
   styles: `
     :host { display:flex; flex-direction:column; flex:1 1 auto; min-height:0; overflow:hidden; gap:7px; }
-    .selecao-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .selecao-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: nowrap; margin-bottom: 4px; }
+    .selecao-titulo { display:flex; flex:1; align-items:center; justify-content:space-between; gap:8px; min-width:0; min-height:42px; padding:2px 4px; border:0; background:transparent; color:inherit; text-align:left; font:inherit; cursor:pointer; }
+    .selecao-titulo>span:first-child { display:grid; gap:2px; min-width:0; }
+    .selecao-titulo strong { font-size:14px; }
+    .selecao-titulo small { color:var(--cor-texto-suave); font-size:11px; }
+    .selecao-titulo>span:last-child { flex:none; color:var(--cor-texto-suave); font-size:11px; }
     .seletor-estrategias { display:flex; flex:1 1 auto; flex-direction:column; min-height:0; overflow:hidden; margin:0; }
-    .selecao-acoes { margin: 0; gap: 6px; }
+    .selecao-acoes { flex:none; margin: 0; gap: 4px; }
+    .selecao-acoes .btn { min-height:36px; padding:5px 8px; font-size:11px; }
     .lista-estrategias { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content:start; gap: 6px; padding: 2px; flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
     .grupo-estrategias { min-width: 0; }
     .grupo-estrategias h3 { margin: 2px 0 5px; font-size: 12px; color: var(--cor-texto-suave); }
-    .estrategia-opcao { display: flex; align-items: center; gap: 10px; min-height: 56px; min-width: 0; padding: 8px 10px; border: 1px solid var(--cor-borda); border-radius: 10px; background: var(--cor-superficie); cursor: pointer; }
+    .estrategia-opcao { display: flex; width:100%; align-items: center; gap: 9px; min-height: 48px; min-width: 0; padding: 6px 9px; border: 1px solid var(--cor-borda); border-radius: 10px; background: var(--cor-superficie); color:inherit; text-align:left; font:inherit; cursor: pointer; }
     .estrategia-opcao.selecionada { border-color: var(--cor-acao); background: var(--cor-recomendado-fundo); }
     .estrategia-opcao.bloqueada { opacity: .55; }
-    .estrategia-opcao input { flex: none; width: 20px; height: 20px; margin: 0; }
+    .estrategia-opcao:focus-visible,.selecao-titulo:focus-visible { outline:2px solid var(--cor-acao); outline-offset:2px; }
+    .selecao-marca { display:grid; flex:none; place-items:center; width:21px; height:21px; border:1.5px solid var(--cor-borda); border-radius:6px; color:#fff; font-size:14px; font-weight:800; }
+    .estrategia-opcao.selecionada .selecao-marca { border-color:var(--cor-acao); background:var(--cor-acao); }
     .estrategia-dados { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
     .estrategia-nome { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
     .estrategia-nome strong { overflow-wrap: anywhere; line-height: 1.2; }
     .estrategia-status { color: var(--cor-texto-suave); font-size: 11px; }
-    @media (max-width: 600px) { .lista-estrategias { grid-template-columns: 1fr; } .estrategia-opcao { min-height: 48px; } }
-    .bt-busca-lista-topo,.bt-busca-paginacao{display:flex;align-items:center;gap:8px}.bt-busca-lista-topo{margin:7px 0}.bt-busca-lista-topo input{flex:1;min-width:0}.bt-busca-lista-topo span,.bt-busca-paginacao span,.bt-busca-paginacao label{font-size:11px;color:var(--cor-texto-suave);white-space:nowrap}.bt-busca-paginacao{justify-content:flex-end;margin-top:5px}.bt-busca-paginacao>span{margin-right:auto}.bt-busca-paginacao label{margin-left:auto}.bt-busca-paginacao select{width:auto;min-height:32px;padding:4px 20px 4px 7px}.bt-busca-opcoes{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.bt-busca-opcoes label{display:flex;align-items:center;gap:5px;padding:5px 7px;border:1px solid var(--cor-borda);border-radius:10px;font-size:11px}.bt-busca-opcoes input{width:16px;height:16px;margin:0}.bt-busca-opcoes small{color:var(--cor-texto-suave)}.bt-busca-executar{width:100%;min-height:44px}
+    @media (max-width: 600px) { .lista-estrategias { grid-template-columns: 1fr; } .estrategia-opcao { min-height:46px; } .selecao-cab { gap:4px; } .selecao-acoes .btn { padding:4px 6px; font-size:10px; } }
+    .bt-busca-opcoes{display:flex;align-items:center;gap:5px;flex-wrap:wrap}.bt-busca-opcoes label{display:flex;align-items:center;gap:5px;min-height:34px;padding:4px 7px;border:1px solid var(--cor-borda);border-radius:10px;font-size:11px}.bt-busca-opcoes input{width:16px;height:16px;margin:0}.bt-busca-opcoes small{color:var(--cor-texto-suave)}.bt-busca-executar{width:100%;min-height:48px}
     .combinador-resultados { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; padding:0 2px 4px; }
-    :host.tem-resultado .seletor-estrategias { flex:0 1 42%; min-height:120px; }
+    :host.tem-resultado .seletor-estrategias { flex:0 1 42%; min-height:84px; }
     :host.tem-resultado .lista-estrategias { min-height:48px; }
     .comb-candidatas-movel { list-style:none; margin:0; padding:0; }
     .comb-candidata { display:grid; gap:7px; padding:10px; margin:7px 0; border:1px solid var(--cor-borda); border-radius:13px; background:var(--cor-superficie); }
@@ -233,18 +241,7 @@ export class CombinadorComponent {
     return [...cenario, ...ativas].slice(0, MAXIMO);
   });
   protected readonly combinacoes = computed(() => 2 ** this.escolhidas().length - 1);
-  protected readonly buscaEstrategias = signal('');
-  protected readonly mostrarBuscaEstrategias = signal(false);
-  protected readonly paginaEstrategias = signal(0);
-  protected readonly tamanhoEstrategias = signal(6);
-  protected readonly estrategiasFiltradas = computed(() => {
-    const termo = this.buscaEstrategias().trim().toLocaleLowerCase('pt-BR');
-    return this.estrategias().filter((e) => !termo || `E${e.id} ${e.nome} ${e.nomeTipo} ${e.papel}`.toLocaleLowerCase('pt-BR').includes(termo));
-  });
-  protected readonly paginasEstrategias = computed(() => Math.max(1, Math.ceil(this.estrategiasFiltradas().length / this.tamanhoEstrategias())));
-  protected readonly estrategiasPagina = computed(() => this.estrategiasFiltradas().slice(this.paginaEstrategias() * this.tamanhoEstrategias(), (this.paginaEstrategias() + 1) * this.tamanhoEstrategias()));
-  protected readonly inicioEstrategias = computed(() => this.estrategiasFiltradas().length ? this.paginaEstrategias() * this.tamanhoEstrategias() + 1 : 0);
-  protected readonly fimEstrategias = computed(() => Math.min((this.paginaEstrategias() + 1) * this.tamanhoEstrategias(), this.estrategiasFiltradas().length));
+  protected readonly listaAberta = signal(true);
   protected readonly aplicarAosAtivos = signal(true);
   protected readonly ajustarParametros = signal(true);
   protected readonly ajustarCenario = signal(false);
@@ -297,8 +294,6 @@ export class CombinadorComponent {
     this.marcadas.set(l.includes(v) ? l.filter((x) => x !== v) : l.length < MAXIMO ? [...l, v] : l);
   }
   protected buscarCandidatas(v: string) { this.buscaCandidatas.set(v); this.paginaCandidatas.set(0); }
-  protected buscarEstrategias(v: string) { this.buscaEstrategias.set(v); this.paginaEstrategias.set(0); }
-  protected mudarTamanhoEstrategias(v: string) { this.tamanhoEstrategias.set(Number(v) || 6); this.paginaEstrategias.set(0); }
   protected mudarTamanho(v: string) { this.tamanhoCandidatas.set(Number(v) || 10); this.paginaCandidatas.set(0); }
   protected marcarTodas() {
     this.marcadas.set(this.estrategias().map((e) => e.versaoId).slice(0, MAXIMO));
