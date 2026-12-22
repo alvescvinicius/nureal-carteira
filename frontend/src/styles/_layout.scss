@@ -70,6 +70,7 @@ kbd { display: inline-flex; align-items: center; padding: 2px 6px; border: 1px s
 
 /* Barra do topo, véu e barra inferior só existem no celular */
 .topo-movel, .veu, .barra-inferior { display: none; }
+.btn-busca-movel { display: none; }
 
 .page-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 22px; flex-wrap: wrap; }
 .page-header p { margin: 0; }
@@ -112,6 +113,9 @@ dialog.paleta { width: min(620px, calc(100vw - 32px)); margin: 12vh auto auto; p
     border-bottom: 1px solid var(--cor-topo-vidro-borda);
   }
   .titulo-movel { font-weight: 700; font-size: 17px; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+  .topo-movel .btn-busca-movel { display: grid; width: 40px; height: 40px; border-radius: 12px; color: var(--cor-texto-suave);
+    svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
+    &:hover, &:active { color: var(--cor-acao-forte); background: var(--cor-hover); } }
   .topo-movel .ano-movel { width: auto; padding: 6px 30px 6px 12px; font-size: 16px; font-weight: 600; border-radius: 999px; background-position: right 10px center; }
 
   /* Barra inferior com os atalhos principais */
@@ -152,6 +156,37 @@ dialog.paleta { width: min(620px, calc(100vw - 32px)); margin: 12vh auto auto; p
   .ano { margin-top: 0; }
 
   .conteudo { padding: 16px 14px 28px; overflow-x: clip; }
+  /* Mobile content behaves like one continuous screen. Sections are separated by
+     rules, so a page does not read as a stack of tappable cards. */
+  .conteudo .card {
+    padding: 16px 0;
+    margin: 0;
+    border: 0;
+    border-bottom: 1px solid var(--cor-borda);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .conteudo .card:last-child { border-bottom: 0; }
+  .conteudo .card.sem-nada { padding: 22px 14px; margin: 10px 0; border: 1px solid var(--cor-vidro-borda); border-radius: 14px; background: var(--cor-vidro); }
+  .conteudo .card.recolhivel > summary { min-height: 48px; }
+  /* Main section switchers stay in reach while lists and detail streams scroll. */
+  .conteudo > app-segmentos {
+    position: sticky;
+    top: calc(56px + env(safe-area-inset-top));
+    z-index: 19;
+    display: block;
+    margin: -12px -14px 10px;
+    padding: 8px 14px;
+    background: var(--cor-abas-vidro);
+    backdrop-filter: var(--vidro-desfoque);
+    -webkit-backdrop-filter: var(--vidro-desfoque);
+    border-bottom: 1px solid var(--cor-vidro-borda);
+  }
+  .conteudo > app-segmentos + * { scroll-margin-top: 118px; }
+  .conteudo .lista > li, .conteudo .lista-posicoes > li, .conteudo .lista-cenarios > li { border-color: var(--cor-borda); }
+  .conteudo .lista .item { min-height: 60px; }
+  .conteudo > router-outlet + * { animation: tela-movel-entra 180ms ease-out both; }
   /* o título já aparece na barra do topo */
   .page-header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .page-header { margin-bottom: 14px; align-items: flex-start; }
@@ -177,6 +212,11 @@ dialog.paleta { width: min(620px, calc(100vw - 32px)); margin: 12vh auto auto; p
   .flutuante { display: inline-flex; align-items: center; gap: 8px; position: fixed; right: 16px; bottom: calc(var(--barra-inferior) + 14px + env(safe-area-inset-bottom)); z-index: 25; height: 52px; padding: 0 20px 0 16px; border: none; border-radius: 26px; background: var(--gradiente-acao); color: var(--cor-sobre-acao); font: inherit; font-size: 15px; font-weight: 650; box-shadow: var(--sombra-flutuante); transition: transform var(--duracao-1) var(--curva-mola); cursor: pointer;
     svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round; } &:active { transform: scale(0.97); } }
   .puxar.ativa { display: grid; place-items: center; overflow: hidden; color: var(--cor-acao-forte); svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; } }
+}
+
+@keyframes tela-movel-entra {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 /* Logo do topo do celular na cor do menu */

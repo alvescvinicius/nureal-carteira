@@ -12,6 +12,9 @@
         <a class="marca" routerLink="/carteira" aria-label="Nureal · Carteira"><span class="logo">N<span class="quadrados"><i></i><i></i></span></span></a>
       }
       <span class="titulo-movel">{{ tituloAtual() }}</span>
+      <button class="btn-icone btn-busca-movel" type="button" aria-label="Buscar ativo, tela ou operação" title="Buscar" (click)="buscando.set(true)">
+        <svg appIcone="buscar"></svg>
+      </button>
       <button class="btn-icone btn-olho" type="button" (click)="alternarValores()" [attr.aria-pressed]="ocultos()" [attr.aria-label]="ocultos() ? 'Mostrar valores' : 'Esconder valores'" [title]="ocultos() ? 'Mostrar valores' : 'Esconder valores (fica só o %)'">
         <svg [appIcone]="ocultos() ? 'olho-fechado' : 'olho'"></svg>
       </button>
