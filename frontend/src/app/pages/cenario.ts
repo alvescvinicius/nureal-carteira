@@ -676,7 +676,7 @@ export class CenarioPage {
       menu: () => this.menu(),
       principal: () =>
         this.aba() === 'estrategias' ? { rotulo: 'Estratégia', fn: () => this.abrirAdicionar() }
-        : this.aba() === 'operacoes' || this.aba() === 'resumo' ? { rotulo: 'Nova operação', fn: () => this.abrirOperar() } : null,
+        : this.aba() === 'operacoes' ? { rotulo: 'Nova operação', fn: () => this.abrirOperar() } : null,
     });
   }
   private menu(): AcaoTela[] {

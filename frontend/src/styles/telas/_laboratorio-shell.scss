@@ -35,6 +35,14 @@
     overflow: hidden;
   }
 
+  /* O hub do cenário pode crescer: a lista de módulos precisa rolar até o fim. */
+  .lab-stage:has(.cenario-modulos) {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 10px;
+  }
+
   .lab-stage > .page-header { flex: none; }
   .lab-stage > app-segmentos,
   .lab-stage > .cenario-kpis,
