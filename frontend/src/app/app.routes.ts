@@ -9,6 +9,7 @@ const telas: Routes = [
   { path: 'carteira/:ticker', title: 'Ativo', loadComponent: () => import('./pages/ativo').then((m) => m.AtivoPage) },
   { path: 'ir', title: 'Imposto de renda', loadComponent: () => import('./pages/ir').then((m) => m.IrPage) },
   { path: 'laboratorio', title: 'Laboratório', loadComponent: () => import('./pages/laboratorio').then((m) => m.LaboratorioPage) },
+  { path: 'laboratorio/:id/:secao', title: 'Cenário', loadComponent: () => import('./pages/cenario').then((m) => m.CenarioPage) },
   { path: 'laboratorio/:id', title: 'Cenário', loadComponent: () => import('./pages/cenario').then((m) => m.CenarioPage) },
   { path: 'ordens', title: 'Ordens', loadComponent: () => import('./pages/ordens').then((m) => m.OrdensPage) },
   { path: 'comparador', title: 'Comparador', loadComponent: () => import('./pages/comparador').then((m) => m.ComparadorPage) },

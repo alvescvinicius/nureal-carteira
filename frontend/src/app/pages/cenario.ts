@@ -1,5 +1,5 @@
 import { recurso } from '../core/atualizacao';
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { msgErro } from '../core/api.service';
 import { Campo, DetalheCenario, Estrategia, EstrategiaNoCenario, LAB, LaboratorioService, LimiteCompra, OperacaoVirtual, Proposta, Rentabilidade, resumoParametros, ROTULO_PAPEL_ESTRATEGIA, TipoEstrategia, TipoOpVirtual } from '../core/laboratorio';
@@ -50,7 +50,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
 
       <header class="cenario-topo">
         <button class="btn" type="button" (click)="voltarCabecalho()">{{ modulo() === 'inicio' ? '‹ Laboratório' : '‹ Voltar' }}</button>
-        <strong>{{ modulo() === 'inicio' ? 'Cenário de Ondas' : tituloModulo() }}</strong>
+        <strong>{{ tituloCabecalho() }}</strong>
         <span class="badge" [class.badge-ok]="!rascunho()">{{ rascunho() ? 'Não salvo' : 'Salvo' }}</span>
         <button class="btn" type="button" aria-label="Mais opções" (click)="menuAberto.update(x => !x)">···</button>
       </header>
@@ -483,6 +483,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
 })
 export class CenarioPage {
   readonly id = input.required<string>();
+  readonly secao = input('');
   private readonly lab = inject(LaboratorioService);
   private readonly router = inject(Router);
   protected readonly res = recurso<DetalheCenario>(() => `${LAB}/carteiras/${this.id()}`);
@@ -510,10 +511,16 @@ export class CenarioPage {
   private readonly sinais = inject(SinaisService);
 
   protected readonly abas = [
-    { id: 'resumo', rotulo: 'Resumo' }, { id: 'estrategias', rotulo: 'Estratégias' }, { id: 'backtest', rotulo: 'Backtest' },
+    { id: 'resumo', rotulo: 'Resultados' }, { id: 'estrategias', rotulo: 'Estratégias' }, { id: 'backtest', rotulo: 'Otimizador' },
     { id: 'operacoes', rotulo: 'Operações' }, { id: 'ativos', rotulo: 'Ativos' }, { id: 'rentabilidade', rotulo: 'Rentabilidade' },
   ] as const;
   protected readonly aba = signal<(typeof this.abas)[number]['id']>('resumo');
+  protected tituloCabecalho() {
+    if (this.listaTipo() === 'operacoes') return 'Operações';
+    if (this.listaTipo() === 'estrategias') return 'Estratégias';
+    if (this.listaTipo() === 'ativos') return 'Ativos';
+    return this.modulo() === 'inicio' ? 'Cenário de Ondas' : this.tituloModulo();
+  }
   protected tituloModulo() { return this.abas.find((a) => a.id === this.modulo())?.rotulo ?? 'Cenário de Ondas'; }
   protected resumoEstrategias() { return this.estrategias().filter((e) => e.ativa).map((e) => `E${e.estrategiaId}`).join(', ') || 'Nenhuma estratégia ativa'; }
   protected resumoAtivos() { return this.posicoes().slice(0, 4).map((p) => p.ticker).join(', ') || 'Nenhuma posição atual'; }
@@ -674,6 +681,15 @@ export class CenarioPage {
   protected readonly avisos = computed(() => [...new Set([...this.avisosCriacao(), ...(this.res.value()?.avisos ?? [])])]);
 
   constructor() {
+    effect(() => {
+      const secao = this.secao();
+      if (secao === 'operacoes') this.listaTipo.set('operacoes');
+      else if (secao === 'estrategias') this.listaTipo.set('estrategias');
+      else if (secao === 'otimizador') this.abrirAba('backtest');
+      else if (secao === 'ativos') this.abrirAba('ativos');
+      else if (secao === 'resultados') this.abrirAba('resumo');
+      else if (secao === 'rentabilidade') this.abrirAba('rentabilidade');
+    });
     // Um cenário recém-criado com data histórica deve abrir mostrando o intervalo completo
     // até hoje, incluindo as compras e vendas reais trazidas depois da fotografia inicial.
     const periodoInicial = this.router.getCurrentNavigation()?.extras.state?.['periodoInicial'] as PeriodoTela | undefined;

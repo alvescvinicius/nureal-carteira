@@ -44,9 +44,9 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
           </div>
           <section class="cartoes">
             @for (c of lista(); track c.id) {
-              <a class="card cenario" [class.inativa]="c.arquivada" [class.melhor]="melhorBacktest() === c.id" [routerLink]="['/laboratorio', c.id]">
+              <article class="card cenario" [class.inativa]="c.arquivada" [class.melhor]="melhorBacktest() === c.id">
                 @if (melhorBacktest() === c.id) { <span class="selo">Melhor backtest</span> }
-                <div class="linha-dupla"><strong class="nome-cenario">{{ c.nome }}</strong><strong class="grande" [class]="cls(noPeriodo(c)?.rentabilidade)">{{ noPeriodo(c)?.rentabilidade | pct: true }}</strong></div>
+                <a class="linha-dupla titulo-cenario" [routerLink]="['/laboratorio', c.id]"><strong class="nome-cenario">{{ c.nome }}</strong><strong class="grande" [class]="cls(noPeriodo(c)?.rentabilidade)">{{ noPeriodo(c)?.rentabilidade | pct: true }}</strong></a>
                 <div class="linha-dupla pequeno suave"><span>{{ c.arquivada ? 'Arquivado' : ativasDe(c).length ? (ativasDe(c).length | plural: 'estratégia' : 'estratégias') : 'Operado à mão' }}@if (c.promovido && !c.arquivada) { · <b class="promovido">manda ordens</b> }</span><span><b [class]="cls(noPeriodo(c)?.resultado)">{{ noPeriodo(c)?.resultado | brl: true }}</b> {{ desdeQuando(c) }}</span></div>
                 <div class="faixa">
                   <div><span>Patrimônio</span><b>{{ c.patrimonio | brl }}</b></div>
@@ -63,7 +63,14 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
                   } @else { <small>{{ backtests.error() ? 'não calculado' : 'calculando…' }}</small> }
                 </div>
                 @if (c.pendentes && c.promovido) { <div class="pequeno aprox" style="margin: 8px 0 0">{{ c.pendentes | plural: 'ordem' : 'ordens' }} para o próximo pregão</div> }
-              </a>
+                <nav class="atalhos-cenario" aria-label="Abrir função do cenário">
+                  <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'operacoes']">Operações</a>
+                  <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'resultados']">Resultados</a>
+                  <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'estrategias']">Estratégias</a>
+                  <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'otimizador']">Otimizador</a>
+                  <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'ativos']">Ativos</a>
+                </nav>
+              </article>
             }
           </section>
           <app-execucao-card class="execucao-lab" />
@@ -212,6 +219,11 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
     .nome-cenario { font-size: 16px; white-space: nowrap; }
     .grande { font-size: 20px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
     .cenario { position: relative; }
+    .titulo-cenario { display: flex; align-items: baseline; gap: 12px; color: inherit; text-decoration: none; }
+    .atalhos-cenario { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 12px -4px -4px; padding: 4px; }
+    .atalhos-cenario::-webkit-scrollbar { display: none; }
+    .atalho-cenario { flex: 0 0 auto; min-height: 36px; padding: 8px 12px; border: 1px solid var(--cor-borda-forte); border-radius: 999px; background: var(--cor-superficie); color: var(--cor-texto); font-size: 12px; font-weight: 600; text-decoration: none; }
+    .atalho-cenario:active { transform: scale(.97); }
     .cenario.melhor { box-shadow: 0 0 0 2px var(--cor-positivo); }
     .selo { position: absolute; top: -9px; right: 14px; padding: 1px 8px; border-radius: 999px; background: var(--cor-positivo); color: #fff; font-size: 11px; font-weight: 600; }
     .bt { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--cor-borda); display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-variant-numeric: tabular-nums; }
