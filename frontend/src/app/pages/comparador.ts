@@ -10,6 +10,7 @@ import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../ui/estado.component';
 import { FolhaComponent } from '../ui/folha.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
+import { PaginacaoComponent } from '../ui/paginacao.component';
 import { fmtBRL, FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
 import { CORES, eixoPct, GraficoComponent } from '../shared/grafico.component';
 import { GRAFICO, PALETA_EXTRA } from '../core/tema';
@@ -40,7 +41,7 @@ function lerPreferencias(): Partial<Preferencias> {
 
 @Component({
   selector: 'app-comparador',
-  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, GraficoComponent, ...FORMATOS],
+  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, GraficoComponent, ...FORMATOS],
   template: `
     <header class="page-header so-desktop">
       <div><h1>Comparador</h1><p class="suave">Sua carteira contra cenários, ativos da B3 e índices, a partir da mesma data.</p></div>
@@ -48,6 +49,7 @@ function lerPreferencias(): Partial<Preferencias> {
     </header>
 
     <app-segmentos [opcoes]="periodos" [valor]="$any(periodo())" (valorChange)="escolherPeriodo($event)" />
+    <app-segmentos class="secao-rapida" rotulo="Comparador" [opcoes]="visoes" [valor]="visao()" (valorChange)="mudarVisao($event)" />
     <button class="escolhidos" type="button" (click)="folha.set('escolher')">
       <span>{{ resumoEscolha() }}@if (periodo() === 'data') { · desde {{ de() | dataBr }} }</span><strong>Mudar</strong>
     </button>
@@ -55,13 +57,14 @@ function lerPreferencias(): Partial<Preferencias> {
     <app-estado [carregando]="cmp.isLoading() && !cmp.value()" [erro]="cmp.error()" />
     @if (cmp.value(); as v) {
       @if (v.avisos.length) { <button class="sinal" type="button" (click)="folha.set('avisos')">{{ v.avisos.length | plural: 'aviso' : 'avisos' }} sobre os dados</button> }
-      <section class="card">
+      @if (visao() === 'grafico') { <section class="card">
         @if (grafico(); as cfg) { <app-grafico [config]="cfg" [altura]="260" /> } @else { <p class="vazio">Ainda sem dias suficientes neste período.</p> }
-      </section>
-      <section class="card">
+      </section> }
+      @if (visao() === 'series') { <section class="card">
         <h2>Rentabilidade desde {{ v.desde | dataBr }}</h2>
+        <app-paginacao [total]="ordenadas().length" [pagina]="paginaSeries()" [tamanho]="4" rotulo="séries" (paginaChange)="paginaSeries.set($event)" />
         <ul class="lista">
-          @for (s of ordenadas(); track s.serie.id) {
+          @for (s of ordenadas().slice(paginaSeries() * 4, (paginaSeries() + 1) * 4); track s.serie.id) {
             <li><button class="item" type="button" (click)="idDetalhe.set(s.serie.id)">
               <span class="t"><i class="ponto" [style.background]="cor(s.i)"></i>{{ s.serie.nome }}</span><span class="v" [class]="cls(s.serie.metricas?.rentabilidade)">{{ s.serie.metricas?.rentabilidade | pct: true }}</span>
               @if (s.serie.metricas; as m) {
@@ -70,19 +73,20 @@ function lerPreferencias(): Partial<Preferencias> {
             </button></li>
           }
         </ul>
-      </section>
+      </section> }
     }
 
-    <section class="card">
+    @if (visao() === 'ranking') { <section class="card">
       <div class="titulo-lista"><h2>Ranking dos cenários</h2>
         <select aria-label="Ordenar por" style="width: auto; padding-top: 6px; padding-bottom: 6px" #od (change)="ordem.set($any(od.value))">
           @for (o of ordens; track o.id) { <option [value]="o.id" [selected]="ordem() === o.id">{{ o.rotulo }}</option> }
         </select></div>
       <app-estado [carregando]="rank.isLoading() && !rank.value()" [erro]="rank.error()" />
+      <app-paginacao [total]="linhasRanking().length" [pagina]="paginaRanking()" [tamanho]="4" rotulo="cenários" (paginaChange)="paginaRanking.set($event)" />
       <ol class="lista">
-        @for (l of linhasRanking(); track l.id; let i = $index) {
+        @for (l of linhasRanking().slice(paginaRanking() * 4, (paginaRanking() + 1) * 4); track l.id; let i = $index) {
           <li><a class="item" [routerLink]="l.id === 'real' ? ['/carteira'] : ['/laboratorio', l.id]">
-            <span class="t">{{ i + 1 }}. {{ l.nome }}</span>
+            <span class="t">{{ paginaRanking() * 4 + i + 1 }}. {{ l.nome }}</span>
             <span class="v" [class]="ordem() === 'rentabilidade' ? cls(l.metricas?.rentabilidade) : ''">
               @switch (ordem()) {
                 @case ('rentabilidade') { {{ l.metricas?.rentabilidade | pct: true }} } @case ('drawdownMaximo') { {{ l.metricas?.drawdownMaximo | pct }} }
@@ -93,16 +97,21 @@ function lerPreferencias(): Partial<Preferencias> {
           </a></li>
         }
       </ol>
-    </section>
+    </section> }
 
     @if (folha() === 'escolher') {
       <app-folha titulo="O que comparar" (fechar)="folha.set(null)">
+        <app-segmentos rotulo="Fonte" [opcoes]="fontesEscolha" [valor]="fonteEscolha()" (valorChange)="mudarFonte($event)" />
+        @if (fonteEscolha() === 'carteiras') {
+        <input type="search" aria-label="Buscar cenário" placeholder="Buscar cenário…" [value]="buscaCenarioEscolha()" (input)="buscarCenarioEscolha($any($event.target).value)" />
         <ul class="lista">
           <li><label class="item marcar"><span class="t">Minha carteira</span><input type="checkbox" [checked]="carteirasSel().has('real')" (change)="alternarCarteira('real')" /></label></li>
-          @for (c of cenariosAtivos(); track c.id) {
+          @for (c of cenariosEscolhaPagina(); track c.id) {
             <li><label class="item marcar"><span class="t">{{ c.nome }}</span><input type="checkbox" [checked]="carteirasSel().has('' + c.id)" (change)="alternarCarteira('' + c.id)" /></label></li>
           }
         </ul>
+        <app-paginacao [total]="cenariosEscolha().length" [pagina]="paginaEscolha()" [tamanho]="4" rotulo="cenários" (paginaChange)="paginaEscolha.set($event)" />
+        } @else {
         <div class="campo" style="margin-top: 14px"><label for="cmp-ativo">Ativos e índices da B3</label>
           <div class="linha-campo"><input id="cmp-ativo" type="text" list="cmp-sugestoes" placeholder="ex.: BOVA11" autocapitalize="characters" autocomplete="off" style="text-transform: uppercase" #novo (keydown.enter)="adicionarAtivo(novo.value); novo.value = ''" />
             <button class="btn" type="button" (click)="adicionarAtivo(novo.value); novo.value = ''">Incluir</button></div>
@@ -114,6 +123,7 @@ function lerPreferencias(): Partial<Preferencias> {
           <div class="campo"><label for="cmp-de">Desde outra data</label><input id="cmp-de" type="date" [max]="hoje" [value]="periodo() === 'data' ? de() : ''" #d (change)="escolherData(d.value)" /></div>
         </div>
         <label class="check" style="margin-top: 14px"><input type="checkbox" [checked]="rendaFixa()" (change)="mudar({ rendaFixa: !rendaFixa() })" /> Contar a renda fixa na minha carteira</label>
+        }
         <div rodape class="acoes"><button class="btn btn-primario" type="button" (click)="folha.set(null)">Comparar</button></div>
       </app-folha>
     }
@@ -154,6 +164,24 @@ function lerPreferencias(): Partial<Preferencias> {
   `,
 })
 export class ComparadorPage {
+  protected readonly fontesEscolha: Opcao<'carteiras' | 'ativos'>[] = [{ id: 'carteiras', rotulo: 'Carteiras' }, { id: 'ativos', rotulo: 'Ativos' }];
+  protected readonly fonteEscolha = signal<'carteiras' | 'ativos'>('carteiras');
+  protected readonly buscaCenarioEscolha = signal('');
+  protected readonly paginaEscolha = signal(0);
+  protected readonly cenariosEscolha = computed(() => {
+    const termo = this.buscaCenarioEscolha().trim().toLocaleLowerCase('pt-BR');
+    return this.cenariosAtivos().filter((c) => !termo || c.nome.toLocaleLowerCase('pt-BR').includes(termo));
+  });
+  protected readonly cenariosEscolhaPagina = computed(() => this.cenariosEscolha().slice(this.paginaEscolha() * 4, this.paginaEscolha() * 4 + 4));
+  protected mudarFonte(fonte: 'carteiras' | 'ativos') { this.fonteEscolha.set(fonte); this.paginaEscolha.set(0); }
+  protected buscarCenarioEscolha(termo: string) { this.buscaCenarioEscolha.set(termo); this.paginaEscolha.set(0); }
+  protected readonly visoes: Opcao<'grafico' | 'series' | 'ranking'>[] = [
+    { id: 'grafico', rotulo: 'Gráfico' }, { id: 'series', rotulo: 'Séries' }, { id: 'ranking', rotulo: 'Ranking' },
+  ];
+  protected readonly visao = signal<'grafico' | 'series' | 'ranking'>('grafico');
+  protected readonly paginaSeries = signal(0);
+  protected readonly paginaRanking = signal(0);
+  protected mudarVisao(visao: 'grafico' | 'series' | 'ranking') { this.visao.set(visao); this.paginaSeries.set(0); this.paginaRanking.set(0); }
   private readonly rota = inject(ActivatedRoute);
   protected readonly cls = sinalClasse;
   protected readonly hoje = hojeISO();

@@ -34,6 +34,8 @@ export class App {
   protected readonly atalhos = computed(() => this.tela.config().atalhos?.() ?? []);
   protected readonly opcoes = computed(() => this.tela.config().menu?.() ?? []);
   protected readonly principal = computed(() => this.tela.config().principal?.() ?? null);
+  protected readonly voltarDaTela = computed(() => this.tela.config().voltar?.() ?? null);
+  protected readonly estadoDaTela = computed(() => this.tela.config().estado?.() ?? null);
   protected readonly opcoesAbertas = signal(false);
   /** Botão do olho: esconde os valores em R$ e deixa só os percentuais. */
   protected readonly ocultos = valoresOcultos;
@@ -108,6 +110,7 @@ export class App {
   protected readonly foraDosAtalhos = computed(() => !this.menu.some((m) => m.atalho && this.url().startsWith(m.rota)));
   /** Telas de detalhe ganham um botão de voltar no topo (celular). */
   protected readonly voltarPara = computed(() => {
+    if (this.tela.config().voltar) return null;
     const u = this.url().split('?')[0];
     if (/^\/laboratorio\/\d+/.test(u)) return { rota: '/laboratorio', rotulo: 'Laboratório' };
     if (/^\/carteira\/./.test(u)) return { rota: '/carteira', rotulo: 'Carteira' };

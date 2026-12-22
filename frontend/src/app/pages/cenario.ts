@@ -19,13 +19,14 @@ import { CORES, eixoPct, GraficoComponent } from '../shared/grafico.component';
 import { baixarArquivo, Coluna, copiarTexto, dataBr as dataTxt, nomeArquivo, numBr, tabelaCSV, tabelaTSV } from '../shared/exportar';
 import { EvolucaoAtivosComponent, indiceBase, PrecosOperacoesComponent, recortarPeriodo, ResultadoAtivosComponent } from '../shared/evolucao-ativos.component';
 import { ItemListaGenerica, ListaGenericaComponent } from '../ui/lista-generica.component';
+import { PaginacaoComponent } from '../ui/paginacao.component';
 
 const NOME_OP: Record<TipoOpVirtual, string> = { APORTE: 'Aporte', RETIRADA: 'Retirada', COMPRA: 'Compra', VENDA: 'Venda', PROVENTO: 'Provento' };
 const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual', ESTRATEGIA: 'Estratégia', CLONE: 'Carteira real' };
 
 @Component({
   selector: 'app-cenario',
-  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, GraficoComponent, RentabilidadeComponent, ParametrosComponent, BacktestComponent, FatiaComponent, EvolucaoAtivosComponent, ResultadoAtivosComponent, PrecosOperacoesComponent, ListaGenericaComponent, ...FORMATOS],
+  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, GraficoComponent, RentabilidadeComponent, ParametrosComponent, BacktestComponent, FatiaComponent, EvolucaoAtivosComponent, ResultadoAtivosComponent, PrecosOperacoesComponent, ListaGenericaComponent, ...FORMATOS],
   template: `
     <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
     @if (res.value(); as v) {
@@ -48,15 +49,6 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
         </div>
       </header>
 
-      <header class="cenario-topo">
-        <button class="btn" type="button" (click)="voltarCabecalho()">{{ modulo() === 'inicio' ? '‹ Laboratório' : '‹ Voltar' }}</button>
-        <strong>{{ tituloCabecalho() }}</strong>
-        <span class="badge" [class.badge-ok]="!rascunho()">{{ rascunho() ? 'Não salvo' : 'Salvo' }}</span>
-        <button class="btn" type="button" aria-label="Mais opções" (click)="menuAberto.update(x => !x)">···</button>
-      </header>
-      @if (menuAberto()) {
-        <div class="cenario-menu"><button type="button" (click)="comparar(); menuAberto.set(false)">Comparar com a real</button><button type="button" (click)="abrirEdicao(); menuAberto.set(false)">Editar cenário</button><button type="button" (click)="folha.set('sobre'); menuAberto.set(false)">Sobre este cenário</button></div>
-      }
       @if (modulo() === 'inicio') {
         @if (noPeriodo(); as p) {
           <section class="cenario-kpis" aria-label="Indicadores do cenário">
@@ -73,58 +65,34 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
         </section>
         <button class="cenario-operacoes" type="button" (click)="abrirLista('operacoes')">Ver {{ operacoesNoPeriodo().length }} {{ operacoesNoPeriodo().length === 1 ? 'operação' : 'operações' }} · {{ nomePeriodo[periodo()] }} <span>›</span></button>
       } @else {
-      @if (modulo() !== 'backtest') { <div class="cenario-contexto"><button class="btn btn-mini" type="button" (click)="voltarHub()">‹ Módulos</button>@if (modulo() !== 'rentabilidade') { <app-segmentos [opcoes]="periodos" [(valor)]="periodo" /> }</div> }
+      @if (modulo() !== 'backtest' && modulo() !== 'rentabilidade') { <app-segmentos [opcoes]="periodos" [(valor)]="periodo" /> }
       @switch (aba()) {
         @case ('resumo') {
-          <section class="destaque">
-            <div class="rotulo">Patrimônio</div>
-            <div class="valor">{{ v.resumo.patrimonio | brl }}</div>
-            @if (noPeriodo(); as p) {
-              <div class="variacao"><span [class]="cls(p.resultado)">{{ p.resultado | brl: true }} · {{ p.rentabilidade | pct: true }}</span> <span class="suave">{{ p.parcial ? 'desde ' + (p.desde | dataBr) : nomePeriodo[periodo()] }}</span></div>
-              @if (p.fluxo) {
-                <div class="pequeno" style="opacity: .85">{{ p.valorInicio | brl }} no início {{ p.fluxo > 0 ? '+' : '−' }} {{ (p.fluxo > 0 ? p.fluxo : -p.fluxo) | brl }} de {{ p.fluxo > 0 ? 'aportes' : 'retiradas' }} {{ p.resultado >= 0 ? '+' : '−' }} {{ (p.resultado >= 0 ? p.resultado : -p.resultado) | brl }} de resultado. O % não conta aportes nem retiradas.</div>
+          <nav class="cenario-subnav" aria-label="Painéis de resultado">
+            @for (item of paineisResultado; track item.id) { <button type="button" [class.ativo]="painelResultado() === item.id" (click)="painelResultado.set(item.id)">{{ item.rotulo }}</button> }
+          </nav>
+          @if (painelResultado() === 'resumo') {
+            <section class="destaque cenario-resultado-destaque">
+              <div class="rotulo">Patrimônio</div><div class="valor">{{ v.resumo.patrimonio | brl }}</div>
+              @if (noPeriodo(); as p) {
+                <div class="variacao"><span [class]="cls(p.resultado)">{{ p.resultado | brl: true }} · {{ p.rentabilidade | pct: true }}</span> <span class="suave">{{ p.parcial ? 'desde ' + (p.desde | dataBr) : nomePeriodo[periodo()] }}</span></div>
+                <div class="faixa"><div><span>CDI</span><b>{{ cdiPeriodo() | pct: true }}</b></div><div><span>Maior queda</span><b class="neg">{{ p.queda | pct }}</b></div><div><span>Caixa</span><b>{{ v.resumo.pesoCaixa | pct }}</b></div></div>
               }
-              <div class="faixa">
-                <div><span>CDI</span><b>{{ cdiPeriodo() | pct: true }}</b></div>
-                <div><span>Maior queda</span><b class="neg">{{ p.queda | pct }}</b></div>
-                <div><span>Caixa hoje</span><b>{{ v.resumo.pesoCaixa | pct }}</b></div>
-              </div>
-            }
-          </section>
-          @if (avisos().length) {
-            <button class="sinal" type="button" (click)="folha.set('avisos')">{{ avisos().length === 1 ? '1 aviso' : avisos().length + ' avisos' }} sobre este cenário</button>
+              @if (avisos().length) { <button class="sinal" type="button" (click)="folha.set('avisos')">{{ avisos().length }} {{ avisos().length === 1 ? 'aviso' : 'avisos' }} · Ver detalhes</button> }
+            </section>
+            <button class="cenario-ir-lista" type="button" (click)="abrirLista('operacoes')">{{ operacoesNoPeriodo().length }} operações · Abrir lista <span>›</span></button>
+          } @else if (painelResultado() === 'grafico') {
+            <section class="card cenario-painel-unico"><h2>Evolução</h2>@if (grafico(); as cfg) { <app-grafico [config]="cfg" [altura]="300" /> } @else { <p class="vazio">Ainda sem dias suficientes neste período.</p> }</section>
+          } @else if (painelResultado() === 'posicoes') {
+            <section class="card cenario-painel-unico">
+              <div class="titulo-lista"><h2>Posições</h2><span class="pequeno suave">{{ posicoes().length }} ativos · {{ nomePeriodo[periodo()] }}</span></div>
+              <app-paginacao [total]="posicoes().length" [pagina]="paginaPosicoes()" [tamanho]="5" rotulo="ativos" (paginaChange)="paginaPosicoes.set($event)" />
+              <ul class="lista">@for (p of posicoesPagina(); track p.ticker) { <li><button class="item" type="button" (click)="tickerAberto.set(p.ticker)"><span class="t">{{ p.ticker }}</span><span class="v">{{ p.valor | brl }}</span><span class="s">{{ p.peso | pct }} · {{ p.quantidade | qtd }} cotas</span><span class="x" [class]="cls(p.noPeriodo?.resultado)">{{ p.noPeriodo?.resultado | brl: true }} · {{ p.noPeriodo?.rentabilidade | pct: true }}</span></button></li> }</ul>
+              <button class="cenario-ir-lista" type="button" (click)="abrirLista('ativos')">Configurar ativos <span>›</span></button>
+            </section>
+          } @else {
+            <section class="card cenario-painel-unico"><h2>Desde o início</h2><dl class="pares"><div><dt>Aportes</dt><dd>{{ v.resumo.aportes | brl }}</dd></div>@if (v.resumo.retiradas) { <div><dt>Retiradas</dt><dd>{{ v.resumo.retiradas | brl }}</dd></div> }<div><dt>Resultado</dt><dd [class]="cls(v.metricas?.resultado)">{{ v.metricas?.resultado | brl: true }}</dd></div><div><dt>Lucro realizado</dt><dd [class]="cls(v.resumo.lucroRealizado)">{{ v.resumo.lucroRealizado | brl: true }}</dd></div>@if (v.resumo.proventos) { <div><dt>Proventos</dt><dd>{{ v.resumo.proventos | brl }}</dd></div> }@if (v.resumo.taxas) { <div><dt>Custos</dt><dd>{{ v.resumo.taxas | brl }}</dd></div> }<div><dt>Oscilação ao ano</dt><dd>{{ v.metricas?.volatilidadeAnual | pct }}</dd></div></dl></section>
           }
-          <section class="grid principal">
-            <div class="card">
-              <h2>Evolução</h2>
-              @if (grafico(); as cfg) { <app-grafico [config]="cfg" [altura]="220" /> } @else { <p class="vazio">Ainda sem dias suficientes neste período.</p> }
-            </div>
-            <div class="card">
-              <div class="titulo-lista"><h2>Posições</h2><span class="pequeno suave">resultado {{ nomePeriodo[periodo()] }}</span></div>
-              <ul class="lista">
-                @for (p of posicoes(); track p.ticker) {
-                  <li><button class="item" type="button" (click)="tickerAberto.set(p.ticker)">
-                    <span class="t">{{ p.ticker }}</span><span class="v">{{ p.valor | brl }}</span>
-                    <span class="s">{{ p.peso | pct }} · {{ p.quantidade | qtd }} cotas</span><span class="x" [class]="cls(p.noPeriodo?.resultado)">{{ p.noPeriodo?.resultado | brl: true }} · {{ p.noPeriodo?.rentabilidade | pct: true }}</span>
-                  </button></li>
-                }
-                <li><div class="item"><span class="t">Caixa</span><span class="v">{{ v.resumo.caixa | brl }}</span>
-                  <span class="s">{{ v.resumo.pesoCaixa | pct }} · {{ v.carteira.caixaPctCdi }}% do CDI</span><span class="x" [class]="cls(rendimentoCaixa())">{{ rendimentoCaixa() | brl: true }}</span></div></li>
-              </ul>
-            </div>
-          </section>
-          <section class="card">
-            <h2>Desde o início</h2>
-            <dl class="pares">
-              <div><dt>Aportes</dt><dd>{{ v.resumo.aportes | brl }}</dd></div>
-              @if (v.resumo.retiradas) { <div><dt>Retiradas</dt><dd>{{ v.resumo.retiradas | brl }}</dd></div> }
-              <div><dt>Resultado</dt><dd [class]="cls(v.metricas?.resultado)">{{ v.metricas?.resultado | brl: true }}</dd></div>
-              <div><dt>Lucro já realizado</dt><dd [class]="cls(v.resumo.lucroRealizado)">{{ v.resumo.lucroRealizado | brl: true }}</dd></div>
-              @if (v.resumo.proventos) { <div><dt>Proventos</dt><dd>{{ v.resumo.proventos | brl }}</dd></div> }
-              @if (v.resumo.taxas) { <div><dt>Custos</dt><dd>{{ v.resumo.taxas | brl }}</dd></div> }
-              <div><dt>Oscilação ao ano</dt><dd>{{ v.metricas?.volatilidadeAnual | pct }}</dd></div>
-            </dl>
-          </section>
         }
         @case ('ativos') {
           <section class="card">
@@ -151,15 +119,16 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
               </div>
             </div>
             @if (v.estrategias.length) {
-              <select aria-label="Feitas por" style="width: 100%; margin-bottom: 4px" #fl (change)="filtroLivro.set(fl.value)">
+              <div class="cenario-operacao-filtros"><input type="search" aria-label="Buscar operações" placeholder="Ativo ou estratégia…" [value]="buscaLivro()" (input)="buscarLivro($any($event.target).value)" /><select aria-label="Feitas por" #fl (change)="filtrarLivro(fl.value)">
                 <option value="todas" [selected]="filtroLivro() === 'todas'">Feitas por todos</option>
                 <option value="MANUAL" [selected]="filtroLivro() === 'MANUAL'">Só as manuais</option>
                 @if (v.carteira.origem === 'CLONE') { <option value="CLONE" [selected]="filtroLivro() === 'CLONE'">Da carteira real</option> }
                 @for (e of v.estrategias; track e.id) { <option [value]="'e' + e.id" [selected]="filtroLivro() === 'e' + e.id">E{{ e.estrategiaId }} {{ e.nome }}</option> }
-              </select>
+              </select></div>
             }
+            <app-paginacao [total]="operacoesFiltradas().length" [pagina]="paginaOperacoes()" [tamanho]="4" rotulo="operações" (paginaChange)="paginaOperacoes.set($event)" />
             <ul class="lista">
-              @for (o of operacoesFiltradas(); track o.id) {
+              @for (o of operacoesPagina(); track o.id) {
                 <li><button class="item" type="button" (click)="operacaoAberta.set(o.id); edOp.set(null)">
                   <span class="t">{{ nomeOp[o.tipo] }} {{ o.ticker ?? '' }}</span><span class="v">{{ o.valor | brl }}</span>
                   <span class="s">{{ o.data | dataBr }} · {{ o.estrategia ?? nomeOrigem[o.origem] }}</span>
@@ -178,8 +147,9 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
               <h2>{{ ativas().length | plural: 'ativa' : 'ativas' }} <span class="pequeno suave">resultado {{ nomePeriodo[periodo()] }}</span></h2>
               <button class="btn btn-mini btn-primario so-desktop" type="button" (click)="abrirAdicionar()">Adicionar estratégia</button>
             </div>
+            <app-paginacao [total]="estrategias().length" [pagina]="paginaEstrategias()" [tamanho]="4" rotulo="estratégias" (paginaChange)="paginaEstrategias.set($event)" />
             <ul class="lista quebra">
-              @for (e of estrategias(); track e.id) {
+              @for (e of estrategiasPagina(); track e.id) {
                 <li [class.inativa]="!e.ativa"><button class="item" type="button" (click)="abrirEstrategia(e)">
                   <span class="t"><span class="codigo">E{{ e.estrategiaId }}</span>{{ e.nome }}</span><span class="v" [class]="cls(e.noPeriodo.lucro)">{{ e.noPeriodo.lucro | brl: true }}</span>
                   <span class="s">{{ e.ativa ? e.nomeTipo : 'Desativada' }}</span><span class="x">{{ e.noPeriodo.compras | plural: 'compra' : 'compras' }} · {{ e.noPeriodo.vendas | plural: 'venda' : 'vendas' }}</span>
@@ -494,7 +464,6 @@ export class CenarioPage {
   protected readonly tiposOp: Opcao<TipoOpVirtual>[] = (['COMPRA', 'VENDA', 'APORTE', 'RETIRADA', 'PROVENTO'] as const).map((id) => ({ id, rotulo: NOME_OP[id] }));
   protected readonly ocupado = signal(false);
   protected readonly modulo = signal<'inicio' | 'resumo' | 'estrategias' | 'backtest' | 'operacoes' | 'ativos' | 'rentabilidade'>('inicio');
-  protected readonly menuAberto = signal(false);
   protected readonly rascunho = signal(false);
   protected readonly listaTipo = signal<'estrategias' | 'ativos' | 'operacoes' | null>(null);
   protected readonly periodosCenario: Opcao<PeriodoTela>[] = [{ id: 'mes', rotulo: '1M' }, ...PERIODOS_TELA.filter((p) => ['3m', '6m', '12m'].includes(p.id))];
@@ -515,6 +484,8 @@ export class CenarioPage {
     { id: 'operacoes', rotulo: 'Operações' }, { id: 'ativos', rotulo: 'Ativos' }, { id: 'rentabilidade', rotulo: 'Rentabilidade' },
   ] as const;
   protected readonly aba = signal<(typeof this.abas)[number]['id']>('resumo');
+  protected readonly painelResultado = signal<'resumo' | 'grafico' | 'posicoes' | 'acumulado'>('resumo');
+  protected readonly paineisResultado = [{ id: 'resumo', rotulo: 'Resumo' }, { id: 'grafico', rotulo: 'Gráfico' }, { id: 'posicoes', rotulo: 'Posições' }, { id: 'acumulado', rotulo: 'Acumulado' }] as const;
   protected tituloCabecalho() {
     if (this.listaTipo() === 'operacoes') return 'Operações';
     if (this.listaTipo() === 'estrategias') return 'Estratégias';
@@ -526,7 +497,6 @@ export class CenarioPage {
   protected resumoAtivos() { return this.posicoes().slice(0, 4).map((p) => p.ticker).join(', ') || 'Nenhuma posição atual'; }
   protected abrirModulo(id: (typeof this.abas)[number]['id']) { this.modulo.set(id); this.abrirAba(id); }
   protected voltarHub() { this.listaTipo.set(null); this.modulo.set('inicio'); window.scrollTo({ top: 0 }); }
-  protected voltarCabecalho() { if (this.modulo() === 'inicio') void this.router.navigate(['/laboratorio']); else this.voltarHub(); }
   protected abrirLista(tipo: 'estrategias' | 'ativos' | 'operacoes') { this.listaTipo.set(tipo); }
   protected acaoLista(evento: { tipo: string; ids: (string | number)[] }) {
     const tipoLista = this.listaTipo();
@@ -695,7 +665,9 @@ export class CenarioPage {
     const periodoInicial = this.router.getCurrentNavigation()?.extras.state?.['periodoInicial'] as PeriodoTela | undefined;
     if (periodoInicial) this.periodo.set(periodoInicial);
     this.tela.usar({
-      titulo: () => this.res.value()?.carteira.nome,
+      titulo: () => this.tituloCabecalho(),
+      voltar: () => ({ rotulo: this.modulo() === 'inicio' && !this.listaTipo() ? 'Voltar para Laboratório' : 'Voltar ao cenário', fn: () => this.modulo() === 'inicio' && !this.listaTipo() ? this.router.navigate(['/laboratorio']) : this.voltarHub() }),
+      estado: () => ({ texto: this.rascunho() ? 'Não salvo' : 'Salvo', salvo: !this.rascunho() }),
       atalhos: () => this.aba() === 'resumo' || this.aba() === 'estrategias'
         ? [{ rotulo: 'Abrir backtest', icone: 'laboratorio', fn: () => this.abrirAba('backtest') }]
         : this.aba() === 'backtest'
@@ -756,6 +728,15 @@ export class CenarioPage {
   protected readonly fatiaNova = signal<FatiaForm>({ ...SEM_FATIA });
   protected readonly fatiaEdicao = signal<FatiaForm>({ ...SEM_FATIA });
   protected readonly filtroLivro = signal<string>('todas');
+  protected readonly buscaLivro = signal('');
+  protected readonly paginaOperacoes = signal(0);
+  protected readonly paginaPosicoes = signal(0);
+  protected readonly paginaEstrategias = signal(0);
+  protected readonly posicoesPagina = computed(() => this.posicoes().slice(this.paginaPosicoes() * 4, this.paginaPosicoes() * 4 + 4));
+  protected readonly operacoesPagina = computed(() => this.operacoesFiltradas().slice(this.paginaOperacoes() * 4, this.paginaOperacoes() * 4 + 4));
+  protected readonly estrategiasPagina = computed(() => this.estrategias().slice(this.paginaEstrategias() * 4, this.paginaEstrategias() * 4 + 4));
+  protected buscarLivro(termo: string) { this.buscaLivro.set(termo); this.paginaOperacoes.set(0); }
+  protected filtrarLivro(valor: string) { this.filtroLivro.set(valor); this.paginaOperacoes.set(0); }
   private readonly colunasLivro: Coluna<OperacaoVirtual>[] = [
     { titulo: 'Data', valor: (o) => dataTxt(o.data) },
     { titulo: 'Operação', valor: (o) => NOME_OP[o.tipo] },
@@ -783,9 +764,9 @@ export class CenarioPage {
   protected readonly operacoesFiltradas = computed(() => {
     const ops = this.operacoesNoPeriodo();
     const f = this.filtroLivro();
-    if (f === 'todas') return ops;
-    if (f === 'MANUAL' || f === 'CLONE') return ops.filter((o) => o.origem === f);
-    return ops.filter((o) => 'e' + o.estrategiaId === f);
+    const q = this.buscaLivro().trim().toLocaleLowerCase('pt-BR');
+    return ops.filter((o) => (f === 'todas' || (f === 'MANUAL' || f === 'CLONE' ? o.origem === f : 'e' + o.estrategiaId === f))
+      && (!q || `${o.ticker ?? ''} ${o.estrategia ?? ''} ${NOME_OP[o.tipo]} ${o.data}`.toLocaleLowerCase('pt-BR').includes(q)));
   });
 
   protected readonly tipos = recurso<TipoEstrategia[]>(() => `${LAB}/estrategias/tipos`);

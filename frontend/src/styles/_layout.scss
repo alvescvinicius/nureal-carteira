@@ -126,6 +126,7 @@ dialog.paleta { width: min(620px, calc(100vw - 32px)); margin: 12vh auto auto; p
     border-bottom: 1px solid var(--cor-topo-vidro-borda);
   }
   .titulo-movel { font-weight: 700; font-size: 17px; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+  .badge-estado { flex: none; padding: 3px 7px; font-size: 10px; }
   .topo-movel .btn-busca-movel { display: grid; width: 40px; height: 40px; border-radius: 12px; color: var(--cor-texto-suave);
     svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
     &:hover, &:active { color: var(--cor-acao-forte); background: var(--cor-hover); } }

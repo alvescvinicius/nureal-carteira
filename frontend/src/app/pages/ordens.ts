@@ -50,12 +50,13 @@ const diasAtras = (n: number) => {
 
     @if (aba() === 'regras') {
       <section class="card">
-        <p class="pequeno suave topo-lista">Estratégias dos cenários promovidos. Para mudar parâmetros ou fatias, abra o cenário no Laboratório.</p>
+        <input type="search" aria-label="Buscar regra" placeholder="Buscar cenário ou estratégia…" [value]="buscaRegras()" (input)="buscarRegra($any($event.target).value)" />
+        <app-paginacao [total]="regrasFiltradas().length" [pagina]="paginaRegras()" [tamanho]="4" rotulo="regras" (paginaChange)="paginaRegras.set($event)" />
         @if (regras.isLoading() && !regras.value()) { <p class="pequeno suave">Carregando…</p> }
         @else if (regras.error()) { <p class="pequeno suave">Não deu para carregar as regras agora.</p> }
         @else {
           <ul class="lista">
-            @for (g of regras.value() ?? []; track g.id) {
+            @for (g of regrasFiltradas().slice(paginaRegras() * 4, paginaRegras() * 4 + 4); track g.id) {
               <li [class.inativa]="g.status !== 'active'"><a class="item" [routerLink]="['/laboratorio', g.scenarioId]">
                 <span class="t">{{ g.name }}</span>
                 <span class="v"><span class="badge" [class.badge-ok]="g.status === 'active'" [class.badge-aviso]="g.status !== 'active'">{{ nomeStatus[g.status] }}</span></span>
@@ -201,6 +202,13 @@ export class OrdensPage {
   protected readonly busca = signal('');
   protected readonly pagina = signal(0);
   protected readonly tamanhoPagina = 4;
+  protected readonly buscaRegras = signal('');
+  protected readonly paginaRegras = signal(0);
+  protected readonly regrasFiltradas = computed(() => {
+    const termo = this.buscaRegras().trim().toLocaleLowerCase('pt-BR');
+    return (this.regras.value() ?? []).filter((r) => !termo || `${r.name} ${r.scenarioName}`.toLocaleLowerCase('pt-BR').includes(termo));
+  });
+  protected buscarRegra(termo: string) { this.buscaRegras.set(termo); this.paginaRegras.set(0); }
   protected readonly cenario = signal<number | null>(null);
   protected readonly estrategia = signal<string | null>(null);
   protected readonly filtrosAbertos = signal(false);

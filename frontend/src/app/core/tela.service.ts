@@ -14,6 +14,10 @@ export interface AcaoTela {
 /** O que a tela aberta coloca na moldura do celular (barra do topo, menu "⋯", botão flutuante). Funções: reagem aos signals. */
 export interface ConfigTela {
   titulo?: () => string | undefined;
+  /** Contexto de navegação do botão voltar na moldura do aplicativo. */
+  voltar?: () => AcaoTela | null;
+  /** Estado curto que cabe ao lado do título na moldura. */
+  estado?: () => { texto: string; salvo?: boolean } | null;
   atalhos?: () => AcaoTela[];
   menu?: () => AcaoTela[];
   principal?: () => AcaoTela | null;
