@@ -32,6 +32,7 @@ export interface CombinacaoEscolhida {
 @Component({
   selector: 'app-combinador',
   imports: [...FORMATOS],
+  host: { '[class.tem-resultado]': '!!res()' },
   template: `
     <div class="campo seletor-estrategias">
       <div class="selecao-cab">
@@ -72,6 +73,7 @@ export interface CombinacaoEscolhida {
     @if (erro(); as e) { <div class="aviso aviso-erro" style="margin-top: 8px">{{ e }}</div> }
 
     @if (res(); as r) {
+      <section class="combinador-resultados" aria-label="Resultados das combinações">
       <div class="aviso aviso-info" style="margin-top: 12px">
         <strong>Referência — manter a partida parada:</strong> {{ r.manter.rentabilidade | pct: true }}
         de {{ r.inicio | dataBr }} a {{ r.fim | dataBr }} (escolha {{ r.manter.escolha | pct: true }}, prova {{ r.manter.prova | pct: true }}; maior queda {{ r.manter.drawdown | pct }}).
@@ -146,12 +148,15 @@ export interface CombinacaoEscolhida {
         por operação (R$ 0 a R$ 2.000) e carência das vendas (0 a 30 dias); custo por operação e % do CDI do caixa não entram, porque são fatos da corretora. As fatias do cenário não entram na busca (todas dividem a carteira). "Usar" coloca a combinação na simulação
         acima e abre "Aplicar ao cenário"; nada muda no cenário até você confirmar. Resultados só de preço, sem proventos e IR.
       </details>
+      </section>
     }
   `,
   styles: `
+    :host { display:flex; flex-direction:column; flex:1 1 auto; min-height:0; overflow:hidden; gap:7px; }
     .selecao-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .seletor-estrategias { display:flex; flex:1 1 auto; flex-direction:column; min-height:0; overflow:hidden; margin:0; }
     .selecao-acoes { margin: 0; gap: 6px; }
-    .lista-estrategias { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 2px; }
+    .lista-estrategias { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content:start; gap: 6px; padding: 2px; flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
     .grupo-estrategias { min-width: 0; }
     .grupo-estrategias h3 { margin: 2px 0 5px; font-size: 12px; color: var(--cor-texto-suave); }
     .estrategia-opcao { display: flex; align-items: center; gap: 10px; min-height: 56px; min-width: 0; padding: 8px 10px; border: 1px solid var(--cor-borda); border-radius: 10px; background: var(--cor-superficie); cursor: pointer; }
@@ -164,6 +169,9 @@ export interface CombinacaoEscolhida {
     .estrategia-status { color: var(--cor-texto-suave); font-size: 11px; }
     @media (max-width: 600px) { .lista-estrategias { grid-template-columns: 1fr; } .estrategia-opcao { min-height: 48px; } }
     .bt-busca-lista-topo,.bt-busca-paginacao{display:flex;align-items:center;gap:8px}.bt-busca-lista-topo{margin:7px 0}.bt-busca-lista-topo input{flex:1;min-width:0}.bt-busca-lista-topo span,.bt-busca-paginacao span,.bt-busca-paginacao label{font-size:11px;color:var(--cor-texto-suave);white-space:nowrap}.bt-busca-paginacao{justify-content:flex-end;margin-top:5px}.bt-busca-paginacao label{margin-left:auto}.bt-busca-paginacao select{width:auto;min-height:32px;padding:4px 20px 4px 7px}.bt-busca-opcoes{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.bt-busca-opcoes label{display:flex;align-items:center;gap:5px;padding:5px 7px;border:1px solid var(--cor-borda);border-radius:10px;font-size:11px}.bt-busca-opcoes input{width:16px;height:16px;margin:0}.bt-busca-opcoes small{color:var(--cor-texto-suave)}.bt-busca-executar{width:100%;min-height:44px}
+    .combinador-resultados { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; padding:0 2px 4px; }
+    :host.tem-resultado .seletor-estrategias { flex:0 1 42%; min-height:120px; }
+    :host.tem-resultado .lista-estrategias { min-height:48px; }
     .estr-card { border: 1px solid var(--cor-borda); border-radius: var(--raio); padding: 10px 12px; margin-top: 10px; }
     .estr-card.recomendada { border-color: var(--cor-acao); background: var(--cor-recomendado-fundo); }
     .comb-paginacao { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-top:10px; }

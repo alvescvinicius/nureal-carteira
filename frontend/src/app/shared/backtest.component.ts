@@ -66,9 +66,9 @@ const ESPERA_MS = 800;
     <nav class="bt-etapas" aria-label="Etapas do backtest">
       <button type="button" [class.ativa]="etapa() === 'configuracao'" (click)="etapa.set('configuracao')"><span>01</span>Configurar</button>
       <button type="button" [class.ativa]="etapa() === 'busca'" (click)="etapa.set('busca')"><span>02</span>Buscar configurações</button>
-      <button type="button" [class.ativa]="etapa() === 'resultado'" (click)="etapa.set('resultado')"><span>03</span>Resultado @if (r()) { <i>Pronto</i> }</button>
+      <button type="button" [class.ativa]="etapa() === 'resultado'" [disabled]="!r()" (click)="etapa.set('resultado')"><span>03</span>Resultado @if (r()) { <i>Pronto</i> }</button>
     </nav>
-    @if (etapa() === 'configuracao') {
+    <div class="bt-painel-etapa" [hidden]="etapa() !== 'configuracao'">
     <div class="bt-etapa-conteudo">
     <app-segmentos rotulo="Período do backtest" [opcoes]="janelas" [valor]="janela()" (valorChange)="escolherJanela($event)" />
     <div class="bt-montagem">
@@ -121,24 +121,21 @@ const ESPERA_MS = 800;
     </div>
     <div class="bt-etapa-acoes"><button class="btn btn-primario" type="button" (click)="etapa.set('busca')">Buscar configurações <span aria-hidden="true">→</span></button><button class="btn" type="button" (click)="etapa.set('resultado')" [disabled]="!r()">Ver resultado</button></div>
     </div>
-    }
+    </div>
 
-    @if (etapa() === 'busca') {
+    <div class="bt-painel-etapa" [hidden]="etapa() !== 'busca'">
     <div class="bt-etapa-conteudo">
     <section class="busca-principal" aria-label="Busca e otimização">
       <div class="busca-titulo"><h2>Buscar configurações</h2><span class="pequeno suave">{{ inicio() | dataBr }} · {{ partida() === 'CENARIO' ? 'carteira atual' : partida() === 'REAL' ? 'carteira real' : (capital() | brl) }}</span></div>
       <app-segmentos rotulo="Ferramenta de busca" [opcoes]="modosBusca" [valor]="modoBusca()" (valorChange)="modoBusca.set($event)" />
-      @if (modoBusca() === 'combinar') {
-        <app-combinador [cenarioId]="cenarioId()" [config]="configSemEstrategias()" [situacao]="situacao()" [estrategias]="combinaveis()" [atuais]="idsCenario()" [tipos]="tipos.value() ?? []" (escolher)="usarCombinacao($event)" />
-      } @else {
-        <app-otimizador [cenarioId]="cenarioId()" [config]="configSemEstrategias()" [situacao]="situacao()" [ativosSugeridos]="ativos()" [tiposEstrategia]="tipos.value() ?? []" (escolher)="usarOtimizada($event)" />
-      }
+      <div class="bt-modo-busca" [hidden]="modoBusca() !== 'combinar'"><app-combinador [cenarioId]="cenarioId()" [config]="configSemEstrategias()" [situacao]="situacao()" [estrategias]="combinaveis()" [atuais]="idsCenario()" [tipos]="tipos.value() ?? []" (escolher)="usarCombinacao($event)" /></div>
+      <div class="bt-modo-busca" [hidden]="modoBusca() !== 'parametros'"><app-otimizador [cenarioId]="cenarioId()" [config]="configSemEstrategias()" [situacao]="situacao()" [ativosSugeridos]="ativos()" [tiposEstrategia]="tipos.value() ?? []" (escolher)="usarOtimizada($event)" /></div>
     </section>
-    <div class="bt-etapa-acoes"><button class="btn" type="button" (click)="etapa.set('configuracao')">← Configurar</button><button class="btn btn-primario" type="button" (click)="etapa.set('resultado')">Abrir resultados →</button></div>
+      <div class="bt-etapa-acoes"><button class="btn" type="button" (click)="etapa.set('configuracao')">← Configurar</button><button class="btn btn-primario" type="button" (click)="etapa.set('resultado')" [disabled]="!r()">Abrir resultados →</button></div>
     </div>
-    }
+    </div>
 
-    @if (etapa() === 'resultado') {
+    <div class="bt-painel-etapa" [hidden]="etapa() !== 'resultado'">
     <div class="bt-etapa-conteudo resultado-etapa">
     <section class="card" [class.velho]="velho()">
       <div class="titulo-lista">
@@ -151,7 +148,7 @@ const ESPERA_MS = 800;
     </section>
     <div class="bt-etapa-acoes"><button class="btn" type="button" (click)="etapa.set('configuracao')">← Configurar</button><button class="btn btn-primario" type="button" (click)="etapa.set('busca')">Buscar outra configuração →</button></div>
     </div>
-    }
+    </div>
 
     @if (estrategiasAbertas()) {
       <app-folha [telaCheia]="true" titulo="Estratégias da simulação" (fechar)="estrategiasAbertas.set(false)">
