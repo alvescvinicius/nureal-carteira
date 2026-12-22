@@ -621,7 +621,7 @@ export async function otimizar(p: PedidoOtimizacao) {
         x = {
           tipo, nomeTipo: d.nome, parametros: d.schema.parse(parametros) as Record<string, unknown>, indices,
           rentabilidade: m.rentabilidade, h1: h.h1, h2: h.h2, drawdown: m.drawdownMaximo, operacoes: r.novas.length, vizinhos: null,
-          robusta: h.h1 >= hSem.h1 - 1e-9 && h.h2 >= hSem.h2 - 1e-9 && m.drawdownMaximo <= mSem.drawdownMaximo + 1e-9 && r.novas.length > 0 && m.rentabilidade > mSem.rentabilidade,
+          robusta: h.h1 >= hSem.h1 - 1e-9 && h.h2 >= hSem.h2 - 1e-9 && m.drawdownMaximo >= mSem.drawdownMaximo - 1e-9 && r.novas.length > 0 && m.rentabilidade > mSem.rentabilidade,
         };
         doTipo.push(x);
       }
@@ -715,7 +715,7 @@ export async function otimizar(p: PedidoOtimizacao) {
             { tipo: saida, nomeTipo: nomeSaida, parametros: cSaida.parametros },
           ],
           rentabilidade: m.rentabilidade, h1: h.h1, h2: h.h2, drawdown: m.drawdownMaximo, operacoes: r.novas.length, vizinhos: null,
-          robusta: h.h1 >= hSem.h1 - 1e-9 && h.h2 >= hSem.h2 - 1e-9 && m.drawdownMaximo <= mSem.drawdownMaximo + 1e-9 && r.novas.length > 0 && m.rentabilidade > mSem.rentabilidade,
+          robusta: h.h1 >= hSem.h1 - 1e-9 && h.h2 >= hSem.h2 - 1e-9 && m.drawdownMaximo >= mSem.drawdownMaximo - 1e-9 && r.novas.length > 0 && m.rentabilidade > mSem.rentabilidade,
         });
       }
       if (interrompida) break;
@@ -872,7 +872,7 @@ export async function combinarEstrategias(p: PedidoCombinacao, progresso: (x: Pr
         parametros: Object.fromEntries(lista.filter(([i, par]) => JSON.stringify(par) !== JSON.stringify(estrategias[i].salvos)).map(([i, par]) => [estrategias[i].versaoId, par])),
         valorMinimo: cfg.valorMinimo, carencia: cfg.carencia,
         rentabilidade: m.rentabilidade, escolha: pt.escolha, prova: pt.prova, drawdown: m.drawdownMaximo, operacoes: r.novas.length, vizinhos: null,
-        robusta: pt.escolha >= pSem.escolha - 1e-9 && pt.prova >= pSem.prova - 1e-9 && m.drawdownMaximo <= mSem.drawdownMaximo + 1e-9 && r.novas.length > 0 && m.rentabilidade > mSem.rentabilidade,
+        robusta: pt.escolha >= pSem.escolha - 1e-9 && pt.prova >= pSem.prova - 1e-9 && m.drawdownMaximo >= mSem.drawdownMaximo - 1e-9 && r.novas.length > 0 && m.rentabilidade > mSem.rentabilidade,
       };
     }
     cache.set(k, res);
