@@ -52,23 +52,24 @@ import { CORES, GraficoComponent } from '../shared/grafico.component';
       }
 
       <section class="card">
-        <app-segmentos rotulo="Mostrar" [opcoes]="visoes" [(valor)]="visao" />
+        <app-segmentos rotulo="Mostrar" [opcoes]="visoes" [valor]="visao()" (valorChange)="mudarVisao($event)" />
+        <div class="controles-pagina"><span>{{ inicioLista() }}–{{ fimLista() }} de {{ totalLista() }}</span><button class="btn btn-mini" type="button" [disabled]="paginaLista() === 0" (click)="paginaLista.update(p => p - 1)">‹</button><b>{{ paginaLista() + 1 }} / {{ paginasLista() }}</b><button class="btn btn-mini" type="button" [disabled]="paginaLista() + 1 >= paginasLista()" (click)="paginaLista.update(p => p + 1)">›</button></div>
         <ul class="lista">
           @switch (visao()) {
             @case ('movs') {
-              @for (m of d.movimentacoes.slice(0, 200); track m.id) {
+              @for (m of d.movimentacoes.slice(paginaLista() * tamanhoLista, (paginaLista() + 1) * tamanhoLista); track m.id) {
                 <li [class.inativa]="!m.ativa"><div class="item"><span class="t">{{ m.categoria.charAt(0) + m.categoria.slice(1).toLowerCase() }}</span><span class="v">{{ m.valor | brl }}</span>
                   <span class="s">{{ m.data | dataBr }}</span><span class="x">@if (m.quantidade && m.preco) { {{ m.quantidade | qtd }} × {{ m.preco | brl }} }</span></div></li>
               } @empty { <li class="sem-nada">Nenhuma movimentação.</li> }
             }
             @case ('vendas') {
-              @for (x of d.vendas; track $index) {
+              @for (x of d.vendas.slice(paginaLista() * tamanhoLista, (paginaLista() + 1) * tamanhoLista); track $index) {
                 <li><div class="item"><span class="t">{{ x.data | dataBr }}@if (x.dayTrade) { <span class="badge badge-aviso">day trade</span> }</span><span class="v" [class]="cls(x.lucro)">{{ x.lucro | brl: true }}</span>
                   <span class="s">{{ x.quantidade | qtd }} × {{ x.precoVenda | brl }}</span><span class="x">preço médio {{ x.precoMedio | brl }}</span></div></li>
               } @empty { <li class="sem-nada">Nenhuma venda.</li> }
             }
             @case ('proventos') {
-              @for (p of d.proventos; track $index) {
+              @for (p of d.proventos.slice(paginaLista() * tamanhoLista, (paginaLista() + 1) * tamanhoLista); track $index) {
                 <li><div class="item"><span class="t">{{ p.categoria === 'JCP' ? 'JCP' : p.categoria.charAt(0) + p.categoria.slice(1).toLowerCase() }}</span><span class="v">{{ p.valor | brl }}</span><span class="s">{{ p.data | dataBr }}</span></div></li>
               } @empty { <li class="sem-nada">Nenhum provento.</li> }
             }
@@ -112,6 +113,18 @@ export class AtivoPage {
   protected readonly folha = signal<'avisos' | 'ajustes' | null>(null);
   protected readonly visoes: Opcao<'movs' | 'vendas' | 'proventos'>[] = [{ id: 'movs', rotulo: 'Movimentações' }, { id: 'vendas', rotulo: 'Vendas' }, { id: 'proventos', rotulo: 'Proventos' }];
   protected readonly visao = signal<'movs' | 'vendas' | 'proventos'>('movs');
+  protected readonly paginaLista = signal(0);
+  protected readonly tamanhoLista = 4;
+  protected readonly totalLista = computed(() => {
+    const d = this.res.value();
+    if (!d) return 0;
+    return this.visao() === 'movs' ? d.movimentacoes.length : this.visao() === 'vendas' ? d.vendas.length : d.proventos.length;
+  });
+  protected readonly paginasLista = computed(() => Math.max(1, Math.ceil(this.totalLista() / this.tamanhoLista)));
+  protected readonly inicioLista = computed(() => this.totalLista() ? this.paginaLista() * this.tamanhoLista + 1 : 0);
+  protected readonly fimLista = computed(() => Math.min((this.paginaLista() + 1) * this.tamanhoLista, this.totalLista()));
+
+  protected mudarVisao(visao: 'movs' | 'vendas' | 'proventos') { this.visao.set(visao); this.paginaLista.set(0); }
 
   constructor() {
     this.tela.usar({

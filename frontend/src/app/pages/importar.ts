@@ -4,9 +4,11 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { API, ApiService, msgErro } from '../core/api.service';
 import { Importacao, ResultadoImportacao } from '../core/models';
+import { Opcao } from '../core/periodo';
 import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../ui/estado.component';
 import { FolhaComponent } from '../ui/folha.component';
+import { SegmentosComponent } from '../ui/segmentos.component';
 import { FORMATOS, NOME_FORMATO, hojeISO } from '../core/formatos';
 
 interface ItemLote { nome: string; formato: 'movimentacao' | 'negociacao' | null; estado: 'aguardando' | 'ok' | 'erro'; texto: string }
@@ -15,12 +17,14 @@ const somaDias = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:0
 
 @Component({
   selector: 'app-importar',
-  imports: [RouterLink, EstadoComponent, FolhaComponent, ...FORMATOS, HistoricoB3Component],
+  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, ...FORMATOS, HistoricoB3Component],
   template: `
     <header class="page-header so-desktop">
       <div><h1>Importar da B3</h1><p class="suave">Reenviar arquivos ou períodos repetidos é seguro: nada é duplicado.</p></div>
     </header>
+    <app-segmentos class="secao-rapida" rotulo="Importação" [opcoes]="visoes" [(valor)]="visao" />
 
+    @if (visao() === 'importar') {
     @if (pendencias().length) {
       <section class="card">
         <h2>O que baixar agora</h2>
@@ -154,14 +158,16 @@ const somaDias = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:0
         </div>
       </section>
     }
+    } @else {
 
     <section class="card">
       <h2>Importações realizadas</h2>
       <app-estado [carregando]="historico.isLoading() && !historico.value()" [erro]="historico.error()" />
       @if (historico.value(); as lista) {
         @if (lista.length) {
+          <div class="controles-pagina"><span>{{ inicioHistorico() }}–{{ fimHistorico() }} de {{ lista.length }}</span><button class="btn btn-mini" type="button" [disabled]="paginaHistorico() === 0" (click)="paginaHistorico.update(p => p - 1)">‹</button><b>{{ paginaHistorico() + 1 }} / {{ paginasHistorico() }}</b><button class="btn btn-mini" type="button" [disabled]="paginaHistorico() + 1 >= paginasHistorico()" (click)="paginaHistorico.update(p => p + 1)">›</button></div>
           <ul class="lista">
-            @for (i of lista; track i.id) {
+            @for (i of historicoPagina(); track i.id) {
               <li><button class="item" type="button" (click)="aberta.set(i)">
                 <span class="t">{{ nomeFormato(i.formato) }}</span><span class="v">{{ i.linhas_importadas }} linhas</span>
                 <span class="s">{{ i.periodo_inicio | dataBr }} a {{ i.periodo_fim | dataBr }}</span><span class="x">em {{ i.criado_em | dataBr }}</span>
@@ -173,6 +179,7 @@ const somaDias = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:0
         }
       }
     </section>
+    }
     @if (aberta(); as i) {
       <app-folha [titulo]="'Extrato de ' + nomeFormato(i.formato)" (fechar)="aberta.set(null)">
         <dl class="pares">
@@ -189,6 +196,16 @@ const somaDias = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:0
   `,
 })
 export class ImportarPage {
+  protected readonly visoes: Opcao<'importar' | 'historico'>[] = [
+    { id: 'importar', rotulo: 'Importar' }, { id: 'historico', rotulo: 'Histórico' },
+  ];
+  protected readonly visao = signal<'importar' | 'historico'>('importar');
+  protected readonly paginaHistorico = signal(0);
+  private readonly tamanhoHistorico = 4;
+  protected readonly paginasHistorico = computed(() => Math.max(1, Math.ceil((this.historico.value()?.length ?? 0) / this.tamanhoHistorico)));
+  protected readonly historicoPagina = computed(() => (this.historico.value() ?? []).slice(this.paginaHistorico() * this.tamanhoHistorico, (this.paginaHistorico() + 1) * this.tamanhoHistorico));
+  protected readonly inicioHistorico = computed(() => (this.historico.value()?.length ? this.paginaHistorico() * this.tamanhoHistorico + 1 : 0));
+  protected readonly fimHistorico = computed(() => Math.min((this.paginaHistorico() + 1) * this.tamanhoHistorico, this.historico.value()?.length ?? 0));
   private readonly api = inject(ApiService);
   protected readonly historico = recurso<Importacao[]>(() => `${API}/importacoes`);
 
