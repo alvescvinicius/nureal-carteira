@@ -28,6 +28,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
   selector: 'app-cenario',
   imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, GraficoComponent, RentabilidadeComponent, ParametrosComponent, BacktestComponent, FatiaComponent, EvolucaoAtivosComponent, ResultadoAtivosComponent, PrecosOperacoesComponent, ListaGenericaComponent, ...FORMATOS],
   template: `
+    <div class="lab-stage" [class.lab-stage-backtest]="modulo() === 'backtest'">
     <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
     @if (res.value(); as v) {
       <header class="page-header so-desktop">
@@ -95,21 +96,21 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
           }
         }
         @case ('ativos') {
-          <section class="card">
-            <h2>Resultado por ativo {{ nomePeriodo[periodo()] }}</h2>
-            <app-resultado-ativos [dados]="evolucao()" />
-          </section>
-          <section class="card">
-            <h2>Preço e operações</h2>
-            <app-precos-operacoes [dados]="evolucao()" [operacoes]="operacoesNoPeriodo()" />
-          </section>
-          <section class="card">
-            <h2>Evolução por ativo</h2>
-            <app-evolucao-ativos [dados]="evolucao()" />
-          </section>
+          <nav class="cenario-subnav" aria-label="Visão dos ativos">
+            <button type="button" [class.ativo]="painelAtivos() === 'posicoes'" (click)="painelAtivos.set('posicoes')">Posições</button>
+            <button type="button" [class.ativo]="painelAtivos() === 'precos'" (click)="painelAtivos.set('precos')">Preço e operações</button>
+            <button type="button" [class.ativo]="painelAtivos() === 'evolucao'" (click)="painelAtivos.set('evolucao')">Evolução</button>
+          </nav>
+          @if (painelAtivos() === 'posicoes') {
+            <section class="card cenario-painel-unico"><div class="titulo-lista"><h2>Resultado por ativo</h2><span class="pequeno suave">{{ nomePeriodo[periodo()] }}</span></div><app-resultado-ativos [dados]="evolucao()" /></section>
+          } @else if (painelAtivos() === 'precos') {
+            <section class="card cenario-painel-unico"><h2>Preço e operações</h2><app-precos-operacoes [dados]="evolucao()" [operacoes]="operacoesNoPeriodo()" /></section>
+          } @else {
+            <section class="card cenario-painel-unico"><h2>Evolução por ativo</h2><app-evolucao-ativos [dados]="evolucao()" /></section>
+          }
         }
         @case ('operacoes') {
-          <section class="card">
+          <section class="card cenario-lista-stage">
             <div class="titulo-lista">
               <h2>{{ operacoesFiltradas().length | plural: 'operação' : 'operações' }} {{ nomePeriodo[periodo()] }}</h2>
               <div class="acoes so-desktop">
@@ -118,16 +119,14 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
                 <button class="btn btn-mini btn-primario" type="button" (click)="abrirOperar()">Nova operação</button>
               </div>
             </div>
-            @if (v.estrategias.length) {
-              <div class="cenario-operacao-filtros"><input type="search" aria-label="Buscar operações" placeholder="Ativo ou estratégia…" [value]="buscaLivro()" (input)="buscarLivro($any($event.target).value)" /><select aria-label="Feitas por" #fl (change)="filtrarLivro(fl.value)">
+              <div class="cenario-operacao-filtros"><input type="search" aria-label="Buscar operações" placeholder="Buscar ativo ou estratégia…" [value]="buscaLivro()" (input)="buscarLivro($any($event.target).value)" /><select aria-label="Feitas por" #fl (change)="filtrarLivro(fl.value)">
                 <option value="todas" [selected]="filtroLivro() === 'todas'">Feitas por todos</option>
                 <option value="MANUAL" [selected]="filtroLivro() === 'MANUAL'">Só as manuais</option>
                 @if (v.carteira.origem === 'CLONE') { <option value="CLONE" [selected]="filtroLivro() === 'CLONE'">Da carteira real</option> }
                 @for (e of v.estrategias; track e.id) { <option [value]="'e' + e.id" [selected]="filtroLivro() === 'e' + e.id">E{{ e.estrategiaId }} {{ e.nome }}</option> }
               </select></div>
-            }
             <app-paginacao [total]="operacoesFiltradas().length" [pagina]="paginaOperacoes()" [tamanho]="4" rotulo="operações" (paginaChange)="paginaOperacoes.set($event)" />
-            <ul class="lista">
+            <ul class="lista cenario-itens-rolagem">
               @for (o of operacoesPagina(); track o.id) {
                 <li><button class="item" type="button" (click)="operacaoAberta.set(o.id); edOp.set(null)">
                   <span class="t">{{ nomeOp[o.tipo] }} {{ o.ticker ?? '' }}</span><span class="v">{{ o.valor | brl }}</span>
@@ -142,13 +141,13 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
           </section>
         }
         @case ('estrategias') {
-          <section class="card">
+          <section class="card cenario-lista-stage">
             <div class="titulo-lista">
               <h2>{{ ativas().length | plural: 'ativa' : 'ativas' }} <span class="pequeno suave">resultado {{ nomePeriodo[periodo()] }}</span></h2>
               <button class="btn btn-mini btn-primario so-desktop" type="button" (click)="abrirAdicionar()">Adicionar estratégia</button>
             </div>
             <app-paginacao [total]="estrategias().length" [pagina]="paginaEstrategias()" [tamanho]="4" rotulo="estratégias" (paginaChange)="paginaEstrategias.set($event)" />
-            <ul class="lista quebra">
+            <ul class="lista quebra cenario-itens-rolagem">
               @for (e of estrategiasPagina(); track e.id) {
                 <li [class.inativa]="!e.ativa"><button class="item" type="button" (click)="abrirEstrategia(e)">
                   <span class="t"><span class="codigo">E{{ e.estrategiaId }}</span>{{ e.nome }}</span><span class="v" [class]="cls(e.noPeriodo.lucro)">{{ e.noPeriodo.lucro | brl: true }}</span>
@@ -168,7 +167,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
               <p class="pequeno suave" style="margin-top: 10px">Parte livre (sem fatia: operações manuais e estratégias sem fatia): {{ pl.patrimonio | brl }} · caixa {{ pl.caixa | brl }}</p>
             }
           </section>
-          <section class="card">
+          <section class="card cenario-execucao-stage">
             <div class="titulo-lista"><h2>Execução automática</h2><button class="btn btn-mini so-desktop" type="button" (click)="reprocessar()" [disabled]="ocupado() || !temAtivas()">Refazer desde o começo</button></div>
             <p class="pequeno suave">As estratégias rodam sozinhas depois de cada pregão. Em dia até {{ v.carteira.processadoAte | dataBr }}.</p>
             <button class="btn" type="button" (click)="executar()" [disabled]="ocupado() || !temAtivas()">{{ ocupado() ? 'Executando…' : 'Executar agora' }}</button>
@@ -184,7 +183,6 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
       @if (listaTipo()) {
         <app-lista-generica [titulo]="listaTitulo()" [itens]="itensLista()" [filtros]="filtrosLista()" [primaria]="primariaLista()" [acoesLote]="acoesLista()" (fechar)="listaTipo.set(null)" (acao)="acaoLista($event)" />
       }
-
       @if (folha() === 'avisos') {
         <app-folha titulo="Avisos do cenário" (fechar)="folha.set(null)">
           <ul class="lista">@for (a of avisos(); track $index) { <li style="padding: 12px 0">{{ a }}</li> }</ul>
@@ -449,6 +447,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
         </app-folha>
       }
     }
+    </div>
   `,
 })
 export class CenarioPage {
@@ -485,6 +484,7 @@ export class CenarioPage {
   ] as const;
   protected readonly aba = signal<(typeof this.abas)[number]['id']>('resumo');
   protected readonly painelResultado = signal<'resumo' | 'grafico' | 'posicoes' | 'acumulado'>('resumo');
+  protected readonly painelAtivos = signal<'posicoes' | 'precos' | 'evolucao'>('posicoes');
   protected readonly paineisResultado = [{ id: 'resumo', rotulo: 'Resumo' }, { id: 'grafico', rotulo: 'Gráfico' }, { id: 'posicoes', rotulo: 'Posições' }, { id: 'acumulado', rotulo: 'Acumulado' }] as const;
   protected tituloCabecalho() {
     if (this.listaTipo() === 'operacoes') return 'Operações';

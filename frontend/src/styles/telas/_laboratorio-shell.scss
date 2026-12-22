@@ -1,0 +1,82 @@
+/* Workspace do Laboratório: barras globais fixas, conteúdo em viewport e rolagem só nas regiões de coleção. */
+@media (max-width: 600px) {
+  .conteudo:has(app-laboratorio),
+  .conteudo:has(app-cenario),
+  .conteudo:has(app-cenario):has(.backtest-page:not([hidden])) {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - 56px - env(safe-area-inset-top) - var(--barra-inferior) - env(safe-area-inset-bottom));
+    min-height: 0;
+    box-sizing: border-box;
+    overflow: hidden;
+    padding: 8px 12px 6px;
+  }
+
+  .conteudo:has(app-laboratorio) > app-laboratorio,
+  .conteudo:has(app-cenario) > app-cenario {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .conteudo:has(app-laboratorio) > app-sinais-faixa,
+  .conteudo:has(app-cenario) > app-sinais-faixa {
+    flex: none;
+  }
+
+  .lab-stage {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .lab-stage > .page-header { flex: none; }
+  .lab-stage > app-segmentos,
+  .lab-stage > .cenario-kpis,
+  .lab-stage > .cenario-grafico,
+  .lab-stage > .cenario-modulos,
+  .lab-stage > .cenario-operacoes,
+  .lab-stage > .cenario-subnav { flex: none; }
+
+  .cenario-kpis { margin: 0; }
+  .cenario-grafico { height: 116px; margin: 0; padding: 2px 6px; }
+  .cenario-modulos { margin: 0; }
+  .modulo-card { min-height: 72px; }
+  .cenario-operacoes { min-height: 44px; padding: 6px 4px; }
+
+  .lab-stage > .card,
+  .lab-stage > .cenario-painel-unico,
+  .lab-stage > .backtest-page {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .cenario-lista-stage {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .cenario-lista-stage > .cenario-itens-rolagem {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .cenario-execucao-stage { flex: none !important; padding: 10px 12px !important; }
+  .cenario-execucao-stage p { display: none; }
+  .cenario-painel-unico { display: flex; flex-direction: column; overflow: auto; }
+
+  .backtest-page { overflow: hidden; }
+  .backtest-page app-backtest { height: 100%; }
+}
+
+@media (min-width: 601px) {
+  .lab-stage { min-width: 0; }
+  .cenario-lista-stage > .cenario-itens-rolagem { max-height: min(58vh, 680px); overflow-y: auto; }
+}

@@ -66,6 +66,7 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
           }
         </nav>
 
+        <div class="resultado-painel-conteudo">
         @switch (aba()) {
           @case ('resumo') {
             <div class="grid principal">
@@ -320,9 +321,13 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
         </details>
           }
         }
+        </div>
       }
   `,
   styles: `
+    :host { display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+    .resultado-painel-conteudo { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; padding:0 2px 8px; }
+    .resultado-painel-conteudo > *:first-child { margin-top:0; }
     .cab-grafico { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
     .modo { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--cor-fundo); }
     .modo button { border: none; background: none; font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 6px; cursor: pointer; color: var(--cor-texto-suave); }
@@ -338,6 +343,19 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
     .operacoes-controles select { width:auto; min-height:34px; padding:5px 24px 5px 8px; }
     .operacoes-controles > span { margin-left:auto; color:var(--cor-texto-suave); font-size:11px; white-space:nowrap; }
     .operacoes-controles > button { min-width:34px; }
+    @media (max-width:600px) {
+      .barra-relatorio { flex:none; padding:7px 9px; margin-bottom:6px; }
+      .barra-relatorio > span { font-size:11px; }
+      .barra-relatorio > span > .suave { display:none; }
+      .barra-relatorio .acoes { flex:none; }
+      .barra-relatorio .acoes .btn-mini { min-height:40px; }
+      .abas { flex:none; overflow-x:auto; scrollbar-width:none; }
+      .abas::-webkit-scrollbar { display:none; }
+      .abas .aba { min-height:44px; flex:none; }
+      .grid.kpis { flex:none; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:6px 0; }
+      .grid.kpis .card { padding:8px; margin:0; }
+      .grid.kpis .valor { font-size:1.1rem; }
+    }
   `,
 })
 export class ResultadoBacktestComponent {

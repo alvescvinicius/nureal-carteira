@@ -116,7 +116,7 @@ export interface CombinacaoEscolhida {
         <button class="btn btn-mini" type="button" [disabled]="paginaCandidatas() === 0" (click)="paginaCandidatas.update(p => p - 1)">‹</button>
         <button class="btn btn-mini" type="button" [disabled]="paginaCandidatas() + 1 >= paginasCandidatas()" (click)="paginaCandidatas.update(p => p + 1)">›</button>
       </div>
-      <div class="tabela-wrap rolagem" style="margin-top: 10px"><table>
+      <div class="tabela-wrap rolagem so-desktop" style="margin-top: 10px"><table>
         <thead><tr><th>#</th><th>Estratégias juntas</th><th class="num">Resultado</th><th class="num">vs. manter</th><th class="num">Escolha</th><th class="num">Prova</th>
           @if (r.ajustouParametros) { <th class="num">Vizinhos</th> }<th class="num">Maior queda</th><th class="num">Ops.</th><th></th></tr></thead>
         <tbody>
@@ -140,6 +140,16 @@ export interface CombinacaoEscolhida {
           }
         </tbody>
       </table></div>
+      <ul class="comb-candidatas-movel so-movel" aria-label="Combinações candidatas">
+        @for (c of melhoresPagina(); track $index; let i = $index) {
+          <li class="comb-candidata" [class.robusta]="c.robusta">
+            <div class="comb-candidata-topo"><div><span class="badge">{{ paginaCandidatas() * tamanhoCandidatas() + i + 1 }}</span> <strong>{{ nomes(c) }}</strong></div><strong class="comb-candidata-retorno" [class]="cls(c.rentabilidade)">{{ c.rentabilidade | pct: true }}</strong></div>
+            @for (a of ajustes(c); track $index) { <div class="pequeno suave">{{ a }}</div> }
+            <div class="comb-candidata-metricas"><span>vs. manter <b [class]="cls(c.rentabilidade - r.manter.rentabilidade)">{{ pp(c.rentabilidade - r.manter.rentabilidade) }}</b></span><span>Prova <b [class]="cls(c.prova - r.manter.prova)">{{ c.prova | pct: true }}</b></span><span>Maior queda <b class="neg">{{ c.drawdown | pct }}</b></span><span>{{ c.operacoes }} operações</span></div>
+            <button class="btn btn-primario" type="button" (click)="usar(c)">Usar combinação</button>
+          </li>
+        } @empty { <li class="comb-candidata vazio">Nenhuma combinação corresponde à busca.</li> }
+      </ul>
       <details class="nota pequeno suave" style="margin-top: 6px"><summary>Como ler</summary>
         Cada linha é um grupo de estratégias rodando juntas desde o início, sobre o mesmo ponto de partida. "Escolha" = 2/3 iniciais do período,
         onde a busca compara; "Prova" = 1/3 final, que ela não usou para escolher. Em verde = rendeu mais que manter naquela parte.
@@ -172,6 +182,13 @@ export interface CombinacaoEscolhida {
     .combinador-resultados { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; padding:0 2px 4px; }
     :host.tem-resultado .seletor-estrategias { flex:0 1 42%; min-height:120px; }
     :host.tem-resultado .lista-estrategias { min-height:48px; }
+    .comb-candidatas-movel { list-style:none; margin:0; padding:0; }
+    .comb-candidata { display:grid; gap:7px; padding:10px; margin:7px 0; border:1px solid var(--cor-borda); border-radius:13px; background:var(--cor-superficie); }
+    .comb-candidata.robusta { border-color:var(--cor-acao); }
+    .comb-candidata-topo { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
+    .comb-candidata-retorno { flex:none; font-size:17px; }
+    .comb-candidata-metricas { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; font-size:11px; color:var(--cor-texto-suave); }
+    .comb-candidata-metricas b { color:var(--cor-texto); }
     .estr-card { border: 1px solid var(--cor-borda); border-radius: var(--raio); padding: 10px 12px; margin-top: 10px; }
     .estr-card.recomendada { border-color: var(--cor-acao); background: var(--cor-recomendado-fundo); }
     .comb-paginacao { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-top:10px; }

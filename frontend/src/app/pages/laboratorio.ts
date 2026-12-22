@@ -95,6 +95,7 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
         </div>
         <div class="controles-pagina"><span>{{ inicioEstrategias() }}–{{ fimEstrategias() }} de {{ estrategiasFiltradas().length }} estratégias</span><button class="btn btn-mini" type="button" [disabled]="paginaEstrategia() === 0" (click)="paginaEstrategia.update(p => p - 1)">‹</button><b>{{ paginaEstrategia() + 1 }} / {{ paginasEstrategias() }}</b><button class="btn btn-mini" type="button" [disabled]="paginaEstrategia() + 1 >= paginasEstrategias()" (click)="paginaEstrategia.update(p => p + 1)">›</button></div>
       }
+      <div class="lab-lista-estrategias">
       @for (g of grupos(); track g.titulo) {
         @if (g.itens.length || estrategiasFiltradas().length === 0) {
           <h2 class="grupo">{{ g.titulo }}</h2>
@@ -112,6 +113,7 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
           </section>
         }
       }
+      </div>
     }
 
     @if (folha() === 'cenario') {
@@ -216,11 +218,13 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
     }
   `,
   styles: `
+    :host { display:flex; flex-direction:column; min-width:0; }
     .filtros-estr { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 12px; }
     .filtros-estr .campo { flex: 1 1 220px; margin: 0; }
     .execucao-lab { display: block; margin-top: 16px; }
     .promovido { color: var(--cor-positivo-texto); font-weight: 600; }
     .cartoes { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+    .lab-lista-estrategias { min-width:0; }
     .cenario { display: block; margin: 0; color: inherit; text-decoration: none; font-weight: 400; }
     .cenario:active { opacity: 0.7; }
     .cenario.inativa { opacity: 0.55; }
@@ -250,7 +254,7 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
     .usos { list-style: none; margin: 4px 0 12px; padding: 0; }
     .usos li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--cor-borda); }
     .cenario .faixa { margin-top: 12px; display: grid; grid-template-columns: auto auto auto; justify-content: space-between; gap: 12px; }
-    @media (max-width: 600px) { .cartoes { grid-template-columns: 1fr; } .lista-controles-lab input { font-size:16px; } .cenario .faixa { gap:6px; margin-top:7px; } .cenario .faixa span { font-size:10px; } .cenario .faixa b { font-size:12px; } .cenario .atalhos-cenario { margin-top:7px; } .cenario .atalho-cenario { min-height:32px; padding:6px 9px; font-size:10px; } .cenario .bt { margin-top:7px; padding-top:7px; } }
+    @media (max-width: 600px) { :host{flex:1;min-height:0;overflow:hidden}.cartoes,.lab-lista-estrategias{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:2px 3px 12px}.cartoes { grid-template-columns: 1fr; align-content:start; } .lista-controles-lab input { font-size:16px; } .cenario .faixa { gap:6px; margin-top:7px; } .cenario .faixa span { font-size:10px; } .cenario .faixa b { font-size:12px; } .cenario .atalhos-cenario { margin-top:7px; } .cenario .atalho-cenario { min-height:40px; padding:8px 10px; font-size:11px; } .cenario .bt { margin-top:7px; padding-top:7px; } }
     `,
 })
 export class LaboratorioPage {

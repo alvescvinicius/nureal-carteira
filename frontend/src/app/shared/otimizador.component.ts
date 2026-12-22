@@ -10,7 +10,9 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
 @Component({
   selector: 'app-otimizador',
   imports: [ExplicacaoComponent, ...FORMATOS],
+  host: { '[class.tem-resultado]': '!!res()' },
   template: `
+    <section class="otimizador-controles" aria-label="Parâmetros da busca">
     <div class="form-linha" style="align-items: flex-end">
       <div class="campo"><label for="ot-ativos">Ativos que a estratégia opera</label>
         <input id="ot-ativos" type="text" style="width: 220px; text-transform: uppercase" [value]="ativosTexto()" #oa (change)="ativosEditados.set(oa.value)" placeholder="WRLD11" /></div>
@@ -31,8 +33,10 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
     </div>
     @if (!config()) { <p class="pequeno suave" style="margin: 6px 0 0">Monte a partida acima (ex.: 100% WRLD11) e o período antes de procurar.</p> }
     @if (erro(); as e) { <div class="aviso aviso-erro" style="margin-top: 8px">{{ e }}</div> }
+    </section>
 
     @if (res(); as r) {
+      <section class="otimizador-resultados" aria-label="Resultados das estratégias">
       <div class="aviso aviso-info" style="margin-top: 12px">
         <strong>Referência — manter {{ r.ativos.join(' + ') }} parado:</strong> {{ r.manter.rentabilidade | pct: true }}
         de {{ r.inicio | dataBr }} a {{ r.fim | dataBr }} (1ª metade {{ r.manter.h1 | pct: true }}, 2ª metade {{ r.manter.h2 | pct: true }}; maior queda {{ r.manter.drawdown | pct }}).
@@ -73,7 +77,7 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
         <button class="btn btn-mini" type="button" [disabled]="paginaCandidatas() === 0" (click)="paginaCandidatas.update(p => p - 1)">‹</button>
         <button class="btn btn-mini" type="button" [disabled]="paginaCandidatas() + 1 >= paginasCandidatas()" (click)="paginaCandidatas.update(p => p + 1)">›</button>
       </div>
-      <div class="tabela-wrap rolagem" style="margin-top: 10px"><table>
+      <div class="tabela-wrap rolagem so-desktop" style="margin-top: 10px"><table>
         <thead><tr><th>#</th><th>Estratégia e parâmetros</th><th class="num">Resultado</th><th class="num">vs. manter</th><th class="num">1ª metade</th><th class="num">2ª metade</th>
           <th class="num">Vizinhos</th><th class="num">Maior queda</th><th class="num">Ops.</th><th></th></tr></thead>
         <tbody>
@@ -93,14 +97,38 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
           }
         </tbody>
       </table></div>
+      <ul class="ot-candidatas-movel so-movel" aria-label="Configurações candidatas">
+        @for (c of melhoresPagina(); track $index; let i = $index) {
+          <li class="ot-candidata" [class.robusta]="c.robusta">
+            <div class="ot-candidata-topo"><div><span class="badge">{{ c.regras?.length ? 'Compra + venda' : rotulo(c.tipo) }}</span> <strong>{{ c.nomeTipo }}</strong></div><strong class="ot-candidata-retorno" [class]="cls(c.rentabilidade)">{{ c.rentabilidade | pct: true }}</strong></div>
+            <div class="ot-candidata-parametros">{{ resumo(c) }}</div>
+            <div class="ot-candidata-metricas"><span>vs. manter <b [class]="cls(c.rentabilidade - r.manter.rentabilidade)">{{ pp(c.rentabilidade - r.manter.rentabilidade) }}</b></span><span>Prova <b [class]="cls(c.h2 - r.manter.h2)">{{ c.h2 | pct: true }}</b></span><span>Queda <b class="neg">{{ c.drawdown | pct }}</b></span><span>{{ c.operacoes }} ops.</span></div>
+            <button class="btn btn-primario" type="button" (click)="usar(c)" [disabled]="criando()">Usar configuração</button>
+          </li>
+        } @empty { <li class="ot-candidata vazio">Nenhuma configuração corresponde à busca.</li> }
+      </ul>
       <details class="nota pequeno suave" style="margin-top: 6px"><summary>Como ler</summary>
         <strong>Como ler:</strong> "1ª/2ª metade" em verde = rendeu mais que manter naquela metade. "Vizinhos" = média das combinações com um parâmetro um
         passo acima ou abaixo: se for muito pior que o resultado, aquela combinação acertou por pouco e tende a não se repetir.
         Uma combinação robusta rende pelo menos tanto quanto manter em cada metade, supera manter no período total e não tem queda máxima maior que manter. Entre elas, a recomendação prioriza o retorno na metade de prova. A tabela mostra primeiro as robustas. A simulação usa preços e custos configurados, desconta IR mensal estimado e não inclui proventos.
       </details>
+      </section>
     }
   `,
   styles: `
+    :host { display:flex; flex:1 1 auto; flex-direction:column; min-height:0; overflow:hidden; gap:7px; }
+    .otimizador-controles { display:flex; flex:1 1 auto; flex-direction:column; gap:7px; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+    .otimizador-controles .form-linha { flex:none; }
+    .otimizador-resultados { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; padding:0 2px 5px; }
+    :host.tem-resultado .otimizador-controles { flex:0 1 40%; min-height:120px; }
+    .ot-candidatas-movel { list-style:none; margin:0; padding:0; }
+    .ot-candidata { display:grid; gap:7px; padding:10px; margin:7px 0; border:1px solid var(--cor-borda); border-radius:13px; background:var(--cor-superficie); }
+    .ot-candidata.robusta { border-color:var(--cor-acao); }
+    .ot-candidata-topo { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
+    .ot-candidata-retorno { flex:none; font-size:17px; }
+    .ot-candidata-parametros { color:var(--cor-texto-suave); font-size:12px; }
+    .ot-candidata-metricas { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; font-size:11px; color:var(--cor-texto-suave); }
+    .ot-candidata-metricas b { color:var(--cor-texto); }
     .grupos-regras { display: grid; gap: 7px; }
     .ot-paginacao { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-top:10px; }
     .ot-paginacao input { flex:1 1 200px; min-width:120px; }
@@ -111,6 +139,7 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
     .estr-card.recomendada { border-color: var(--cor-acao); background: var(--cor-recomendado-fundo); }
     .estr-topo { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
     tr.robusta td:first-child { box-shadow: inset 3px 0 0 var(--cor-acao); }
+    @media(max-width:600px){.otimizador-controles{overflow-y:auto}.otimizador-controles .form-linha{gap:6px}.otimizador-controles .form-linha>.campo{flex:1 1 100%}.otimizador-controles .form-linha>.btn{width:100%;min-height:44px}}
   `,
 })
 export class OtimizadorComponent {
