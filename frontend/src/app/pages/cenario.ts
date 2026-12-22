@@ -51,20 +51,29 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
       </header>
 
       @if (modulo() === 'inicio') {
-        @if (noPeriodo(); as p) {
-          <section class="cenario-kpis" aria-label="Indicadores do cenário">
-            <div><span>Cenário</span><b>{{ p.rentabilidade | pct: true }}</b></div><div><span>CDI</span><b>{{ cdiPeriodo() | pct: true }}</b></div><div><span>Operações</span><b>{{ operacoesNoPeriodo().length }}</b></div><div><span>Drawdown</span><b class="neg">{{ p.queda | pct }}</b></div><div><span>Patrimônio</span><b>{{ v.resumo.patrimonio | brl }}</b></div>
+        <section class="cenario-overview" aria-label="Visão geral do cenário">
+          <div class="cenario-overview-main">
+            <section class="cenario-performance" aria-label="Desempenho no período">
+              <div class="cenario-performance-top"><div><span class="cenario-kicker">Cenário · {{ nomePeriodo[periodo()] }}</span>@if (noPeriodo(); as p) { <strong [class]="cls(p.rentabilidade)">{{ p.rentabilidade | pct: true }}</strong> } @else { <strong>—</strong> }</div><app-segmentos class="cenario-periodo" [opcoes]="periodosCenario" [(valor)]="periodo" /></div>
+              @if (noPeriodo(); as p) {
+                <div class="cenario-performance-stats">
+                  <div><span>CDI</span><b>{{ cdiPeriodo() | pct: true }}</b></div>
+                  <div><span>Maior queda</span><b class="neg">{{ p.queda | pct }}</b></div>
+                  <div><span>Patrimônio</span><b>{{ v.resumo.patrimonio | brl }}</b></div>
+                </div>
+              }
+              <div class="cenario-grafico">@if (grafico(); as cfg) { <app-grafico [config]="cfg" [altura]="112" /> } @else { <span class="suave pequeno">Sem dados suficientes para o gráfico.</span> }</div>
+              <div class="cenario-performance-foot"><span>{{ operacoesNoPeriodo().length }} {{ operacoesNoPeriodo().length === 1 ? 'operação' : 'operações' }}</span><span>{{ v.carteira.promovido ? '● Envia ordens' : 'Rascunho do Laboratório' }}</span></div>
+            </section>
+            <button class="cenario-operacoes" type="button" (click)="abrirLista('operacoes')"><span class="cenario-operacoes-icon" aria-hidden="true">↗</span><span class="cenario-operacoes-text"><b>Operações</b><small>{{ operacoesNoPeriodo().length }} registros · {{ nomePeriodo[periodo()] }}</small></span><span class="cenario-operacoes-arrow" aria-hidden="true">›</span></button>
+          </div>
+          <section class="cenario-modulos" aria-label="Funções do cenário">
+            <button class="modulo-card modulo-estrategias" type="button" (click)="abrirLista('estrategias')"><span class="modulo-icon" aria-hidden="true">◉</span><span class="modulo-copy"><strong>Estratégias</strong><small>{{ resumoEstrategias() }}</small></span><span class="modulo-open" aria-hidden="true">›</span></button>
+            <button class="modulo-card modulo-ativos" type="button" (click)="abrirLista('ativos')"><span class="modulo-icon" aria-hidden="true">◫</span><span class="modulo-copy"><strong>Ativos</strong><small>{{ resumoAtivos() }}</small></span><span class="modulo-open" aria-hidden="true">›</span></button>
+            <button class="modulo-card modulo-backtest" type="button" (click)="abrirModulo('backtest')"><span class="modulo-icon" aria-hidden="true">⚗</span><span class="modulo-copy"><strong>Otimizador</strong><small>Configurar e executar busca</small></span><span class="modulo-open" aria-hidden="true">›</span></button>
+            <button class="modulo-card modulo-resultados" type="button" (click)="abrirModulo('resumo')"><span class="modulo-icon" aria-hidden="true">▤</span><span class="modulo-copy"><strong>Resultados</strong><small>{{ v.resumo.patrimonio | brl }} · {{ avisos().length }} avisos</small></span><span class="modulo-open" aria-hidden="true">›</span></button>
           </section>
-        }
-        <app-segmentos [opcoes]="periodosCenario" [(valor)]="periodo" />
-        <section class="cenario-grafico">@if (grafico(); as cfg) { <app-grafico [config]="cfg" [altura]="145" /> }</section>
-        <section class="cenario-modulos">
-          <button class="modulo-card" type="button" (click)="abrirLista('estrategias')"><strong>Estratégias</strong><span>{{ resumoEstrategias() }}</span><b>Gerenciar lista ›</b></button>
-          <button class="modulo-card" type="button" (click)="abrirLista('ativos')"><strong>Ativos</strong><span>{{ resumoAtivos() }}</span><b>Ver posições / configurar compras ›</b></button>
-          <button class="modulo-card" type="button" (click)="abrirModulo('backtest')"><strong>Otimizador</strong><span>Configuração e simulações do cenário</span><b>Configurar e rodar ›</b></button>
-          <button class="modulo-card" type="button" (click)="abrirModulo('resumo')"><strong>Resultados &amp; Relatório</strong><span>{{ res.value()?.resumo?.patrimonio | brl }} · {{ avisos().length }} aviso(s)</span><b>Abrir ›</b></button>
         </section>
-        <button class="cenario-operacoes" type="button" (click)="abrirLista('operacoes')">Ver {{ operacoesNoPeriodo().length }} {{ operacoesNoPeriodo().length === 1 ? 'operação' : 'operações' }} · {{ nomePeriodo[periodo()] }} <span>›</span></button>
       } @else {
       @if (modulo() !== 'backtest' && modulo() !== 'rentabilidade') { <app-segmentos [opcoes]="periodos" [(valor)]="periodo" /> }
       @switch (aba()) {
