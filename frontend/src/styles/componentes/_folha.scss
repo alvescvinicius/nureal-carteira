@@ -3,6 +3,9 @@
 /* Painel: janela no computador, folha que sobe de baixo no celular */
 html:has(dialog[open]) { overflow: hidden; }
 dialog.folha { width: min(560px, calc(100vw - 40px)); max-height: min(86dvh, 820px); margin: auto; padding: 0; border: none; border-radius: 20px; background: var(--cor-vidro-forte); backdrop-filter: var(--vidro-desfoque); -webkit-backdrop-filter: var(--vidro-desfoque); color: var(--cor-texto); box-shadow: var(--sombra-alta); overflow: hidden; }
+dialog.folha.folha-tela-cheia { inset: 0; width: 100vw; max-width: none; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }
+dialog.folha.folha-tela-cheia .folha-caixa { height: 100%; max-height: 100%; }
+dialog.folha.folha-tela-cheia .folha-topo { padding-top: max(12px, env(safe-area-inset-top)); }
 dialog.folha::backdrop { background: var(--cor-veu-painel); }
 .folha-caixa { display: flex; flex-direction: column; max-height: inherit; }
 .folha-topo { display: flex; align-items: center; gap: 12px; flex: none; padding: 12px 12px 8px 20px; h2 { flex: 1; min-width: 0; margin: 0; font-size: 18px; overflow-wrap: anywhere; } }

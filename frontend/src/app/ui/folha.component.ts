@@ -9,7 +9,7 @@ import { IconeComponent } from './icone.component';
   selector: 'app-folha',
   imports: [IconeComponent],
   template: `
-    <dialog #d class="folha" [attr.aria-label]="titulo()" (cancel)="$event.preventDefault(); fechar.emit()" (close)="fechar.emit()" (click)="fora($event)">
+    <dialog #d class="folha" [class.folha-tela-cheia]="telaCheia()" [attr.aria-label]="titulo()" (cancel)="$event.preventDefault(); fechar.emit()" (close)="fechar.emit()" (click)="fora($event)">
       <div class="folha-caixa">
         <header class="folha-topo" (touchstart)="pegar($event)" (touchmove)="mover($event)" (touchend)="soltar()" (touchcancel)="soltar()">
           <span class="folha-alca"></span>
@@ -24,6 +24,7 @@ import { IconeComponent } from './icone.component';
 })
 export class FolhaComponent implements OnDestroy {
   readonly titulo = input.required<string>();
+  readonly telaCheia = input(false);
   readonly fechar = output<void>();
   private readonly d = viewChild.required<ElementRef<HTMLDialogElement>>('d');
   private inicio: number | null = null;

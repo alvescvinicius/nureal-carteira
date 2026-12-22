@@ -88,33 +88,34 @@ const ESPERA_MS = 800;
 
       <section class="card bt-resumo-estrategias">
         <div class="titulo-lista">
-          <h2>Estratégias <span class="pequeno suave">{{ ligadasCount() }} ativas na simulação · {{ cartoes().length }} disponíveis</span></h2>
-          <button class="btn btn-mini" type="button" (click)="estrategiasAbertas.set(true)">Gerenciar lista</button>
-          <button class="btn btn-mini" type="button" (click)="alternarAdicionar()">Adicionar</button>
+          <h2>Estratégias <span class="pequeno suave">{{ ligadasCount() }} ativas · {{ cartoes().length }} disponíveis</span></h2>
+          <button class="btn btn-mini" type="button" (click)="estrategiasAbertas.set(true)">Lista</button>
+          <button class="btn btn-mini" type="button" (click)="alternarAdicionar()">+ Adicionar</button>
         </div>
         <div class="bt-selecao-resumo">
           @for (e of cartoes(); track e.versaoId) { @if (e.ligada) { <span><i></i>{{ e.id ? 'E' + e.id + ' ' : '' }}{{ e.nome }}</span> } }
           @if (!ligadasCount()) { <span class="suave">Nenhuma estratégia ativa nesta simulação.</span> }
         </div>
-        <div class="campo" style="margin-top: 10px">
-          <label for="bt-ativos">Ativos de compra</label>
-          <input id="bt-ativos" type="text" style="text-transform: uppercase" placeholder="Vazio = a lista de cada estratégia" [value]="ativosCompra().join(', ')" #ac (change)="setAtivosCompra(ac.value)" />
-          <div class="pequeno suave">Vazio mantém a lista definida em cada estratégia.</div>
+        <div class="bt-parametros-rapidos">
+          <label class="campo" for="bt-ativos">Ativos para compra<input id="bt-ativos" type="text" style="text-transform: uppercase" placeholder="Lista das estratégias" [value]="ativosCompra().join(', ')" #ac (change)="setAtivosCompra(ac.value)" /></label>
+          <label class="campo" for="bt-partida-rapida">Ponto de partida<select id="bt-partida-rapida" #pr (change)="partida.set($any(pr.value))">
+            @for (p of partidas; track p) { <option [value]="p" [selected]="partida() === p">{{ p === 'CENARIO' ? 'Cenário atual' : p === 'REAL' ? 'Carteira real' : 'Capital em caixa' }}</option> }
+          </select></label>
+          @if (partida() === 'CAPITAL') { <label class="campo" for="bt-capital-rapido">Capital (R$)<input id="bt-capital-rapido" type="number" inputmode="decimal" min="0" step="1000" [value]="capital()" #cr (input)="capital.set(+cr.value)" /></label> }
+          <button class="btn btn-mini bt-data-rapida" type="button" (click)="partindo.set(true)">Data inicial · {{ inicio() | dataBr }} ✎</button>
         </div>
-        <button class="btn-link pequeno partida" type="button" (click)="partindo.set(true)">Começa com {{ rotuloPartida[partida()] }} · mudar</button>
       </section>
 
       @if (temMudancas()) {
         <section class="card aplicar" aria-labelledby="bt-pendentes">
-          <div class="aplicar-cab"><span class="badge badge-aviso">Não gravado</span><strong id="bt-pendentes">Simulação diferente do cenário salvo</strong></div>
-          <ul class="lista-mudancas pequeno">
+          <div class="aplicar-cab"><span class="badge badge-aviso">Não salvo · {{ quantasMudancas() }}</span><button class="btn btn-mini btn-primario" id="bt-pendentes" type="button" (click)="abrirAplicar()">Revisar e aplicar</button></div>
+          <ul class="lista-mudancas pequeno" hidden>
             @for (i of itensAplicar(); track i.chave) {
               <li><span class="codigo">E{{ i.id }}</span>{{ i.nome }}: {{ rotuloAcao[i.acao].toLowerCase() }}@if (i.bloqueio) { · <b class="neg">desativada, precisa de ação antes de aplicar</b> }</li>
             }
             @if (mudaCenario() && ajusteCenario(); as a) { <li>Cenário: valor mínimo R$ {{ a.valorMinimoOperacao }} · carência {{ a.carenciaVendaDias }} dias</li> }
           </ul>
-          <p class="pequeno suave">{{ quantasMudancas() | plural: 'mudança' : 'mudanças' }} só nesta simulação. O cenário salvo segue como estava até você aplicar.</p>
-          <div class="acoes"><button class="btn" type="button" (click)="descartar()" [disabled]="ocupado()">Descartar simulação</button><button class="btn btn-primario" type="button" (click)="abrirAplicar()">Revisar e aplicar</button></div>
+          <button class="btn-link pequeno" type="button" (click)="descartar()" [disabled]="ocupado()">Descartar alterações</button>
         </section>
       }
     </div>
@@ -154,7 +155,7 @@ const ESPERA_MS = 800;
     }
 
     @if (estrategiasAbertas()) {
-      <app-folha titulo="Estratégias da simulação" (fechar)="estrategiasAbertas.set(false)">
+      <app-folha [telaCheia]="true" titulo="Estratégias da simulação" (fechar)="estrategiasAbertas.set(false)">
         <div class="bt-lista-controles">
           <input type="search" placeholder="Buscar estratégia…" aria-label="Buscar estratégia" [value]="buscaEstrategias()" (input)="buscarEstrategias($any($event.target).value)" />
           <div class="chips" role="group" aria-label="Filtrar estratégias">
@@ -185,7 +186,7 @@ const ESPERA_MS = 800;
     }
 
     @if (partindo()) {
-      <app-folha titulo="Ponto de partida" (fechar)="partindo.set(false)">
+      <app-folha [telaCheia]="true" titulo="Ponto de partida" (fechar)="partindo.set(false)">
         <div class="campo"><label for="bt-partida">Começar com</label>
           <select id="bt-partida" #pa (change)="partida.set($any(pa.value))">
             @for (p of partidas; track p) { <option [value]="p" [selected]="partida() === p">{{ rotuloPartida[p] }}</option> }
@@ -200,7 +201,7 @@ const ESPERA_MS = 800;
     }
 
     @if (aberta(); as e) {
-      <app-folha [titulo]="e.nome" (fechar)="editando.set(null)">
+      <app-folha [telaCheia]="true" [titulo]="e.nome" (fechar)="editando.set(null)">
         <div class="placar placar-folha" aria-live="polite" [class.velho]="velho()">
           @if (r(); as x) {
             <div><span>Com estratégias</span><strong [class]="cls(x.comEstrategias.metricas?.rentabilidade)">{{ x.comEstrategias.metricas?.rentabilidade | pct: true }}</strong></div>
@@ -254,7 +255,7 @@ const ESPERA_MS = 800;
     }
 
     @if (adicionando()) {
-      <app-folha [titulo]="criando() ? 'Nova estratégia' : 'Adicionar à simulação'" (fechar)="adicionando.set(false)">
+      <app-folha [telaCheia]="true" [titulo]="criando() ? 'Nova estratégia' : 'Adicionar à simulação'" (fechar)="adicionando.set(false)">
         @if (!criando()) {
           <ul class="menu-acoes">
             @for (d of disponiveis(); track d.versaoId) {
@@ -295,7 +296,7 @@ const ESPERA_MS = 800;
     }
 
     @if (aplicando()) {
-      <app-folha [titulo]="aplicado() ? 'Aplicado ao cenário' : passos() ? 'Gravando no cenário' : 'Revisar e aplicar ao cenário'" (fechar)="fecharAplicar()">
+      <app-folha [telaCheia]="true" [titulo]="aplicado() ? 'Aplicado ao cenário' : passos() ? 'Gravando no cenário' : 'Revisar e aplicar ao cenário'" (fechar)="fecharAplicar()">
         @if (passos(); as ps) {
           <ol class="passos" aria-live="polite">
             @for (p of ps; track $index) {
