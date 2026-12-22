@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { msgErro } from '../core/api.service';
 import { recurso } from '../core/atualizacao';
 import {
@@ -394,6 +394,7 @@ const ESPERA_MS = 800;
   `,
 })
 export class BacktestComponent {
+  readonly rascunhoChange = output<boolean>();
   readonly cenarioId = input.required<number>();
   /** Estratégias ativas no cenário: de onde a simulação parte. */
   readonly doCenario = input<EstrategiaDoCenario[]>([]);
@@ -654,6 +655,7 @@ export class BacktestComponent {
   private pedido = 0;
 
   constructor() {
+    effect(() => this.rascunhoChange.emit(this.temMudancas()));
     let relogio: ReturnType<typeof setTimeout> | undefined;
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(relogio);

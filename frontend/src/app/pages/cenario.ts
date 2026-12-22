@@ -18,13 +18,14 @@ import { fmtBRL, FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
 import { CORES, eixoPct, GraficoComponent } from '../shared/grafico.component';
 import { baixarArquivo, Coluna, copiarTexto, dataBr as dataTxt, nomeArquivo, numBr, tabelaCSV, tabelaTSV } from '../shared/exportar';
 import { EvolucaoAtivosComponent, indiceBase, PrecosOperacoesComponent, recortarPeriodo, ResultadoAtivosComponent } from '../shared/evolucao-ativos.component';
+import { ItemListaGenerica, ListaGenericaComponent } from '../ui/lista-generica.component';
 
 const NOME_OP: Record<TipoOpVirtual, string> = { APORTE: 'Aporte', RETIRADA: 'Retirada', COMPRA: 'Compra', VENDA: 'Venda', PROVENTO: 'Provento' };
 const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual', ESTRATEGIA: 'Estratégia', CLONE: 'Carteira real' };
 
 @Component({
   selector: 'app-cenario',
-  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, GraficoComponent, RentabilidadeComponent, ParametrosComponent, BacktestComponent, FatiaComponent, EvolucaoAtivosComponent, ResultadoAtivosComponent, PrecosOperacoesComponent, ...FORMATOS],
+  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, GraficoComponent, RentabilidadeComponent, ParametrosComponent, BacktestComponent, FatiaComponent, EvolucaoAtivosComponent, ResultadoAtivosComponent, PrecosOperacoesComponent, ListaGenericaComponent, ...FORMATOS],
   template: `
     <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
     @if (res.value(); as v) {
@@ -47,13 +48,32 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
         </div>
       </header>
 
-      <nav class="abas abas-rodape" aria-label="Seções do cenário">
-        @for (a of abas; track a.id) {
-          <button class="aba" type="button" [class.ativa]="aba() === a.id" (click)="abrirAba(a.id); $any($event.currentTarget).scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })">{{ a.rotulo }}</button>
+      <header class="cenario-topo">
+        <button class="btn" type="button" (click)="voltarCabecalho()">{{ modulo() === 'inicio' ? '‹ Laboratório' : '‹ Voltar' }}</button>
+        <strong>{{ modulo() === 'inicio' ? 'Cenário de Ondas' : tituloModulo() }}</strong>
+        <span class="badge" [class.badge-ok]="!rascunho()">{{ rascunho() ? 'Não salvo' : 'Salvo' }}</span>
+        <button class="btn" type="button" aria-label="Mais opções" (click)="menuAberto.update(x => !x)">···</button>
+      </header>
+      @if (menuAberto()) {
+        <div class="cenario-menu"><button type="button" (click)="comparar(); menuAberto.set(false)">Comparar com a real</button><button type="button" (click)="abrirEdicao(); menuAberto.set(false)">Editar cenário</button><button type="button" (click)="folha.set('sobre'); menuAberto.set(false)">Sobre este cenário</button></div>
+      }
+      @if (modulo() === 'inicio') {
+        @if (noPeriodo(); as p) {
+          <section class="cenario-kpis" aria-label="Indicadores do cenário">
+            <div><span>Cenário</span><b>{{ p.rentabilidade | pct: true }}</b></div><div><span>CDI</span><b>{{ cdiPeriodo() | pct: true }}</b></div><div><span>Operações</span><b>{{ operacoesNoPeriodo().length }}</b></div><div><span>Drawdown</span><b class="neg">{{ p.queda | pct }}</b></div><div><span>Patrimônio</span><b>{{ v.resumo.patrimonio | brl }}</b></div>
+          </section>
         }
-      </nav>
-
-      @if (aba() !== 'backtest' && aba() !== 'rentabilidade') { <app-segmentos [opcoes]="periodos" [(valor)]="periodo" /> }
+        <app-segmentos [opcoes]="periodosCenario" [(valor)]="periodo" />
+        <section class="cenario-grafico">@if (grafico(); as cfg) { <app-grafico [config]="cfg" [altura]="145" /> }</section>
+        <section class="cenario-modulos">
+          <button class="modulo-card" type="button" (click)="abrirLista('estrategias')"><strong>Estratégias</strong><span>{{ resumoEstrategias() }}</span><b>Gerenciar lista ›</b></button>
+          <button class="modulo-card" type="button" (click)="abrirLista('ativos')"><strong>Ativos</strong><span>{{ resumoAtivos() }}</span><b>Ver posições / configurar compras ›</b></button>
+          <button class="modulo-card" type="button" (click)="abrirModulo('backtest')"><strong>Otimizador</strong><span>Configuração e simulações do cenário</span><b>Configurar e rodar ›</b></button>
+          <button class="modulo-card" type="button" (click)="abrirModulo('resumo')"><strong>Resultados &amp; Relatório</strong><span>{{ res.value()?.resumo?.patrimonio | brl }} · {{ avisos().length }} aviso(s)</span><b>Abrir ›</b></button>
+        </section>
+        <button class="cenario-operacoes" type="button" (click)="abrirLista('operacoes')">Ver {{ operacoesNoPeriodo().length }} {{ operacoesNoPeriodo().length === 1 ? 'operação' : 'operações' }} · {{ nomePeriodo[periodo()] }} <span>›</span></button>
+      } @else {
+      <div class="cenario-contexto"><button class="btn btn-mini" type="button" (click)="voltarHub()">‹ Módulos</button>@if (modulo() !== 'backtest' && modulo() !== 'rentabilidade') { <app-segmentos [opcoes]="periodos" [(valor)]="periodo" /> }</div>
       @switch (aba()) {
         @case ('resumo') {
           <section class="destaque">
@@ -186,9 +206,13 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
         }
         @case ('rentabilidade') { <app-rentabilidade [serie]="v.carteira.id" /> }
       }
+      }
       <!-- Fica montado depois da primeira visita: trocar de aba não perde o que está sendo testado -->
       @if (backtestAberto()) {
-        <div [hidden]="aba() !== 'backtest'"><app-backtest [cenarioId]="v.carteira.id" [doCenario]="ativas()" [situacao]="situacao()" /></div>
+        <div [hidden]="aba() !== 'backtest'"><app-backtest [cenarioId]="v.carteira.id" [doCenario]="ativas()" [situacao]="situacao()" (rascunhoChange)="rascunho.set($event)" /></div>
+      }
+      @if (listaTipo()) {
+        <app-lista-generica [titulo]="listaTitulo()" [itens]="itensLista()" [filtros]="filtrosLista()" [primaria]="primariaLista()" [acoesLote]="acoesLista()" (fechar)="listaTipo.set(null)" (acao)="acaoLista($event)" />
       }
 
       @if (folha() === 'avisos') {
@@ -468,6 +492,20 @@ export class CenarioPage {
   protected readonly nomeOrigem = NOME_ORIGEM;
   protected readonly tiposOp: Opcao<TipoOpVirtual>[] = (['COMPRA', 'VENDA', 'APORTE', 'RETIRADA', 'PROVENTO'] as const).map((id) => ({ id, rotulo: NOME_OP[id] }));
   protected readonly ocupado = signal(false);
+  protected readonly modulo = signal<'inicio' | 'resumo' | 'estrategias' | 'backtest' | 'operacoes' | 'ativos' | 'rentabilidade'>('inicio');
+  protected readonly menuAberto = signal(false);
+  protected readonly rascunho = signal(false);
+  protected readonly listaTipo = signal<'estrategias' | 'ativos' | 'operacoes' | null>(null);
+  protected readonly periodosCenario: Opcao<PeriodoTela>[] = [{ id: 'mes', rotulo: '1M' }, ...PERIODOS_TELA.filter((p) => ['3m', '6m', '12m'].includes(p.id))];
+  protected readonly listaTitulo = computed(() => ({ estrategias: 'Estratégias', ativos: 'Ativos do cenário', operacoes: 'Operações' }[this.listaTipo() ?? 'ativos']));
+  protected readonly filtrosLista = computed(() => this.listaTipo() === 'estrategias' ? ['Todos', 'Ativa', 'Inativa'] : this.listaTipo() === 'operacoes' ? ['Todos', 'Compra', 'Venda', 'Aporte', 'Retirada', 'Provento'] : ['Todos', 'Posição atual']);
+  protected readonly primariaLista = computed(() => this.listaTipo() === 'operacoes' ? '＋ Nova operação' : this.listaTipo() === 'ativos' ? '＋ Configurar compras' : '＋ Adicionar');
+  protected readonly acoesLista = computed(() => this.listaTipo() === 'operacoes' ? ['Exportar CSV'] : this.listaTipo() === 'ativos' ? ['Configurar compras'] : ['Editar parâmetros']);
+  protected readonly itensLista = computed<ItemListaGenerica[]>(() => {
+    if (this.listaTipo() === 'estrategias') return this.estrategias().map((e) => ({ id: e.id, titulo: `E${e.estrategiaId} · ${e.nome}`, resumo: e.ativa ? `Ativa · ${e.nomeTipo}` : 'Inativa', valor: `${e.noPeriodo.compras} compras · ${e.noPeriodo.vendas} vendas`, detalhe: `${fmtBRL(e.noPeriodo.lucro)} no período`, busca: `${e.ativa ? 'Ativas' : 'Inativas'} ${e.nomeTipo} ${e.estrategiaId}` }));
+    if (this.listaTipo() === 'operacoes') return this.operacoesFiltradas().map((o) => ({ id: o.id, titulo: `${NOME_OP[o.tipo]} ${o.ticker ?? ''}`, resumo: `${dataTxt(o.data)} · ${o.estrategia ?? NOME_ORIGEM[o.origem]}`, valor: fmtBRL(o.valor), detalhe: o.lucro === null ? '' : `Lucro ${fmtBRL(o.lucro)}`, busca: o.tipo }));
+    return this.posicoes().map((p) => ({ id: p.ticker, titulo: p.ticker, resumo: `${p.quantidade} cotas · ${p.peso * 100}%`, valor: fmtBRL(p.valor), detalhe: p.nome ?? '', busca: 'Posição atual' }));
+  });
   private readonly tela = inject(TelaService);
   private readonly sinais = inject(SinaisService);
 
@@ -476,9 +514,38 @@ export class CenarioPage {
     { id: 'operacoes', rotulo: 'Operações' }, { id: 'ativos', rotulo: 'Ativos' }, { id: 'rentabilidade', rotulo: 'Rentabilidade' },
   ] as const;
   protected readonly aba = signal<(typeof this.abas)[number]['id']>('resumo');
+  protected tituloModulo() { return this.abas.find((a) => a.id === this.modulo())?.rotulo ?? 'Cenário de Ondas'; }
+  protected resumoEstrategias() { return this.estrategias().filter((e) => e.ativa).map((e) => `E${e.estrategiaId}`).join(', ') || 'Nenhuma estratégia ativa'; }
+  protected resumoAtivos() { return this.posicoes().slice(0, 4).map((p) => p.ticker).join(', ') || 'Nenhuma posição atual'; }
+  protected abrirModulo(id: (typeof this.abas)[number]['id']) { this.modulo.set(id); this.abrirAba(id); }
+  protected voltarHub() { this.listaTipo.set(null); this.modulo.set('inicio'); window.scrollTo({ top: 0 }); }
+  protected voltarCabecalho() { if (this.modulo() === 'inicio') void this.router.navigate(['/laboratorio']); else this.voltarHub(); }
+  protected abrirLista(tipo: 'estrategias' | 'ativos' | 'operacoes') { this.listaTipo.set(tipo); }
+  protected acaoLista(evento: { tipo: string; ids: (string | number)[] }) {
+    const tipoLista = this.listaTipo();
+    if (evento.tipo === 'primaria') {
+      this.listaTipo.set(null);
+      if (tipoLista === 'estrategias') this.abrirAdicionar();
+      else if (tipoLista === 'operacoes') this.abrirOperar();
+      else this.abrirModulo('backtest');
+      return;
+    }
+    if (evento.tipo === 'abrir' && evento.ids.length) {
+      const id = evento.ids[0];
+      this.listaTipo.set(null);
+      if (tipoLista === 'estrategias') { const e = this.estrategias().find((x) => x.id === id); if (e) this.abrirEstrategia(e); }
+      else if (tipoLista === 'operacoes') { this.operacaoAberta.set(Number(id)); this.edOp.set(null); }
+      else this.tickerAberto.set(String(id));
+      return;
+    }
+    if (evento.tipo === 'Exportar CSV') void this.baixarLivro();
+    else if (evento.tipo === 'Editar parâmetros') { this.listaTipo.set(null); const e = this.estrategias().find((x) => evento.ids.includes(x.id)); if (e) this.abrirEstrategia(e); }
+    else if (evento.tipo === 'Configurar compras') { this.listaTipo.set(null); this.abrirModulo('backtest'); }
+  }
   protected readonly backtestAberto = signal(false);
   protected abrirAba(id: (typeof this.abas)[number]['id']) {
     if (id === 'backtest') this.backtestAberto.set(true);
+    this.modulo.set(id);
     this.aba.set(id);
     window.scrollTo({ top: 0 });
   }
