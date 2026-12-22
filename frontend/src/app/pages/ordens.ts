@@ -70,7 +70,7 @@ const diasAtras = (n: number) => {
     } @else {
     <div class="filtros-ordens">
       <div class="chips chips-compactos">
-        @for (t of lados; track t.id) { <button class="chip" type="button" [class.ativo]="lado() === t.id" (click)="lado.set(t.id)">{{ t.rotulo }}</button> }
+        @for (t of lados; track t.id) { <button class="chip" type="button" [class.ativo]="lado() === t.id" (click)="selecionarLado(t.id)">{{ t.rotulo }}</button> }
       </div>
       @if (aba() === 'executadas') {
         <div class="chips chips-compactos">
@@ -91,12 +91,13 @@ const diasAtras = (n: number) => {
       } @else if (aba() === 'executadas' && executadas.error()) {
         <p class="pequeno suave">Não deu para carregar o histórico agora.</p>
       } @else if (linhas().length) {
+        <div class="controles-pagina"><span>{{ inicioOrdem() }}–{{ fimOrdem() }} de {{ linhas().length }} ordens</span><button class="btn btn-mini" type="button" [disabled]="pagina() === 0" (click)="pagina.update(p => p - 1)">‹</button><b>{{ pagina() + 1 }} / {{ paginasOrdens() }}</b><button class="btn btn-mini" type="button" [disabled]="pagina() + 1 >= paginasOrdens()" (click)="pagina.update(p => p + 1)">›</button></div>
         <ul class="lista ordens">
-          @for (o of linhas(); track o.id; let i = $index) {
-            @if (aba() === 'proximo' && (i === 0 || linhas()[i - 1].isPreview !== o.isPreview)) {
+          @for (o of linhasPagina(); track o.id; let i = $index) {
+            @if (aba() === 'proximo' && (i === 0 || linhasPagina()[i - 1].isPreview !== o.isPreview)) {
               <li class="grupo">{{ o.isPreview ? 'Prévia de hoje · só vira ordem no fechamento' : 'Para o próximo pregão' }}</li>
             }
-            @if (aba() === 'executadas' && (i === 0 || linhas()[i - 1].date !== o.date)) {
+            @if (aba() === 'executadas' && (i === 0 || linhasPagina()[i - 1].date !== o.date)) {
               <li class="grupo">{{ o.date | dataBr }}</li>
             }
             <li [class.cancelada]="o.status === 'cancelled'">
@@ -147,15 +148,15 @@ const diasAtras = (n: number) => {
 
     @if (filtrosAbertos()) {
       <app-folha titulo="Filtrar ordens" (fechar)="filtrosAbertos.set(false)">
-        <div class="campo"><label for="fo-busca">Ativo</label><input id="fo-busca" type="search" placeholder="Código do ativo" autocomplete="off" #b [value]="busca()" (input)="busca.set(b.value)" /></div>
+        <div class="campo"><label for="fo-busca">Ativo</label><input id="fo-busca" type="search" placeholder="Código do ativo" autocomplete="off" #b [value]="busca()" (input)="buscarAtivo(b.value)" /></div>
         <div class="campo"><label for="fo-cenario">Cenário</label>
-          <select id="fo-cenario" #sc (change)="cenario.set(+sc.value || null)">
+          <select id="fo-cenario" #sc (change)="cenario.set(+sc.value || null); pagina.set(0)">
             <option value="" [selected]="!cenario()">Todos os cenários</option>
             @for (c of cenarios(); track c.id) { <option [value]="c.id" [selected]="cenario() === c.id">{{ c.nome }}</option> }
           </select>
         </div>
         <div class="campo"><label for="fo-estrategia">Estratégia</label>
-          <select id="fo-estrategia" #se (change)="estrategia.set(se.value || null)">
+            <select id="fo-estrategia" #se (change)="estrategia.set(se.value || null); pagina.set(0)">
             <option value="" [selected]="!estrategia()">Todas as estratégias</option>
             @for (e of estrategias(); track e) { <option [value]="e" [selected]="estrategia() === e">{{ e }}</option> }
           </select>
@@ -197,6 +198,8 @@ export class OrdensPage {
   protected readonly lado = signal<FiltroLado>('todas');
   protected readonly janela = signal<Janela>('30');
   protected readonly busca = signal('');
+  protected readonly pagina = signal(0);
+  protected readonly tamanhoPagina = 4;
   protected readonly cenario = signal<number | null>(null);
   protected readonly estrategia = signal<string | null>(null);
   protected readonly filtrosAbertos = signal(false);
@@ -248,6 +251,10 @@ export class OrdensPage {
       (o) => (l === 'todas' || o.side === l) && (!q || (o.ticker ?? '').toUpperCase().includes(q)) && (c === null || o.scenarioId === c) && (e === null || o.strategyLabel === e),
     );
   });
+  protected readonly paginasOrdens = computed(() => Math.max(1, Math.ceil(this.linhas().length / this.tamanhoPagina)));
+  protected readonly linhasPagina = computed(() => this.linhas().slice(this.pagina() * this.tamanhoPagina, (this.pagina() + 1) * this.tamanhoPagina));
+  protected readonly inicioOrdem = computed(() => this.linhas().length ? this.pagina() * this.tamanhoPagina + 1 : 0);
+  protected readonly fimOrdem = computed(() => Math.min((this.pagina() + 1) * this.tamanhoPagina, this.linhas().length));
 
   protected readonly contagem = computed(() => {
     const n = this.linhas().length;
@@ -267,14 +274,19 @@ export class OrdensPage {
 
   protected trocarAba(a: AbaOrdens) {
     void this.router.navigate([], { queryParams: { aba: a === 'proximo' ? null : a }, replaceUrl: true });
+    this.pagina.set(0);
     this.cenario.set(null);
     this.estrategia.set(null);
   }
+
+  protected selecionarLado(lado: FiltroLado) { this.lado.set(lado); this.pagina.set(0); }
 
   protected limpar() {
     this.lado.set('todas');
     this.busca.set('');
     this.cenario.set(null);
     this.estrategia.set(null);
+    this.pagina.set(0);
   }
+  protected buscarAtivo(texto: string) { this.busca.set(texto); this.pagina.set(0); }
 }

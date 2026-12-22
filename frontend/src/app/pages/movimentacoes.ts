@@ -44,6 +44,7 @@ const DICAS: Partial<Record<Categoria, string>> = {
     <section class="card">
       <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
       @if (res.value(); as r) {
+        <div class="controles-pagina"><span>{{ inicioLista() }}–{{ fimLista() }} de {{ r.total }} movimentações</span><button class="btn btn-mini" type="button" [disabled]="pagina() === 0" (click)="pagina.update(p => p - 1)">‹</button><b>{{ pagina() + 1 }} / {{ paginasLista() }}</b><button class="btn btn-mini" type="button" [disabled]="pagina() + 1 >= paginasLista()" (click)="pagina.update(p => p + 1)">›</button></div>
         @if (r.itens.length) {
           <ul class="lista">
             @for (g of dias(); track g.data) {
@@ -56,8 +57,8 @@ const DICAS: Partial<Record<Categoria, string>> = {
               }
             }
           </ul>
-          @if (r.itens.length < r.total && limite() >= 500) { <p class="pequeno suave" style="margin-top: 10px">Mostrando 500 de {{ r.total }}. Use o filtro para ver as mais antigas.</p> }
-          @else if (r.itens.length < r.total) { <button class="btn" style="width: 100%; margin-top: 12px" type="button" [disabled]="res.isLoading()" (click)="limite.set(limite() + 50)">{{ res.isLoading() ? 'Carregando…' : 'Mostrar mais (' + (r.total - r.itens.length) + ')' }}</button> }
+          @if (r.itens.length < r.total && limite() >= 500) { <p class="pequeno suave" style="margin-top: 8px">Ajuste período, ativo ou tipo para consultar registros mais antigos.</p> }
+          @else if (r.itens.length < r.total && pagina() + 1 >= paginasLista()) { <button class="btn btn-mini" style="width:100%;margin-top:8px" type="button" [disabled]="res.isLoading()" (click)="limite.set(limite() + 50)">{{ res.isLoading() ? 'Carregando…' : 'Carregar próxima página' }}</button> }
         } @else {
           <div class="sem-nada">Nenhuma movimentação{{ filtros() ? ' com esse filtro' : ' neste mês' }}.<br /><button class="btn" type="button" (click)="limpar(); modo.set('tudo')">Ver todas</button></div>
         }
@@ -132,6 +133,7 @@ const DICAS: Partial<Record<Categoria, string>> = {
       </app-folha>
     }
   `,
+  styles: `.controles-pagina{display:flex;align-items:center;gap:8px;margin:0 0 6px;padding-bottom:7px;border-bottom:1px solid var(--cor-borda)}.controles-pagina span{margin-right:auto;color:var(--cor-texto-suave);font-size:11px}.controles-pagina b{font-size:11px;font-variant-numeric:tabular-nums}.controles-pagina .btn{min-width:38px;min-height:36px;padding:4px 8px}`,
 })
 export class MovimentacoesPage {
   private readonly api = inject(ApiService);
@@ -159,6 +161,11 @@ export class MovimentacoesPage {
     JSON.stringify([this.modo(), this.modo() === 'mes' && this.mes(), this.modo() === 'ano' && this.ano(), this.ticker().trim().toUpperCase(), this.categoria()]),
   );
   protected readonly limite = linkedSignal({ source: this.consulta, computation: () => 50 });
+  protected readonly pagina = linkedSignal({ source: this.consulta, computation: () => 0 });
+  protected readonly tamanhoLista = 5;
+  protected readonly paginasLista = computed(() => Math.max(1, Math.ceil((this.res.value()?.itens.length ?? 0) / this.tamanhoLista)));
+  protected readonly inicioLista = computed(() => (this.res.value()?.itens.length ? this.pagina() * this.tamanhoLista + 1 : 0));
+  protected readonly fimLista = computed(() => Math.min((this.pagina() + 1) * this.tamanhoLista, this.res.value()?.itens.length ?? 0));
 
   protected readonly filtros = computed(() =>
     [this.modo() === 'ano' && `Ano de ${this.ano()}`, this.modo() === 'tudo' && 'Todo o histórico', this.ticker().trim().toUpperCase(), this.categoria() && this.nomeCategoria(this.categoria())].filter(Boolean).join(' · '),
@@ -178,7 +185,7 @@ export class MovimentacoesPage {
   }
   protected readonly dias = computed(() => {
     const g: { data: string; itens: Movimentacao[] }[] = [];
-    for (const m of this.res.value()?.itens ?? []) {
+    for (const m of (this.res.value()?.itens ?? []).slice(this.pagina() * this.tamanhoLista, (this.pagina() + 1) * this.tamanhoLista)) {
       if (g.at(-1)?.data !== m.data) g.push({ data: m.data, itens: [] });
       g.at(-1)!.itens.push(m);
     }

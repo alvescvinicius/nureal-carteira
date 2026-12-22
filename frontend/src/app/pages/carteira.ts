@@ -128,11 +128,11 @@ function periodoInicial(): PeriodoId {
             @if (classeMarcada(); as cm) { <p class="pequeno suave">Só {{ nomeTipo[cm] }} · <button class="btn-link" type="button" (click)="tipo.set('TODOS')">ver todas as classes</button></p> }</div>
           <div class="ferramentas">
             <div class="chips chips-compactos">
-              <button class="chip" [class.ativo]="tipo() === 'TODOS'" (click)="tipo.set('TODOS')">Todos</button>
-              @for (t of tiposPresentes(); track t) { <button class="chip" [class.ativo]="tipo() === t" (click)="tipo.set(t)">{{ nomeTipo[t] }}</button> }
+              <button class="chip" [class.ativo]="tipo() === 'TODOS'" (click)="selecionarTipo('TODOS')">Todos</button>
+              @for (t of tiposPresentes(); track t) { <button class="chip" [class.ativo]="tipo() === t" (click)="selecionarTipo(t)">{{ nomeTipo[t] }}</button> }
             </div>
-            <label class="busca-tabela"><svg appIcone="buscar"></svg><input type="search" placeholder="Buscar ativo…" #busca [value]="filtro()" (input)="filtro.set(busca.value)" /></label>
-            <label class="check interruptor" title="Mostrar posições encerradas"><input type="checkbox" [checked]="encerradas()" #chk (change)="encerradas.set(chk.checked)" /> Encerradas</label>
+            <label class="busca-tabela"><svg appIcone="buscar"></svg><input type="search" placeholder="Buscar ativo…" #busca [value]="filtro()" (input)="buscarAtivo(busca.value)" /></label>
+            <label class="check interruptor" title="Mostrar posições encerradas"><input type="checkbox" [checked]="encerradas()" #chk (change)="alternarEncerradas(chk.checked)" /> Encerradas</label>
           </div>
         </header>
         @if (filtrando()) {
@@ -140,9 +140,10 @@ function periodoInicial(): PeriodoId {
         }
 
         @if (linhas().length) {
+          <div class="controles-pagina so-movel"><span>{{ inicioPosicao() }}–{{ fimPosicao() }} de {{ linhas().length }} ativos</span><button class="btn btn-mini" type="button" [disabled]="paginaPosicao() === 0" (click)="paginaPosicao.update(p => p - 1)">‹</button><b>{{ paginaPosicao() + 1 }} / {{ paginasPosicoes() }}</b><button class="btn btn-mini" type="button" [disabled]="paginaPosicao() + 1 >= paginasPosicoes()" (click)="paginaPosicao.update(p => p + 1)">›</button></div>
           <p class="legenda-lista so-movel">Valor e peso de hoje · resultado {{ legendaPeriodo() }}</p>
           <ul class="lista so-movel">
-            @for (p of linhas(); track p.ticker) {
+            @for (p of linhasPagina(); track p.ticker) {
               <li [class.inativa]="p.quantidade <= 0"><a class="item" [routerLink]="['/carteira', p.ticker]">
                 <span class="t">{{ p.ticker }}</span><span class="v">{{ p.valorMercado | brl }}</span>
                 <span class="s">{{ nomeTipo[p.tipo] }}@if (p.quantidade > 0) { · {{ p.participacao | pct }} }@if (p.quantidade > 0 && horaCotacao(p.ticker); as h) { · {{ h }} }</span>
@@ -297,15 +298,15 @@ function periodoInicial(): PeriodoId {
 
       @if (folha() === 'filtro') {
         <app-folha titulo="Filtrar ativos" (fechar)="folha.set(null)">
-          <div class="campo"><label for="fm-busca">Buscar</label><input id="fm-busca" type="search" placeholder="Código ou nome" autocomplete="off" #bm [value]="filtro()" (input)="filtro.set(bm.value)" /></div>
+          <div class="campo"><label for="fm-busca">Buscar</label><input id="fm-busca" type="search" placeholder="Código ou nome" autocomplete="off" #bm [value]="filtro()" (input)="buscarAtivo(bm.value)" /></div>
           <div class="campo"><label>Classe</label><div class="chips">
-            <button class="chip" type="button" [class.ativo]="tipo() === 'TODOS'" (click)="tipo.set('TODOS')">Todas</button>
-            @for (t of tiposPresentes(); track t) { <button class="chip" type="button" [class.ativo]="tipo() === t" (click)="tipo.set(t)">{{ nomeTipo[t] }}</button> }
+            <button class="chip" type="button" [class.ativo]="tipo() === 'TODOS'" (click)="selecionarTipo('TODOS')">Todas</button>
+            @for (t of tiposPresentes(); track t) { <button class="chip" type="button" [class.ativo]="tipo() === t" (click)="selecionarTipo(t)">{{ nomeTipo[t] }}</button> }
           </div></div>
           <div class="campo"><label>Ordenar por</label><div class="chips">
             @for (c of ordensMovel; track c.k) { <button class="chip" type="button" [class.ativo]="ordem().col === c.k" (click)="ordem.set({ col: c.k, dir: c.k === 'ticker' ? 1 : -1 })">{{ c.t }}</button> }
           </div></div>
-          <label class="check" style="margin-top: 14px"><input type="checkbox" [checked]="encerradas()" (change)="encerradas.set(!encerradas())" /> Mostrar posições encerradas</label>
+          <label class="check" style="margin-top: 14px"><input type="checkbox" [checked]="encerradas()" (change)="alternarEncerradas(!encerradas())" /> Mostrar posições encerradas</label>
           <div rodape class="acoes"><button class="btn" type="button" (click)="limparFiltro()">Limpar</button><button class="btn btn-primario" type="button" (click)="folha.set(null); visao.set('ativos')">Ver {{ linhas().length | plural: 'ativo' : 'ativos' }}</button></div>
         </app-folha>
       }
@@ -391,6 +392,12 @@ export class CarteiraPage {
   protected readonly cls = sinalClasse;
 
   protected readonly tipo = signal<TipoAtivo | 'TODOS'>('TODOS');
+  protected readonly paginaPosicao = signal(0);
+  protected readonly tamanhoPosicao = 4;
+  protected readonly paginasPosicoes = computed(() => Math.max(1, Math.ceil(this.linhas().length / this.tamanhoPosicao)));
+  protected readonly linhasPagina = computed(() => this.linhas().slice(this.paginaPosicao() * this.tamanhoPosicao, (this.paginaPosicao() + 1) * this.tamanhoPosicao));
+  protected readonly inicioPosicao = computed(() => this.linhas().length ? this.paginaPosicao() * this.tamanhoPosicao + 1 : 0);
+  protected readonly fimPosicao = computed(() => Math.min((this.paginaPosicao() + 1) * this.tamanhoPosicao, this.linhas().length));
   /** Aba da Carteira: vem da URL (/carteira?aba=rentabilidade) ou da última escolha. */
   protected readonly abas: Opcao<AbaCarteira>[] = [{ id: 'carteira', rotulo: 'Carteira' }, { id: 'rentabilidade', rotulo: 'Rentabilidade' }];
   protected readonly aba = signal<AbaCarteira>(abaInicial());
@@ -403,6 +410,7 @@ export class CarteiraPage {
   /** Período do card Desempenho: vem da URL (/carteira?periodo=3m) ou da última escolha. */
   protected readonly periodo = signal<PeriodoId>(periodoInicial());
   protected trocarPeriodo(p: PeriodoId) {
+    this.paginaPosicao.set(0);
     this.periodo.set(p);
     localStorage.setItem(CHAVE_PERIODO, p);
     void this.router.navigate([], { queryParams: { periodo: p === 'mes' ? null : p }, queryParamsHandling: 'merge', replaceUrl: true });
@@ -437,7 +445,11 @@ export class CarteiraPage {
     this.tipo.set('TODOS');
     this.filtro.set('');
     this.encerradas.set(false);
+    this.paginaPosicao.set(0);
   }
+  protected buscarAtivo(texto: string) { this.filtro.set(texto); this.paginaPosicao.set(0); }
+  protected selecionarTipo(tipo: TipoAtivo | 'TODOS') { this.tipo.set(tipo); this.paginaPosicao.set(0); }
+  protected alternarEncerradas(valor: boolean) { this.encerradas.set(valor); this.paginaPosicao.set(0); }
   private readonly ativosRes = recurso<Ativo[]>(() => `${API}/ativos`);
   protected readonly removidos = computed(() => (this.ativosRes.value() ?? []).filter((a) => a.ignorado));
   protected readonly filtro = signal('');
@@ -545,6 +557,7 @@ export class CarteiraPage {
   /** Clicar numa classe (rosca ou tabela): filtra e mostra as posições dela; clicar de novo desfaz. */
   protected filtrarClasse(t: TipoAtivo) {
     this.tipo.set(this.tipo() === t ? 'TODOS' : t);
+    this.paginaPosicao.set(0);
   }
 
 

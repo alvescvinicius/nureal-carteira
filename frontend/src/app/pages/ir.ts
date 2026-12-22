@@ -2,25 +2,28 @@ import { recurso } from '../core/atualizacao';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { API, ApiService, msgErro } from '../core/api.service';
 import { ApuracaoMensal, ConfigIR, RelatorioIR } from '../core/models';
-import { mesAtual } from '../core/periodo';
+import { mesAtual, Opcao } from '../core/periodo';
 import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../ui/estado.component';
 import { FolhaComponent } from '../ui/folha.component';
 import { MesComponent, nomeDoMes } from '../ui/mes.component';
+import { SegmentosComponent } from '../ui/segmentos.component';
 import { FORMATOS, sinalClasse } from '../core/formatos';
 
 @Component({
   selector: 'app-ir',
-  imports: [EstadoComponent, FolhaComponent, MesComponent, ...FORMATOS],
+  imports: [EstadoComponent, FolhaComponent, MesComponent, SegmentosComponent, ...FORMATOS],
   template: `
     <header class="page-header so-desktop">
       <div><h1>Imposto de renda</h1><p class="suave">Apuração mensal estimada de renda variável.</p></div>
       <div class="acoes"><button class="btn" type="button" (click)="folha.set('ajustes')">Prejuízos anteriores</button><button class="btn" type="button" (click)="folha.set('regras')">Regras</button></div>
     </header>
     <app-mes [(mes)]="mes" />
+    <app-segmentos class="secao-rapida" rotulo="Imposto" [opcoes]="visoes" [(valor)]="visao" />
     <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
 
     @if (res.value(); as r) {
+      @if (visao() === 'resumo') {
       <section class="destaque">
         <div class="rotulo">{{ (m()?.darf ?? 0) > 0 ? 'DARF a pagar' : 'Imposto do mês' }}</div>
         <div class="valor">{{ (m()?.darf || m()?.impostoDevido || 0) | brl }}</div>
@@ -44,22 +47,18 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
         <div class="aviso aviso-alerta"><strong>{{ a.ticker }}</strong> pagou {{ a.valor | brl }} no mês. Acima de R$ 50 mil por empresa há retenção de 10%: cerca de {{ a.retencaoEstimada | brl }}.</div>
       }
 
-      <section class="card">
+      <section class="card ir-ano">
         <h2>{{ r.ano === anoAtual ? r.ano + ' até agora' : 'Ano de ' + r.ano }}</h2>
-        <dl class="pares">
-          <div><dt>Imposto devido</dt><dd>{{ r.resumo.impostoDevido | brl }}</dd></div>
-          <div><dt>DARFs a pagar</dt><dd>{{ r.resumo.darfs | brl }}</dd></div>
-          <div><dt>Lucro isento</dt><dd class="pos">{{ r.resumo.lucroIsento | brl }}</dd></div>
-          <div><dt>Vendas de ações</dt><dd>{{ r.resumo.vendasAcoes | brl }}</dd></div>
-          @if (r.resumo.irrf) { <div><dt>IRRF já descontado</dt><dd>{{ r.resumo.irrf | brl }}</dd></div> }
-          @if (r.resumo.irRendaFixa) { <div><dt>Retido na renda fixa</dt><dd>{{ r.resumo.irRendaFixa | brl }}</dd></div> }
-        </dl>
+        <div class="ir-metricas-ano"><div><span>Imposto devido</span><b>{{ r.resumo.impostoDevido | brl }}</b></div><div><span>DARFs</span><b>{{ r.resumo.darfs | brl }}</b></div><div><span>Lucro isento</span><b class="pos">{{ r.resumo.lucroIsento | brl }}</b></div></div>
+        <details class="nota pequeno"><summary>Ver totais e retenções</summary><dl class="pares"><div><dt>Vendas de ações</dt><dd>{{ r.resumo.vendasAcoes | brl }}</dd></div>@if (r.resumo.irrf) { <div><dt>IRRF já descontado</dt><dd>{{ r.resumo.irrf | brl }}</dd></div> }@if (r.resumo.irRendaFixa) { <div><dt>Retido na renda fixa</dt><dd>{{ r.resumo.irRendaFixa | brl }}</dd></div> }</dl></details>
       </section>
-
+      <p class="pequeno suave ir-nota">Estimativa para planejamento; confira o informe ou contador antes de pagar.</p>
+      } @else {
       <section class="card">
         <h2>Meses com vendas</h2>
+        <div class="controles-pagina"><span>{{ inicioMeses() }}–{{ fimMeses() }} de {{ meses().length }} meses</span><button class="btn btn-mini" type="button" [disabled]="paginaMeses() === 0" (click)="paginaMeses.update(p => p - 1)">‹</button><b>{{ paginaMeses() + 1 }} / {{ paginasMeses() }}</b><button class="btn btn-mini" type="button" [disabled]="paginaMeses() + 1 >= paginasMeses()" (click)="paginaMeses.update(p => p + 1)">›</button></div>
         <ul class="lista">
-          @for (x of meses(); track x.mes) {
+          @for (x of mesesPagina(); track x.mes) {
             <li><button class="item" type="button" (click)="mesDetalhe.set(x.mes)">
               <span class="t">{{ nomeDoMes(x.mes) }}</span><span class="v" [class]="cls(lucro(x))">{{ lucro(x) | brl: true }}</span>
               <span class="s">@if (x.darf > 0) { DARF de {{ x.darf | brl }} } @else if (x.impostoDevido > 0) { Imposto de {{ x.impostoDevido | brl }} } @else if (x.lucroIsento > 0) { Isento } @else { Sem imposto }</span>
@@ -68,7 +67,7 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
           } @empty { <li class="sem-nada">Nenhuma venda de renda variável em {{ r.ano }}.</li> }
         </ul>
       </section>
-      <p class="pequeno suave">Estimativa para planejamento. Confira com seu informe de rendimentos ou contador antes de pagar.</p>
+      }
 
       @if (detalhe(); as x) {
         <app-folha [titulo]="nomeDoMes(x.mes)" (fechar)="mesDetalhe.set(null)">
@@ -113,6 +112,16 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
   `,
 })
 export class IrPage {
+  protected readonly visoes: Opcao<'resumo' | 'meses'>[] = [
+    { id: 'resumo', rotulo: 'Resumo' }, { id: 'meses', rotulo: 'Meses' },
+  ];
+  protected readonly visao = signal<'resumo' | 'meses'>('resumo');
+  protected readonly paginaMeses = signal(0);
+  private readonly tamanhoMeses = 4;
+  protected readonly paginasMeses = computed(() => Math.max(1, Math.ceil(this.meses().length / this.tamanhoMeses)));
+  protected readonly mesesPagina = computed(() => this.meses().slice(this.paginaMeses() * this.tamanhoMeses, (this.paginaMeses() + 1) * this.tamanhoMeses));
+  protected readonly inicioMeses = computed(() => this.meses().length ? this.paginaMeses() * this.tamanhoMeses + 1 : 0);
+  protected readonly fimMeses = computed(() => Math.min(this.meses().length, (this.paginaMeses() + 1) * this.tamanhoMeses));
   private readonly api = inject(ApiService);
   private readonly tela = inject(TelaService);
   protected readonly Math = Math;
@@ -150,6 +159,7 @@ export class IrPage {
   );
 
   constructor() {
+    effect(() => { this.ano(); this.paginaMeses.set(0); });
     this.tela.usar({
       menu: () => [
         { rotulo: 'Prejuízos anteriores e limite', fn: () => this.folha.set('ajustes') },
