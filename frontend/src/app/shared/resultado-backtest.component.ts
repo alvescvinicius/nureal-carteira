@@ -174,7 +174,7 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
         </div>
           }
           @case ('operacoes') {
-        <div style="margin-top: 14px">
+        <div class="painel-operacoes" style="margin-top: 14px">
           <div class="barra-exportar">
             <h3 style="margin: 0">Operações</h3>
             <details class="resultado-relatorio-acoes">
@@ -346,8 +346,8 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
       .resultado-painel-conteudo .tabela-wrap th,.resultado-painel-conteudo .tabela-wrap td { padding:6px 4px; white-space:normal; overflow-wrap:anywhere; font-size:10px; }
       .resultado-painel-conteudo .tabela-wrap th:first-child,.resultado-painel-conteudo .tabela-wrap td:first-child { position:static; max-width:none; box-shadow:none; }
       .resultado-painel-conteudo:has(.operacoes-controles) { display:flex; flex-direction:column; overflow:hidden; }
-      .resultado-painel-conteudo:has(.operacoes-controles) > div:first-child { flex:none; margin:0!important; }
-      .resultado-painel-conteudo:has(.operacoes-controles) > .lista-operacoes { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior-y:contain; -webkit-overflow-scrolling:touch; }
+      .resultado-painel-conteudo:has(.operacoes-controles) > .painel-operacoes { display:flex; flex:1 1 auto; flex-direction:column; min-height:0; overflow:hidden; margin:0!important; }
+      .painel-operacoes > .lista-operacoes { flex:1 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior-y:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
       .barra-relatorio { flex:none; padding:4px 8px; margin-bottom:3px; }
       .barra-relatorio > span { font-size:11px; }
       .barra-relatorio > span > .suave { display:none; }
