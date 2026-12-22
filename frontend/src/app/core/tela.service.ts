@@ -21,7 +21,7 @@ export interface ConfigTela {
   atalhos?: () => AcaoTela[];
   menu?: () => AcaoTela[];
   principal?: () => AcaoTela | null;
-  /** Puxar a tela para baixo. */
+  /** Atualização manual disponível nas ações globais do topo. */
   atualizar?: () => unknown;
 }
 export interface Confirmacao { titulo: string; texto?: string; acao: string; nao: string; perigo: boolean; responder: (ok: boolean) => void; }

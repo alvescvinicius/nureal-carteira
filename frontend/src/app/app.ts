@@ -1,16 +1,15 @@
 import { MARCA_RECARGA } from './app.config';
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
-import { AtualizacaoService } from './core/atualizacao';
+import { AtualizacaoService, recurso } from './core/atualizacao';
 import { AuthService } from './core/auth';
 import { AcaoTela, TelaService } from './core/tela.service';
 import { FolhaComponent } from './ui/folha.component';
 import { RecadoComponent } from './ui/recado.component';
 import { IconeComponent } from './ui/icone.component';
 import { API, StatusCotacoes } from './core/api.service';
-import { recurso } from './core/atualizacao';
 import { GRUPOS_MENU, ITENS_MENU, ondeEstou } from './shell/navegacao';
 import { PaletaComponent } from './shell/paleta.component';
 import { SinaisFaixaComponent } from './shared/sinais-faixa.component';
@@ -32,7 +31,12 @@ export class App {
   protected readonly sinais = inject(SinaisService);
   protected readonly buscas = inject(BuscasLaboratorioService);
   protected readonly atalhos = computed(() => this.tela.config().atalhos?.() ?? []);
-  protected readonly opcoes = computed(() => this.tela.config().menu?.() ?? []);
+  protected readonly opcoes = computed(() => {
+    const config = this.tela.config();
+    const menu = config.menu?.() ?? [];
+    if (menu.some((a) => /atualizar/i.test(a.rotulo))) return menu;
+    return [{ rotulo: 'Atualizar dados', icone: 'atualizar' as const, detalhe: 'Atualização manual · sem gesto de puxar', fn: () => config.atualizar ? config.atualizar() : this.dados.recarregarTudo() }, ...menu];
+  });
   protected readonly principal = computed(() => this.tela.config().principal?.() ?? null);
   protected readonly voltarDaTela = computed(() => this.tela.config().voltar?.() ?? null);
   protected readonly estadoDaTela = computed(() => this.tela.config().estado?.() ?? null);
@@ -134,71 +138,6 @@ export class App {
   /** Tocar na aba em que já se está volta ao topo da lista. */
   protected aoTopo(rota: string) {
     if (this.url().split('?')[0] === rota) window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  /* ---- puxar para atualizar (celular) ---- */
-  protected readonly puxada = signal(0);
-  protected readonly atualizando = signal(false);
-  constructor() {
-    const LIMITE = 64;
-    let y0: number | null = null;
-    let x0 = 0;
-    const dentroDeListaRolavel = (alvo: EventTarget | null) => {
-      let no = alvo instanceof Element ? alvo : null;
-      while (no && no !== document.body) {
-        const estilo = getComputedStyle(no);
-        const rolaVerticalmente = /(auto|scroll|overlay)/.test(estilo.overflowY) && no.scrollHeight > no.clientHeight + 1;
-        if (rolaVerticalmente) return true;
-        no = no.parentElement;
-      }
-      return false;
-    };
-    const inicio = (e: TouchEvent) => {
-      // O gesto de atualizar pertence ao fundo da tela. Dentro de uma lista, o movimento
-      // deve continuar sendo rolagem, inclusive quando a lista está no início.
-      const livre = window.scrollY <= 0 && !dentroDeListaRolavel(e.target) && !document.querySelector('dialog[open]') && !this.menuAberto() && !this.atualizando() && !this.semMoldura();
-      y0 = livre && e.touches.length === 1 ? e.touches[0].clientY : null;
-      x0 = e.touches[0].clientX;
-    };
-    const mover = (e: TouchEvent) => {
-      if (y0 === null) return;
-      const dy = e.touches[0].clientY - y0;
-      if (dy < 0 || window.scrollY > 0 || Math.abs(e.touches[0].clientX - x0) > Math.max(12, dy)) {
-        y0 = null;
-        this.puxada.set(0);
-        return;
-      }
-      this.puxada.set(dy < 10 ? 0 : Math.min(84, (dy - 10) * 0.45));
-    };
-    const fim = async () => {
-      const passou = y0 !== null && this.puxada() >= LIMITE * 0.8;
-      y0 = null;
-      this.puxada.set(0);
-      if (!passou) return;
-      this.atualizando.set(true);
-      try {
-        const f = this.tela.config().atualizar;
-        if (f) await f();
-        else this.dados.recarregarTudo();
-      } finally {
-        setTimeout(() => this.atualizando.set(false), 400);
-      }
-    };
-    const cancelar = () => {
-      y0 = null;
-      this.puxada.set(0);
-    };
-    const op = { passive: true };
-    document.addEventListener('touchstart', inicio, op);
-    document.addEventListener('touchmove', mover, op);
-    document.addEventListener('touchend', fim, op);
-    document.addEventListener('touchcancel', cancelar, op);
-    inject(DestroyRef).onDestroy(() => {
-      document.removeEventListener('touchstart', inicio);
-      document.removeEventListener('touchmove', mover);
-      document.removeEventListener('touchend', fim);
-      document.removeEventListener('touchcancel', cancelar);
-    });
   }
 
   protected async sair() {

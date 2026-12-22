@@ -34,9 +34,6 @@
         </button>
       }
     </header>
-    <div class="puxar" [class.ativa]="puxada() > 0 || atualizando()" [style.height.px]="atualizando() ? 44 : puxada()" aria-hidden="true">
-      <svg appIcone="recarregar" [class.girando]="atualizando()" [style.transform]="atualizando() ? null : 'rotate(' + puxada() * 4 + 'deg)'"></svg>
-    </div>
     <div class="veu" (click)="menuAberto.set(false)"></div>
 
     <aside class="lateral">

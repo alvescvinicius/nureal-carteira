@@ -119,7 +119,6 @@ const ESPERA_MS = 800;
         </section>
       }
     </div>
-    <div class="bt-etapa-acoes"><button class="btn btn-primario" type="button" (click)="etapa.set('busca')">Buscar configurações <span aria-hidden="true">→</span></button><button class="btn" type="button" (click)="etapa.set('resultado')" [disabled]="!r()">Ver resultado</button></div>
     </div>
     </div>
 
@@ -131,7 +130,6 @@ const ESPERA_MS = 800;
       <div class="bt-modo-busca" [hidden]="modoBusca() !== 'combinar'"><app-combinador [cenarioId]="cenarioId()" [config]="configSemEstrategias()" [situacao]="situacao()" [estrategias]="combinaveis()" [atuais]="idsCenario()" [tipos]="tipos.value() ?? []" (escolher)="usarCombinacao($event)" /></div>
       <div class="bt-modo-busca" [hidden]="modoBusca() !== 'parametros'"><app-otimizador [cenarioId]="cenarioId()" [config]="configSemEstrategias()" [situacao]="situacao()" [ativosSugeridos]="ativos()" [tiposEstrategia]="tipos.value() ?? []" (escolher)="usarOtimizada($event)" /></div>
     </section>
-      <div class="bt-etapa-acoes"><button class="btn" type="button" (click)="etapa.set('configuracao')">← Configurar</button><button class="btn btn-primario" type="button" (click)="etapa.set('resultado')" [disabled]="!r()">Abrir resultados →</button></div>
     </div>
     </div>
 
@@ -146,7 +144,6 @@ const ESPERA_MS = 800;
       @if (erro(); as e) { <div class="aviso aviso-erro" style="margin-top: 10px">{{ e }}</div> }
       <app-resultado-backtest [r]="r()" [contexto]="contextoRelatorio()" />
     </section>
-    <div class="bt-etapa-acoes"><button class="btn" type="button" (click)="etapa.set('configuracao')">← Configurar</button><button class="btn btn-primario" type="button" (click)="etapa.set('busca')">Buscar outra configuração →</button></div>
     </div>
     </div>
 

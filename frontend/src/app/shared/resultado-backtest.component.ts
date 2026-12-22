@@ -192,23 +192,19 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
             @if (mostrarBuscaOps() || buscaOps()) { <input type="search" aria-label="Buscar operações" placeholder="Ativo, tipo ou estratégia" [value]="buscaOps()" (input)="buscarOperacoes($any($event.target).value)" /> }
             <app-paginacao [total]="filtradasOps().length" [pagina]="paginaOps()" [tamanho]="tamanhoOps()" rotulo="operações" (paginaChange)="paginaOps.set($event)" />
           </div>
-          <ul class="lista so-movel">
+          <ul class="lista lista-operacoes so-movel">
             @for (o of operacoesPagina(); track o.id) {
-              <li><div class="item">
+              <li><details class="operacao-movel"><summary class="item">
                 <span class="t">{{ nomeOp[o.tipo] ?? o.tipo }} {{ o.ticker }}</span><span class="v">{{ o.valor | brl }}</span>
-                <span class="s">{{ o.data | dataBr }}</span>
-                @if (o.estrategia) { <span class="linha-toda"><span class="badge regra-op">Regra: {{ o.estrategia }}</span></span> }
-                <span class="x">@if (o.quantidade && o.preco !== null) { {{ o.quantidade | qtd }} × {{ o.preco | brl }} }</span>
-                @if (o.taxas) { <span class="linha-toda suave pequeno">Custos: {{ o.taxas | brl }}</span> }
-                @if (o.lucro !== null) {
-                  @let percentual = percentualLucro(o);
-                  <span class="linha-toda resultado-op" [class]="cls(o.lucro)">
-                    <strong>{{ o.lucro >= 0 ? 'Lucro' : 'Prejuízo' }} realizado: <span class="valor-resultado" [class.pos-resultado]="o.lucro > 0" [class.neg-resultado]="o.lucro < 0">{{ o.lucro | brl: true }}</span></strong>
-                    @if (percentual !== null) { <span> · <strong class="valor-resultado" [class.pos-resultado]="percentual > 0" [class.neg-resultado]="percentual < 0">{{ percentual | pct: true }}</strong> sobre o custo da posição</span> }
-                  </span>
-                }
-                @if (o.motivo) { <span class="linha-toda suave pequeno">{{ o.motivo }}</span> }
-              </div></li>
+                <span class="s">{{ o.data | dataBr }}@if (o.estrategia) { · {{ o.estrategia }} }</span>
+                <span class="x" [class.pos]="o.lucro !== null && o.lucro > 0" [class.neg]="o.lucro !== null && o.lucro < 0">@if (o.lucro !== null) { {{ o.lucro | brl: true }} }</span>
+              </summary>
+              <div class="operacao-detalhe pequeno">
+                @if (o.quantidade && o.preco !== null) { <span>{{ o.quantidade | qtd }} × {{ o.preco | brl }}</span> }
+                @if (o.taxas) { <span>Custos {{ o.taxas | brl }}</span> }
+                @if (o.lucro !== null) { @let percentual = percentualLucro(o); <span>{{ o.lucro >= 0 ? 'Lucro' : 'Prejuízo' }} realizado {{ o.lucro | brl: true }}@if (percentual !== null) { · {{ percentual | pct: true }} }</span> }
+                @if (o.motivo) { <span>{{ o.motivo }}</span> }
+              </div></details></li>
             } @empty { <li class="sem-nada">As regras não dispararam no período.</li> }
           </ul>
           <div class="tabela-wrap rolagem so-desktop"><table>
@@ -339,7 +335,15 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
     .operacoes-controles select { width:auto; min-height:34px; padding:5px 24px 5px 8px; }
     .operacoes-controles > span { margin-left:auto; color:var(--cor-texto-suave); font-size:11px; white-space:nowrap; }
     .operacoes-controles > button { min-width:34px; }
+    .operacao-movel { padding:0; }
+    .operacao-movel summary { list-style:none; cursor:pointer; }
+    .operacao-movel summary::-webkit-details-marker { display:none; }
+    .operacao-movel summary .v::after { content:'⌄'; margin-left:5px; color:var(--cor-texto-suave); font-size:11px; }
+    .operacao-detalhe { display:grid; gap:3px; padding:0 8px 10px; color:var(--cor-texto-suave); }
     @media (max-width:600px) {
+      .resultado-painel-conteudo:has(.operacoes-controles) { display:flex; flex-direction:column; overflow:hidden; }
+      .resultado-painel-conteudo:has(.operacoes-controles) > div:first-child { flex:none; margin:0!important; }
+      .resultado-painel-conteudo:has(.operacoes-controles) > .lista-operacoes { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior-y:contain; -webkit-overflow-scrolling:touch; }
       .barra-relatorio { flex:none; padding:4px 8px; margin-bottom:3px; }
       .barra-relatorio > span { font-size:11px; }
       .barra-relatorio > span > .suave { display:none; }
@@ -348,9 +352,17 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
       .barra-exportar .btn-mini { min-height:36px; }
       .operacoes-controles { gap:5px; margin:4px 0; }
       .operacoes-controles app-paginacao { margin-left:auto; }
+      .lista-operacoes > li { padding:0; }
+      .lista-operacoes .item { min-height:52px; padding:7px 6px; gap:0 8px; }
+      .lista-operacoes .item .t,.lista-operacoes .item .v { font-size:13px; }
+      .lista-operacoes .item .s,.lista-operacoes .item .x { font-size:11px; }
+      .operacao-detalhe { padding:0 6px 8px; }
       .abas { flex:none; overflow-x:auto; scrollbar-width:none; }
       .abas::-webkit-scrollbar { display:none; }
       .abas .aba { min-height:44px; flex:none; }
+      .abas { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:2px; overflow:hidden; }
+      .abas .aba { min-width:0; min-height:42px; padding:4px 2px; font-size:11px; white-space:normal; }
+      .abas .contador { margin-left:2px; padding:1px 4px; font-size:9px; }
       .grid.kpis { flex:none; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:6px 0; }
       .grid.kpis .card { padding:8px; margin:0; }
       .grid.kpis .valor { font-size:1.1rem; }
@@ -487,7 +499,7 @@ export class ResultadoBacktestComponent {
   protected readonly buscaOps = signal('');
   protected readonly mostrarBuscaOps = signal(false);
   protected readonly paginaOps = signal(0);
-  protected readonly tamanhoOps = signal(4);
+  protected readonly tamanhoOps = signal(8);
   protected readonly filtradasOps = computed(() => {
     const termo = this.buscaOps().trim().toLocaleLowerCase('pt-BR');
     return (this.r()?.operacoes ?? []).filter((o) => !termo || `${o.ticker} ${o.tipo} ${o.estrategia ?? ''} ${o.motivo ?? ''} ${o.data}`.toLocaleLowerCase('pt-BR').includes(termo));
@@ -509,7 +521,7 @@ export class ResultadoBacktestComponent {
     { id: 'resumo' as const, rotulo: 'Resumo' },
     { id: 'ativos' as const, rotulo: 'Por ativo' },
     ...(this.comEstrategias() ? [{ id: 'operacoes' as const, rotulo: 'Operações' }] : []),
-    { id: 'precisao' as const, rotulo: 'Precisão e dados' },
+    { id: 'precisao' as const, rotulo: 'Dados' },
   ]);
   /** Saltos e lacunas nas cotações (aparecem como alerta na aba). */
   protected readonly alertasDados = computed(() => (this.r()?.auditoria.saltos.length ?? 0) + (this.r()?.auditoria.lacunas.length ?? 0));
