@@ -32,8 +32,14 @@ export interface CombinacaoEscolhida {
 @Component({
   selector: 'app-combinador',
   imports: [...FORMATOS],
-  host: { '[class.tem-resultado]': '!!res()' },
   template: `
+    @if (res()) {
+      <nav class="comb-paineis" aria-label="Visualização da busca">
+        <button type="button" [class.ativo]="painel() === 'estrategias'" (click)="painel.set('estrategias')">Estratégias <span>{{ escolhidas().length }}</span></button>
+        <button type="button" [class.ativo]="painel() === 'resultados'" (click)="painel.set('resultados')">Resultados <span>{{ res()?.melhores?.length ?? 0 }}</span></button>
+      </nav>
+    }
+    @if (painel() === 'estrategias' || !res()) {
     <section class="campo seletor-estrategias">
       <div class="selecao-cab">
         <button class="selecao-titulo" type="button" [attr.aria-expanded]="listaAberta()" (click)="listaAberta.update(v => !v)">
@@ -74,9 +80,10 @@ export interface CombinacaoEscolhida {
     }
     @if (!config()) { <p class="pequeno suave" style="margin: 6px 0 0">Confira a data de início e o ponto de partida antes de testar.</p> }
     @if (erro(); as e) { <div class="aviso aviso-erro" style="margin-top: 8px">{{ e }}</div> }
+    }
 
     @if (res(); as r) {
-      <section class="combinador-resultados" aria-label="Resultados das combinações">
+      <section class="combinador-resultados" aria-label="Resultados das combinações" [hidden]="painel() !== 'resultados'">
       <div class="aviso aviso-info" style="margin-top: 12px">
         <strong>Referência — manter a partida parada:</strong> {{ r.manter.rentabilidade | pct: true }}
         de {{ r.inicio | dataBr }} a {{ r.fim | dataBr }} (escolha {{ r.manter.escolha | pct: true }}, prova {{ r.manter.prova | pct: true }}; maior queda {{ r.manter.drawdown | pct }}).
@@ -190,9 +197,9 @@ export interface CombinacaoEscolhida {
     .estrategia-status { color: var(--cor-texto-suave); font-size: 11px; }
     @media (max-width: 600px) { .lista-estrategias { grid-template-columns: 1fr; } .estrategia-opcao { min-height:46px; } .selecao-cab { gap:4px; } .selecao-acoes .btn { padding:4px 6px; font-size:10px; } }
     .bt-busca-opcoes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:4px}.bt-busca-opcoes label{display:flex;align-items:center;justify-content:flex-start;gap:6px;min-width:0;min-height:34px;padding:4px 7px;border:1px solid var(--cor-borda);border-radius:10px;font-size:11px;line-height:1.15;white-space:nowrap}.bt-busca-opcoes label span{min-width:0;overflow:hidden;text-overflow:ellipsis}.bt-busca-opcoes input{flex:none;width:16px;height:16px;margin:0}.bt-busca-opcoes small{color:var(--cor-texto-suave);font-size:10px}.bt-busca-executar.btn{display:flex;width:100%;height:44px;min-height:44px;max-height:44px;flex:none;margin:0;padding:0 12px;font-size:14px;line-height:1.1}
-    .combinador-resultados { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; padding:0 2px 4px; }
-    :host.tem-resultado .seletor-estrategias { flex:0 1 42%; min-height:84px; }
-    :host.tem-resultado .lista-estrategias { min-height:48px; }
+    .comb-paineis{display:grid;grid-template-columns:1fr 1fr;gap:3px;flex:none;padding:3px;border:1px solid var(--cor-borda);border-radius:11px;background:var(--cor-vidro)}.comb-paineis button{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:34px;padding:4px 8px;border:0;border-radius:8px;background:transparent;color:var(--cor-texto-suave);font:inherit;font-size:12px;font-weight:600}.comb-paineis button.ativo{background:var(--cor-superficie);color:var(--cor-texto)}.comb-paineis button span{color:var(--cor-acao-forte);font-size:10px}
+    .combinador-resultados { flex:1 1 auto; min-height:0; overflow-x:hidden;overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y;-webkit-overflow-scrolling:touch; padding:0 2px 4px; }
+    .combinador-resultados[hidden] { display:none!important; }
     .comb-candidatas-movel { list-style:none; margin:0; padding:0; }
     .comb-candidata { display:grid; gap:7px; padding:10px; margin:7px 0; border:1px solid var(--cor-borda); border-radius:13px; background:var(--cor-superficie); }
     .comb-candidata.robusta { border-color:var(--cor-acao); }
@@ -242,6 +249,7 @@ export class CombinadorComponent {
   });
   protected readonly combinacoes = computed(() => 2 ** this.escolhidas().length - 1);
   protected readonly listaAberta = signal(true);
+  protected readonly painel = signal<'estrategias' | 'resultados'>('estrategias');
   protected readonly aplicarAosAtivos = signal(true);
   protected readonly ajustarParametros = signal(true);
   protected readonly ajustarCenario = signal(false);
@@ -279,11 +287,13 @@ export class CombinadorComponent {
           this.rodando.set(!busca.pronta);
           this.res.set(busca.resultado);
           this.erro.set(busca.erro);
+          this.painel.set(busca.resultado ? 'resultados' : 'estrategias');
         } else {
           this.pedido++;
           this.res.set(null);
           this.rodando.set(false);
           this.andamento.set(null);
+          this.painel.set('estrategias');
         }
       });
     });
