@@ -125,7 +125,6 @@ const ESPERA_MS = 800;
     <div class="bt-painel-etapa" [hidden]="etapa() !== 'busca'">
     <div class="bt-etapa-conteudo">
     <section class="busca-principal" aria-label="Busca e otimização">
-      <div class="busca-titulo"><h2>Buscar configurações</h2><span class="pequeno suave">{{ inicio() | dataBr }} · {{ partida() === 'CENARIO' ? 'carteira atual' : partida() === 'REAL' ? 'carteira real' : (capital() | brl) }}</span></div>
       <app-segmentos rotulo="Ferramenta de busca" [opcoes]="modosBusca" [valor]="modoBusca()" (valorChange)="modoBusca.set($event)" />
       <div class="bt-modo-busca" [hidden]="modoBusca() !== 'combinar'"><app-combinador [cenarioId]="cenarioId()" [config]="configSemEstrategias()" [situacao]="situacao()" [estrategias]="combinaveis()" [atuais]="idsCenario()" [tipos]="tipos.value() ?? []" (escolher)="usarCombinacao($event)" /></div>
       <div class="bt-modo-busca" [hidden]="modoBusca() !== 'parametros'"><app-otimizador [cenarioId]="cenarioId()" [config]="configSemEstrategias()" [situacao]="situacao()" [ativosSugeridos]="ativos()" [tiposEstrategia]="tipos.value() ?? []" (escolher)="usarOtimizada($event)" /></div>
