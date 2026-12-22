@@ -65,4 +65,5 @@
   .bt-etapa-conteudo.resultado-etapa{min-height:0}
   .bt-etapa-conteudo.resultado-etapa>.card{display:flex;flex:1 1 0;flex-direction:column;min-height:0;overflow:hidden}
   .bt-etapa-conteudo.resultado-etapa app-resultado-backtest{display:flex;flex:1 1 0;min-height:0;min-width:0;overflow:hidden}
+  .bt-painel-etapa,.bt-etapa-conteudo,.bt-etapa-conteudo.resultado-etapa,.bt-etapa-conteudo.resultado-etapa>.card,.bt-etapa-conteudo.resultado-etapa app-resultado-backtest{width:100%;max-width:100%;min-width:0;overflow-x:clip}
 }

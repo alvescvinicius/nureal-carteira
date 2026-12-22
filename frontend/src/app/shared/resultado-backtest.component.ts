@@ -313,8 +313,8 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
       }
   `,
   styles: `
-    :host { display:flex; flex-direction:column; min-height:0; overflow:hidden; }
-    .resultado-painel-conteudo { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; padding:0 2px 8px; }
+    :host { display:flex; flex-direction:column; width:100%; min-width:0; min-height:0; overflow:hidden; }
+    .resultado-painel-conteudo { flex:1 1 auto; min-width:0; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior-x:none; overscroll-behavior-y:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; padding:0 2px 8px; }
     .resultado-painel-conteudo > *:first-child { margin-top:0; }
     .cab-grafico { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
     .modo { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--cor-fundo); }
@@ -341,6 +341,10 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
     .operacao-movel summary .v::after { content:'⌄'; margin-left:5px; color:var(--cor-texto-suave); font-size:11px; }
     .operacao-detalhe { display:grid; gap:3px; padding:0 8px 10px; color:var(--cor-texto-suave); }
     @media (max-width:600px) {
+      .resultado-painel-conteudo .tabela-wrap { width:100%; max-width:100%; margin:0; padding:0; overflow-x:hidden; touch-action:pan-y; }
+      .resultado-painel-conteudo .tabela-wrap table { width:100%; max-width:100%; table-layout:fixed; }
+      .resultado-painel-conteudo .tabela-wrap th,.resultado-painel-conteudo .tabela-wrap td { padding:6px 4px; white-space:normal; overflow-wrap:anywhere; font-size:10px; }
+      .resultado-painel-conteudo .tabela-wrap th:first-child,.resultado-painel-conteudo .tabela-wrap td:first-child { position:static; max-width:none; box-shadow:none; }
       .resultado-painel-conteudo:has(.operacoes-controles) { display:flex; flex-direction:column; overflow:hidden; }
       .resultado-painel-conteudo:has(.operacoes-controles) > div:first-child { flex:none; margin:0!important; }
       .resultado-painel-conteudo:has(.operacoes-controles) > .lista-operacoes { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior-y:contain; -webkit-overflow-scrolling:touch; }
@@ -360,7 +364,7 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
       .abas { flex:none; overflow-x:auto; scrollbar-width:none; }
       .abas::-webkit-scrollbar { display:none; }
       .abas .aba { min-height:44px; flex:none; }
-      .abas { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:2px; overflow:hidden; }
+      .abas { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:2px; width:100%; max-width:100%; overflow:hidden; touch-action:pan-y; }
       .abas .aba { min-width:0; min-height:42px; padding:4px 2px; font-size:11px; white-space:normal; }
       .abas .contador { margin-left:2px; padding:1px 4px; font-size:9px; }
       .grid.kpis { flex:none; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:6px 0; }
