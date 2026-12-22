@@ -131,32 +131,10 @@ app-segmentos.cenario-periodo .segmentos button{min-height:34px;font-size:11px}
 /* Otimizador em painéis: período e métricas permanecem no contexto enquanto
    apenas uma etapa ocupa a área de trabalho. */
 .bt-contexto-fixo{flex:none;display:grid;gap:6px;min-width:0;padding:2px 0 8px}
+.bt-contexto-fixo>app-segmentos{margin:0}
 .bt-contexto-fixo>.placar{margin:0;padding:8px 12px}
 .bt-contexto-fixo>.placar strong{font-size:15px}
 .bt-contexto-resumo{margin:0;padding-left:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bt-accordions{display:flex;flex:1 1 auto;flex-direction:column;gap:7px;min-height:0;overflow:hidden}
-.bt-accordion{display:flex;flex:0 0 auto;flex-direction:column;min-height:0;border:1px solid var(--cor-borda);border-radius:15px;background:var(--cor-vidro);overflow:hidden}
-.bt-accordion.aberto{flex:1 1 0;min-height:0}
-.bt-accordion-head{display:flex;align-items:center;gap:7px;flex:none;margin:0;padding:3px;min-width:0}
-.bt-accordion-trigger{display:flex;flex:1;align-items:center;gap:10px;min-width:0;min-height:44px;padding:8px 10px;border:0;border-radius:11px;background:transparent;color:var(--cor-texto);font:inherit;text-align:left;cursor:pointer}
-.bt-accordion-trigger:focus-visible,.bt-accordion-acao:focus-visible{outline:2px solid var(--nureal-verde);outline-offset:2px}
-.bt-accordion-trigger:disabled{opacity:.55;cursor:not-allowed}
-.bt-accordion-titulo{display:flex;align-items:center;gap:7px;flex:none;font-size:13px;font-weight:700;white-space:nowrap}
-.bt-accordion-titulo>b{color:var(--cor-acao-forte);font-size:11px}
-.bt-accordion-titulo i{padding:2px 5px;border-radius:999px;background:var(--cor-positivo-suave);color:var(--cor-positivo);font-size:9px;font-style:normal}
-.bt-accordion-resumo{flex:1;min-width:0;color:var(--cor-texto-suave);font-size:11px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bt-accordion-chevron{flex:none;color:var(--cor-texto-suave);transition:transform .18s ease}
-.bt-accordion.aberto .bt-accordion-chevron{transform:rotate(180deg)}
-.bt-accordion-acao{flex:none;min-height:34px;padding:5px 9px;font-size:11px}
-.bt-accordion-body{display:grid;grid-template-rows:0fr;min-height:0;transition:grid-template-rows .2s ease}
-.bt-accordion-body.aberto{grid-template-rows:1fr;flex:1 1 auto}
-.bt-accordion-inner{min-height:0;overflow:hidden;padding:0 9px}
-.bt-accordion-body.aberto>.bt-accordion-inner{display:flex;flex-direction:column;padding:0 9px 9px}
-.bt-accordion-inner[aria-hidden="true"]{visibility:hidden}
-.bt-accordion-inner>.bt-montagem,.bt-accordion-inner>.busca-principal,.bt-accordion-inner>.bt-etapa-conteudo{flex:1 1 auto;min-height:0}
-.bt-accordion-inner>.busca-principal{overflow:hidden}
-.bt-accordion-inner>.bt-etapa-conteudo.resultado-etapa{overflow:hidden}
-@media(prefers-reduced-motion:reduce){.bt-accordion-body,.bt-accordion-chevron{transition:none}}
 @media(max-width:600px){
   .bt-contexto-fixo{gap:4px;padding:0 0 6px}
   .bt-contexto-fixo>.placar{position:static;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:7px 9px}
@@ -164,18 +142,6 @@ app-segmentos.cenario-periodo .segmentos button{min-height:34px;font-size:11px}
   .bt-contexto-fixo>.placar span{font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .bt-contexto-fixo>.placar strong{font-size:13px;white-space:nowrap}
   .bt-contexto-resumo{font-size:10px}
-  .bt-accordions{gap:5px}
-  .bt-accordion{border-radius:13px}
-  .bt-accordion-head{gap:3px}
-  .bt-accordion-trigger{gap:6px;min-height:42px;padding:7px}
-  .bt-accordion-titulo{gap:4px;font-size:11px}
-  .bt-accordion-resumo{font-size:10px}
-  .bt-accordion-acao{min-height:32px;padding:4px 7px;font-size:10px}
-  .bt-accordion-inner{padding:0 6px}
-  .bt-accordion-body.aberto>.bt-accordion-inner{padding:0 6px 6px}
-  .bt-accordion-inner>.bt-montagem{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-  .bt-accordion-inner>.busca-principal{display:flex;flex-direction:column;min-height:0}
-  .bt-accordion-inner>.bt-etapa-conteudo.resultado-etapa{display:flex;flex-direction:column;min-height:0}
 }
 
 /* Regras finais do painel do cenário, após os estilos legados da tela. */
@@ -206,3 +172,56 @@ app-segmentos.cenario-periodo .segmentos button{min-height:34px;font-size:11px}
   .cenario-operacoes-icon{width:30px;height:30px;border-radius:9px}
 }
 @media(prefers-reduced-motion:reduce){.cenario-overview .modulo-card{transition:none}}
+
+/* Otimizador: painel único por etapa para usar a altura do viewport. */
+.bt-step-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;flex:none;padding:4px;border:1px solid var(--cor-borda);border-radius:15px;background:linear-gradient(135deg,#121513,#0c0e0d)}
+.bt-step-nav button{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:46px;padding:6px 8px;border:1px solid transparent;border-radius:11px;background:transparent;color:var(--cor-texto-suave);font:inherit;font-size:12px;font-weight:650;white-space:nowrap;transition:background .18s ease,border-color .18s ease,color .18s ease}
+.bt-step-nav button>span{color:var(--cor-texto-apagado);font-size:10px;font-variant-numeric:tabular-nums}
+.bt-step-nav button.ativo{color:var(--cor-texto);background:rgba(var(--verde-rgb),.11);border-color:rgba(var(--verde-rgb),.28);box-shadow:inset 0 0 18px rgba(var(--verde-rgb),.045)}
+.bt-step-nav button.ativo>span{color:var(--nureal-verde)}
+.bt-step-nav button.pronto:not(.ativo) i{color:var(--cor-positivo);font-size:9px;font-style:normal}
+.bt-step-nav button:disabled{opacity:.5;cursor:not-allowed}
+.bt-step-nav button:focus-visible{outline:2px solid var(--nureal-amarelo);outline-offset:2px}
+.bt-workspace{position:relative;display:flex;flex:1 1 auto;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.bt-workspace-panel{display:flex;flex:1 1 auto;flex-direction:column;min-width:0;min-height:0;overflow:hidden;animation:bt-step-enter .2s ease both}
+.bt-workspace-panel[hidden]{display:none!important}
+.bt-config-panel{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.bt-config-panel>.bt-montagem{display:flex;flex:1 0 auto;flex-direction:column;gap:8px;min-height:0}
+.bt-config-panel .bt-resumo-estrategias{flex:none;margin:0}
+.bt-search-panel>.busca-principal{display:flex;flex:1 1 auto;flex-direction:column;gap:7px;min-height:0;overflow:hidden}
+.bt-search-panel>.busca-principal>app-segmentos{flex:none}
+.bt-search-panel .bt-modo-busca:not([hidden]){display:flex;flex:1 1 auto;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.bt-search-panel .bt-modo-busca>app-combinador,.bt-search-panel .bt-modo-busca>app-otimizador{display:flex;flex:1 1 auto;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.bt-result-panel>.bt-etapa-conteudo.resultado-etapa{display:flex;flex:1 1 auto;min-width:0;min-height:0;overflow:hidden}
+.bt-result-panel .resultado-etapa>.card{display:flex;flex:1 1 auto;flex-direction:column;min-width:0;min-height:0;overflow:hidden;margin:0}
+.bt-result-panel .resultado-etapa>.card>.titulo-lista{flex:none}
+.bt-result-panel .resultado-etapa app-resultado-backtest{display:flex;flex:1 1 auto;min-width:0;min-height:0;overflow:hidden}
+@keyframes bt-step-enter{from{opacity:.78;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:600px){
+  .bt-contexto-fixo{gap:5px;padding:0 0 6px}
+  .bt-contexto-fixo>.placar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:7px 9px;border-radius:14px;background:linear-gradient(120deg,#111412,#0c120e)}
+  .bt-contexto-fixo>.placar>div{display:grid;gap:2px;min-width:0}
+  .bt-contexto-fixo>.placar span{font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bt-contexto-fixo>.placar strong{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .bt-contexto-resumo{padding-left:2px;font-size:9px;line-height:1.25}
+  .bt-step-nav{gap:3px;padding:3px;border-radius:13px}
+  .bt-step-nav button{gap:5px;min-height:43px;padding:5px 3px;font-size:11px}
+  .bt-step-nav button>span{font-size:9px}
+  .bt-step-nav button i{display:none}
+  .bt-workspace{margin-top:1px}
+  .bt-config-panel{padding-bottom:2px}
+  .bt-config-panel>.bt-montagem{gap:6px}
+  .bt-config-panel .bt-resumo-estrategias{padding:10px!important;border-radius:14px}
+  .bt-config-panel .bt-selecao-resumo{max-height:32px;overflow:hidden;flex-wrap:nowrap}
+  .bt-config-panel .bt-parametros-rapidos{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-top:6px}
+  .bt-config-panel .bt-parametros-rapidos .campo{gap:3px;font-size:10px}
+  .bt-config-panel .bt-parametros-rapidos input,.bt-config-panel .bt-parametros-rapidos select{min-height:42px;padding:7px 9px;font-size:12px}
+  .bt-config-panel .bt-parametros-rapidos .bt-data-rapida{min-height:38px}
+  .bt-search-panel>.busca-principal{gap:5px}
+  .bt-search-panel .bt-modo-busca:not([hidden]){min-height:0}
+  .bt-search-panel .bt-busca-executar.btn{height:46px;min-height:46px;max-height:46px;border-radius:14px;font-size:14px}
+  .bt-result-panel .resultado-etapa>.card{padding:10px;border-radius:14px}
+  .bt-result-panel .resultado-etapa>.card>.titulo-lista{gap:8px;margin-bottom:4px}
+  .bt-result-panel .resultado-etapa>.card>.titulo-lista .btn{min-height:36px}
+}
+@media(prefers-reduced-motion:reduce){.bt-step-nav button,.bt-workspace-panel{animation:none;transition:none}}

@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { msgErro } from '../core/api.service';
 import { recurso } from '../core/atualizacao';
 import {
@@ -75,10 +75,14 @@ const ESPERA_MS = 800;
       @if (r(); as x) { <p class="bt-contexto-resumo pequeno suave" [class.velho]="velho()">{{ x.inicio | dataBr }}–{{ x.fim | dataBr }} · {{ x.operacoes.length | plural: 'operação' : 'operações' }} · queda {{ x.comEstrategias.metricas?.drawdownMaximo | pct }}</p> }
     </section>
 
-    <div class="bt-accordions" aria-label="Etapas do otimizador">
-    <section class="bt-accordion" [class.aberto]="etapa() === 'configuracao'">
-      <h2 class="bt-accordion-head"><button class="bt-accordion-trigger" type="button" [attr.aria-expanded]="etapa() === 'configuracao'" aria-controls="bt-config-panel" (click)="alternarEtapa('configuracao')"><span class="bt-accordion-titulo"><b>01</b> Configurar</span><span class="bt-accordion-resumo">{{ resumoConfiguracao() }}</span><span class="bt-accordion-chevron" aria-hidden="true">⌄</span></button></h2>
-      <div class="bt-accordion-body" [class.aberto]="etapa() === 'configuracao'"><div class="bt-accordion-inner" id="bt-config-panel" role="region" aria-label="Configurar cenário" [attr.aria-hidden]="etapa() !== 'configuracao'" [attr.inert]="etapa() !== 'configuracao' ? '' : null">
+    <nav class="bt-step-nav" aria-label="Etapas do otimizador">
+      <button type="button" [class.ativo]="etapa() === 'configuracao'" [attr.aria-current]="etapa() === 'configuracao' ? 'step' : null" aria-controls="bt-config-panel" (click)="alternarEtapa('configuracao')"><span>01</span>Configurar</button>
+      <button type="button" [class.ativo]="etapa() === 'busca'" [attr.aria-current]="etapa() === 'busca' ? 'step' : null" aria-controls="bt-busca-panel" (click)="alternarEtapa('busca')"><span>02</span>Busca</button>
+      <button type="button" [class.ativo]="etapa() === 'resultado'" [class.pronto]="!!r()" [attr.aria-current]="etapa() === 'resultado' ? 'step' : null" aria-controls="bt-resultado-panel" [disabled]="!r()" (click)="alternarEtapa('resultado')"><span>03</span>Resultado @if (r()) { <i>Pronto</i> }</button>
+    </nav>
+
+    <div class="bt-workspace">
+    <section class="bt-workspace-panel bt-config-panel" id="bt-config-panel" role="region" aria-label="Configurar cenário" [hidden]="etapa() !== 'configuracao'" [attr.inert]="etapa() !== 'configuracao' ? '' : null">
     <div class="bt-montagem">
 
       <section class="card bt-resumo-estrategias">
@@ -114,34 +118,27 @@ const ESPERA_MS = 800;
         </section>
       }
     </div>
-      </div></div>
     </section>
 
-    <section class="bt-accordion" [class.aberto]="etapa() === 'busca'">
-      <h2 class="bt-accordion-head"><button class="bt-accordion-trigger" type="button" [attr.aria-expanded]="etapa() === 'busca'" aria-controls="bt-busca-panel" (click)="alternarEtapa('busca')"><span class="bt-accordion-titulo"><b>02</b> Buscar configurações</span><span class="bt-accordion-resumo">{{ resumoBusca() }}</span><span class="bt-accordion-chevron" aria-hidden="true">⌄</span></button><button class="btn btn-mini btn-primario bt-accordion-acao" type="button" [disabled]="!configSemEstrategias()" (click)="etapa.set('busca'); executarBusca()">Buscar</button></h2>
-      <div class="bt-accordion-body" [class.aberto]="etapa() === 'busca'"><div class="bt-accordion-inner" id="bt-busca-panel" role="region" aria-label="Buscar configurações" [attr.aria-hidden]="etapa() !== 'busca'" [attr.inert]="etapa() !== 'busca' ? '' : null">
+    <section class="bt-workspace-panel bt-search-panel" id="bt-busca-panel" role="region" aria-label="Buscar configurações" [hidden]="etapa() !== 'busca'" [attr.inert]="etapa() !== 'busca' ? '' : null">
     <section class="busca-principal" aria-label="Busca e otimização">
       <app-segmentos rotulo="Ferramenta de busca" [opcoes]="modosBusca" [valor]="modoBusca()" (valorChange)="modoBusca.set($event)" />
       <div class="bt-modo-busca" [hidden]="modoBusca() !== 'combinar'"><app-combinador #combinador [cenarioId]="cenarioId()" [config]="configSemEstrategias()" [situacao]="situacao()" [estrategias]="combinaveis()" [atuais]="idsCenario()" [tipos]="tipos.value() ?? []" (escolher)="usarCombinacao($event)" /></div>
       <div class="bt-modo-busca" [hidden]="modoBusca() !== 'parametros'"><app-otimizador #otimizador [cenarioId]="cenarioId()" [config]="configSemEstrategias()" [situacao]="situacao()" [ativosSugeridos]="ativos()" [tiposEstrategia]="tipos.value() ?? []" (escolher)="usarOtimizada($event)" /></div>
     </section>
-      </div></div>
     </section>
 
-    <section class="bt-accordion" [class.aberto]="etapa() === 'resultado'">
-      <h2 class="bt-accordion-head"><button class="bt-accordion-trigger" type="button" [attr.aria-expanded]="etapa() === 'resultado'" aria-controls="bt-resultado-panel" (click)="alternarEtapa('resultado')" [disabled]="!r()"><span class="bt-accordion-titulo"><b>03</b> Resultado @if (r()) { <i>Pronto</i> }</span><span class="bt-accordion-resumo">{{ resumoResultado() }}</span><span class="bt-accordion-chevron" aria-hidden="true">⌄</span></button><button class="btn btn-mini bt-accordion-acao" type="button" (click)="etapa.set('resultado'); simular()" [disabled]="rodando() || !config()">{{ rodando() ? 'Simulando…' : 'Reexecutar' }}</button></h2>
-      <div class="bt-accordion-body" [class.aberto]="etapa() === 'resultado'"><div class="bt-accordion-inner" id="bt-resultado-panel" role="region" aria-label="Resultado do backtest" [attr.aria-hidden]="etapa() !== 'resultado'" [attr.inert]="etapa() !== 'resultado' ? '' : null">
+    <section class="bt-workspace-panel bt-result-panel" id="bt-resultado-panel" role="region" aria-label="Resultado do backtest" [hidden]="etapa() !== 'resultado'" [attr.inert]="etapa() !== 'resultado' ? '' : null">
     <div class="bt-etapa-conteudo resultado-etapa">
     <section class="card" [class.velho]="velho()">
       <div class="titulo-lista">
-        <h2>Resultado</h2>
+        <h2>Resultado</h2><button class="btn btn-mini" type="button" (click)="simular()" [disabled]="rodando() || !config()">{{ rodando() ? 'Simulando…' : 'Reexecutar' }}</button>
       </div>
       @if (!config() && carregado()) { <p class="vazio">Ligue ao menos uma estratégia e confira a data e o capital.</p> }
       @if (erro(); as e) { <div class="aviso aviso-erro" style="margin-top: 10px">{{ e }}</div> }
       <app-resultado-backtest [r]="r()" [contexto]="contextoRelatorio()" />
     </section>
     </div>
-      </div></div>
     </section>
     </div>
 
@@ -440,28 +437,12 @@ export class BacktestComponent {
   protected readonly tipos = recurso<TipoEstrategia[]>(() => `${LAB}/estrategias/tipos`);
   protected readonly cls = sinalClasse;
   protected readonly hoje = hojeISO();
-  protected readonly etapa = signal<'configuracao' | 'busca' | 'resultado' | null>('configuracao');
+  protected readonly etapa = signal<'configuracao' | 'busca' | 'resultado'>('configuracao');
   private readonly etapaInteragida = signal(false);
-  private readonly combinador = viewChild(CombinadorComponent);
-  private readonly otimizador = viewChild(OtimizadorComponent);
-  protected readonly resumoConfiguracao = computed(() => `${this.ligadasCount()} ativas · ${this.ativosCompra().join(', ') || 'todos os ativos'} · ${this.partida() === 'CENARIO' ? 'cenário atual' : this.partida() === 'REAL' ? 'carteira real' : 'capital em caixa'} · ${new Date(`${this.inicio()}T00:00:00`).toLocaleDateString('pt-BR')}`);
-  protected readonly resumoBusca = computed(() => `${this.modoBusca() === 'combinar' ? 'Combinar estratégias' : 'Ajustar parâmetros'} · ${this.velho() ? 'configuração alterada' : 'pronta para buscar'}`);
-  protected readonly resumoResultado = computed(() => {
-    const r = this.r();
-    if (!r) return 'Ainda não executado';
-    const pct = r.comEstrategias.metricas?.rentabilidade;
-    return `${this.velho() ? 'Desatualizado · ' : ''}${pct == null ? 'Resultado pronto' : `${pct > 0 ? '+' : ''}${pct.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`} · ${r.operacoes.length} operações`;
-  });
   protected alternarEtapa(etapa: 'configuracao' | 'busca' | 'resultado') {
     if (etapa === 'resultado' && !this.r()) return;
     this.etapaInteragida.set(true);
-    this.etapa.update(atual => atual === etapa ? null : etapa);
-  }
-  protected executarBusca() {
-    this.etapaInteragida.set(true);
-    this.etapa.set('busca');
-    if (this.modoBusca() === 'combinar') void this.combinador()?.procurar();
-    else void this.otimizador()?.procurar();
+    this.etapa.set(etapa);
   }
   protected readonly janelas: Opcao[] = [{ id: '1', rotulo: '1M' }, { id: '3', rotulo: '3M' }, { id: '6', rotulo: '6M' }, { id: '12', rotulo: '12M' }, { id: 'data', rotulo: 'Data' }];
   protected readonly janela = computed(() => this.janelas.find((j) => j.id !== 'data' && this.dataDe(Number(j.id)) === this.inicio())?.id ?? 'data');
