@@ -143,8 +143,20 @@ export class App {
     const LIMITE = 64;
     let y0: number | null = null;
     let x0 = 0;
+    const dentroDeListaRolavel = (alvo: EventTarget | null) => {
+      let no = alvo instanceof Element ? alvo : null;
+      while (no && no !== document.body) {
+        const estilo = getComputedStyle(no);
+        const rolaVerticalmente = /(auto|scroll|overlay)/.test(estilo.overflowY) && no.scrollHeight > no.clientHeight + 1;
+        if (rolaVerticalmente) return true;
+        no = no.parentElement;
+      }
+      return false;
+    };
     const inicio = (e: TouchEvent) => {
-      const livre = window.scrollY <= 0 && !document.querySelector('dialog[open]') && !this.menuAberto() && !this.atualizando() && !this.semMoldura();
+      // O gesto de atualizar pertence ao fundo da tela. Dentro de uma lista, o movimento
+      // deve continuar sendo rolagem, inclusive quando a lista está no início.
+      const livre = window.scrollY <= 0 && !dentroDeListaRolavel(e.target) && !document.querySelector('dialog[open]') && !this.menuAberto() && !this.atualizando() && !this.semMoldura();
       y0 = livre && e.touches.length === 1 ? e.touches[0].clientY : null;
       x0 = e.touches[0].clientX;
     };
@@ -172,16 +184,20 @@ export class App {
         setTimeout(() => this.atualizando.set(false), 400);
       }
     };
+    const cancelar = () => {
+      y0 = null;
+      this.puxada.set(0);
+    };
     const op = { passive: true };
     document.addEventListener('touchstart', inicio, op);
     document.addEventListener('touchmove', mover, op);
     document.addEventListener('touchend', fim, op);
-    document.addEventListener('touchcancel', fim, op);
+    document.addEventListener('touchcancel', cancelar, op);
     inject(DestroyRef).onDestroy(() => {
       document.removeEventListener('touchstart', inicio);
       document.removeEventListener('touchmove', mover);
       document.removeEventListener('touchend', fim);
-      document.removeEventListener('touchcancel', fim);
+      document.removeEventListener('touchcancel', cancelar);
     });
   }
 

@@ -53,4 +53,16 @@
   .bt-etapa-conteudo:has(.busca-principal) .bt-busca-paginacao{flex:none;margin-top:3px}
   .bt-etapa-conteudo:has(.busca-principal) .bt-busca-opcoes{flex:none;gap:4px}
   .bt-etapa-conteudo:has(.busca-principal) .bt-busca-opcoes label{min-height:32px}
+  /* A lista de estratégias é a única área rolável nesta etapa. O gesto não deve
+     escapar para o refresh da página nem empurrar o restante do formulário. */
+  .bt-etapa-conteudo:has(.busca-principal) .seletor-estrategias{display:flex;flex:1 1 0;min-height:0;overflow:hidden}
+  .bt-etapa-conteudo:has(.busca-principal) .lista-estrategias{display:grid;flex:1 1 0;min-height:0;max-height:none;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+  .bt-etapa-conteudo:has(.busca-principal) .bt-modo-busca,
+  .bt-etapa-conteudo:has(.busca-principal) app-combinador,
+  .bt-etapa-conteudo:has(.busca-principal) app-otimizador{min-height:0;overflow:hidden}
+  /* A área de resultado precisa crescer entre o stepper e os botões; os painéis
+     Resumo, Por ativo, Operações e Precisão rolam dentro dela. */
+  .bt-etapa-conteudo.resultado-etapa{min-height:0}
+  .bt-etapa-conteudo.resultado-etapa>.card{display:flex;flex:1 1 0;flex-direction:column;min-height:0;overflow:hidden}
+  .bt-etapa-conteudo.resultado-etapa app-resultado-backtest{display:flex;flex:1 1 0;min-height:0;min-width:0;overflow:hidden}
 }
