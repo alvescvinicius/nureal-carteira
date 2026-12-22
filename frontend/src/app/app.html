@@ -17,6 +17,12 @@
       }
       <span class="titulo-movel">{{ tituloAtual() }}</span>
       @if (estadoDaTela(); as estado) { <span class="badge badge-estado" [class.badge-ok]="estado.salvo" [class.badge-aviso]="estado.salvo === false">{{ estado.texto }}</span> }
+      @if (buscas.atual(); as busca) {
+        <a class="busca-status" [routerLink]="['/laboratorio', busca.cenarioId, 'otimizador']" [attr.aria-label]="busca.pronta ? 'Busca concluída. Abrir resultado' : 'Busca em segundo plano. Abrir acompanhamento'" [title]="busca.progresso.fase + (busca.progresso.total ? ' · ' + busca.progresso.feitas + ' de ' + busca.progresso.total : '')">
+          <span class="busca-status-icone" [class.concluida]="busca.pronta">{{ busca.pronta ? (busca.erro ? '!' : '✓') : '↗' }}</span>
+          <span class="busca-status-texto"><strong>{{ busca.pronta ? 'Busca concluída' : 'Busca ativa' }}</strong><small>{{ busca.progresso.fase }}@if (busca.progresso.total) { · {{ busca.progresso.feitas }}/{{ busca.progresso.total }} }</small></span>
+        </a>
+      }
       <button class="btn-icone btn-busca-movel" type="button" aria-label="Buscar ativo, tela ou operação" title="Buscar" (click)="buscando.set(true)">
         <svg appIcone="buscar"></svg>
       </button>
@@ -81,22 +87,19 @@
         <button class="busca-rapida" type="button" (click)="buscando.set(true)">
           <svg appIcone="buscar"></svg><span>Buscar ativo, tela ou operação…</span><kbd>{{ ehMac ? '⌘' : 'Ctrl' }} K</kbd>
         </button>
+        @if (buscas.atual(); as busca) {
+          <a class="busca-status" [routerLink]="['/laboratorio', busca.cenarioId, 'otimizador']" [attr.aria-label]="busca.pronta ? 'Busca concluída. Abrir resultado' : 'Busca em segundo plano. Abrir acompanhamento'" [title]="busca.progresso.fase + (busca.progresso.total ? ' · ' + busca.progresso.feitas + ' de ' + busca.progresso.total : '')">
+            <span class="busca-status-icone" [class.concluida]="busca.pronta">{{ busca.pronta ? (busca.erro ? '!' : '✓') : '↗' }}</span>
+            <span class="busca-status-texto"><strong>{{ busca.pronta ? 'Busca concluída' : 'Busca ativa' }}</strong><small>{{ busca.progresso.fase }}@if (busca.progresso.total) { · {{ busca.progresso.feitas }}/{{ busca.progresso.total }} }</small></span>
+          </a>
+        }
         <button class="btn-icone btn-olho" type="button" (click)="alternarValores()" [attr.aria-pressed]="ocultos()" [attr.aria-label]="ocultos() ? 'Mostrar valores' : 'Esconder valores'" [title]="ocultos() ? 'Mostrar valores' : 'Esconder valores (fica só o %)'">
           <svg [appIcone]="ocultos() ? 'olho-fechado' : 'olho'"></svg>
         </button>
         <a class="avatar" routerLink="/conta" [title]="auth.estado()?.usuario ?? 'Minha conta'">{{ inicial() }}</a>
       </header>
       <main class="conteudo">
-        @if (buscas.atual(); as busca) {
-          <div class="busca-em-segundo-plano">
-            <a class="busca-acompanhamento" [routerLink]="['/laboratorio', busca.cenarioId, 'otimizador']" [attr.aria-label]="busca.pronta ? 'Abrir resultado da busca' : 'A busca continua em segundo plano. Abrir acompanhamento'" title="A busca continua enquanto você navega">
-              <span class="busca-pulso" [class.concluida]="busca.pronta">{{ busca.pronta ? (busca.erro ? '!' : '✓') : '↗' }}</span>
-              <span class="busca-texto"><strong>{{ busca.pronta ? (busca.erro ? 'Busca não concluída' : 'Busca concluída') : (busca.tipo === 'combinacoes' ? 'Combinações em execução' : 'Otimização em execução') }}</strong><small>{{ busca.progresso.fase }}@if (busca.progresso.total) { · {{ busca.progresso.feitas }} / {{ busca.progresso.total }} }@else if (!busca.pronta) { · pode continuar navegando }</small></span>
-              @if (!busca.pronta && busca.progresso.total) { <span class="busca-progresso" role="progressbar" [attr.aria-valuenow]="busca.progresso.feitas" [attr.aria-valuemax]="busca.progresso.total"><i [style.width.%]="100 * busca.progresso.feitas / busca.progresso.total"></i></span> }
-            </a>
-            @if (busca.pronta) { <button type="button" aria-label="Dispensar aviso da busca" (click)="buscas.limparConcluida()">×</button> }
-          </div>
-        } @else { <app-sinais-faixa /> }
+        @if (!buscas.atual()) { <app-sinais-faixa /> }
         <router-outlet />
       </main>
     </div>
