@@ -86,31 +86,20 @@ const ESPERA_MS = 800;
         </p>
       }
 
-      <section class="card">
+      <section class="card bt-resumo-estrategias">
         <div class="titulo-lista">
-          <h2>Estratégias</h2>
+          <h2>Estratégias <span class="pequeno suave">{{ ligadasCount() }} ativas na simulação · {{ cartoes().length }} disponíveis</span></h2>
+          <button class="btn btn-mini" type="button" (click)="estrategiasAbertas.set(true)">Gerenciar lista</button>
           <button class="btn btn-mini" type="button" (click)="alternarAdicionar()">Adicionar</button>
         </div>
-        <ul class="lista quebra">
-          @for (e of cartoes(); track e.versaoId) {
-            <li class="estr" [class.desligada]="!e.ligada">
-              <label class="chave"><input type="checkbox" role="switch" [checked]="e.ligada" (change)="alternar(e.versaoId)" [attr.aria-label]="'Usar ' + e.nome + ' na simulação'" /><span></span></label>
-              <button class="item" type="button" (click)="alternarEdicao(e.versaoId)">
-                <span class="t">@if (e.id) { <span class="codigo">E{{ e.id }}</span> }{{ e.nome }}</span><span class="v seta">›</span>
-                <span class="s etiquetas" style="grid-column: 1 / -1">
-                  @if (!e.ativa) { <span class="badge badge-neg">Desativada</span> }
-                  @if (e.noCenario) { <span class="badge">No cenário</span> } @else { <span class="badge badge-ok">Só na simulação</span> }
-                  @if (e.ajustada) { <span class="badge badge-aviso">Parâmetros alterados</span> }
-                  @if (e.ligada && e.fatiaMudou) { <span class="badge badge-aviso">Fatia alterada</span> }
-                  {{ e.tipo?.nome }}</span>
-              </button>
-            </li>
-          } @empty { <li class="sem-nada">Adicione uma estratégia para simular.</li> }
-        </ul>
+        <div class="bt-selecao-resumo">
+          @for (e of cartoes(); track e.versaoId) { @if (e.ligada) { <span><i></i>{{ e.id ? 'E' + e.id + ' ' : '' }}{{ e.nome }}</span> } }
+          @if (!ligadasCount()) { <span class="suave">Nenhuma estratégia ativa nesta simulação.</span> }
+        </div>
         <div class="campo" style="margin-top: 10px">
-          <label for="bt-ativos">Ativos para comprar <span class="suave">(vale para todas as estratégias; separados por vírgula)</span></label>
+          <label for="bt-ativos">Ativos de compra</label>
           <input id="bt-ativos" type="text" style="text-transform: uppercase" placeholder="Vazio = a lista de cada estratégia" [value]="ativosCompra().join(', ')" #ac (change)="setAtivosCompra(ac.value)" />
-          <div class="pequeno suave">As estratégias só compram estes ativos. Os outros da carteira continuam nas regras de venda. Vale também para as de alocação fixa. Ao aplicar, a lista vai para as estratégias.</div>
+          <div class="pequeno suave">Vazio mantém a lista definida em cada estratégia.</div>
         </div>
         <button class="btn-link pequeno partida" type="button" (click)="partindo.set(true)">Começa com {{ rotuloPartida[partida()] }} · mudar</button>
       </section>
@@ -162,6 +151,37 @@ const ESPERA_MS = 800;
     </section>
     <div class="bt-etapa-acoes"><button class="btn" type="button" (click)="etapa.set('configuracao')">← Configurar</button><button class="btn btn-primario" type="button" (click)="etapa.set('busca')">Buscar outra configuração →</button></div>
     </div>
+    }
+
+    @if (estrategiasAbertas()) {
+      <app-folha titulo="Estratégias da simulação" (fechar)="estrategiasAbertas.set(false)">
+        <div class="bt-lista-controles">
+          <input type="search" placeholder="Buscar estratégia…" aria-label="Buscar estratégia" [value]="buscaEstrategias()" (input)="buscarEstrategias($any($event.target).value)" />
+          <div class="chips" role="group" aria-label="Filtrar estratégias">
+            <button class="chip" [class.ativo]="filtroEstrategias() === 'todas'" (click)="filtrarEstrategias('todas')">Todas</button>
+            <button class="chip" [class.ativo]="filtroEstrategias() === 'ativas'" (click)="filtrarEstrategias('ativas')">Ativas</button>
+            <button class="chip" [class.ativo]="filtroEstrategias() === 'inativas'" (click)="filtrarEstrategias('inativas')">Inativas</button>
+          </div>
+          <div class="bt-lista-registros">{{ inicioEstrategias() }}–{{ fimEstrategias() }} de {{ cartoesFiltrados().length }}</div>
+        </div>
+        <ul class="lista quebra bt-lista-estrategias">
+          @for (e of cartoesPagina(); track e.versaoId) {
+            <li class="estr" [class.desligada]="!e.ligada">
+              <label class="chave"><input type="checkbox" role="switch" [checked]="e.ligada" (change)="alternar(e.versaoId)" [attr.aria-label]="'Usar ' + e.nome + ' na simulação'" /><span></span></label>
+              <button class="item" type="button" (click)="alternarEdicao(e.versaoId)">
+                <span class="t">@if (e.id) { <span class="codigo">E{{ e.id }}</span> }{{ e.nome }}</span><span class="v seta">›</span>
+                <span class="s etiquetas" style="grid-column: 1 / -1">@if (!e.ativa) { <span class="badge badge-neg">Desativada</span> } @if (e.noCenario) { <span class="badge">No cenário</span> } @else { <span class="badge badge-ok">Só na simulação</span> } @if (e.ajustada) { <span class="badge badge-aviso">Parâmetros alterados</span> } {{ e.tipo?.nome }}</span>
+              </button>
+            </li>
+          } @empty { <li class="sem-nada">Nenhuma estratégia encontrada.</li> }
+        </ul>
+        <div rodape class="bt-lista-paginacao">
+          <label>Por página <select [value]="tamanhoEstrategias()" (change)="mudarTamanhoEstrategias($any($event.target).value)"><option value="10">10</option><option value="25">25</option><option value="50">50</option></select></label>
+          <button class="btn" type="button" [disabled]="paginaEstrategias() === 0" (click)="paginaEstrategias.update(p => p - 1)">Anterior</button>
+          <span>{{ paginaEstrategias() + 1 }} / {{ paginasEstrategias() }}</span>
+          <button class="btn" type="button" [disabled]="paginaEstrategias() + 1 >= paginasEstrategias()" (click)="paginaEstrategias.update(p => p + 1)">Próxima</button>
+        </div>
+      </app-folha>
     }
 
     @if (partindo()) {
@@ -439,6 +459,21 @@ export class BacktestComponent {
   protected readonly partindo = signal(false);
   protected readonly aplicando = signal(false);
   protected readonly aberta = computed(() => this.cartoes().find((c) => c.versaoId === this.editando()) ?? null);
+  protected readonly estrategiasAbertas = signal(false);
+  protected readonly buscaEstrategias = signal('');
+  protected readonly filtroEstrategias = signal<'todas' | 'ativas' | 'inativas'>('todas');
+  protected readonly paginaEstrategias = signal(0);
+  protected readonly tamanhoEstrategias = signal(10);
+  protected readonly ligadasCount = computed(() => this.cartoes().filter((e) => e.ligada).length);
+  protected readonly cartoesFiltrados = computed(() => {
+    const termo = this.buscaEstrategias().trim().toLocaleLowerCase('pt-BR');
+    return this.cartoes().filter((e) => (this.filtroEstrategias() === 'todas' || e.ligada === (this.filtroEstrategias() === 'ativas')) &&
+      (!termo || `${e.nome} ${e.tipo?.nome ?? ''} E${e.id}`.toLocaleLowerCase('pt-BR').includes(termo)));
+  });
+  protected readonly paginasEstrategias = computed(() => Math.max(1, Math.ceil(this.cartoesFiltrados().length / this.tamanhoEstrategias())));
+  protected readonly cartoesPagina = computed(() => this.cartoesFiltrados().slice(this.paginaEstrategias() * this.tamanhoEstrategias(), (this.paginaEstrategias() + 1) * this.tamanhoEstrategias()));
+  protected readonly inicioEstrategias = computed(() => this.cartoesFiltrados().length ? this.paginaEstrategias() * this.tamanhoEstrategias() + 1 : 0);
+  protected readonly fimEstrategias = computed(() => Math.min((this.paginaEstrategias() + 1) * this.tamanhoEstrategias(), this.cartoesFiltrados().length));
   protected readonly partidas: Partida[] = ['CENARIO', 'REAL', 'CAPITAL'];
   protected readonly rotuloPartida: Record<Partida, string> = {
     CENARIO: 'as posições atuais deste cenário', REAL: 'a carteira real naquela data, só com os ativos que você ainda tem', CAPITAL: 'capital em caixa',
@@ -461,6 +496,9 @@ export class BacktestComponent {
       /* sem armazenamento: vale só nesta tela */
     }
   }
+  protected buscarEstrategias(valor: string) { this.buscaEstrategias.set(valor); this.paginaEstrategias.set(0); }
+  protected filtrarEstrategias(valor: 'todas' | 'ativas' | 'inativas') { this.filtroEstrategias.set(valor); this.paginaEstrategias.set(0); }
+  protected mudarTamanhoEstrategias(valor: string) { this.tamanhoEstrategias.set(Number(valor) || 10); this.paginaEstrategias.set(0); }
 
   /** O que está ligado na simulação, o que foi trazido só para ela e os parâmetros alterados só nela (por versaoId). */
   private readonly ligadas = signal<number[]>([]);

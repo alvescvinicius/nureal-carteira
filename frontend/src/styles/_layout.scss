@@ -44,7 +44,7 @@
 .coluna { min-width: 0; display: flex; flex-direction: column; }
 .topo-desktop {
   position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 16px; height: var(--topo); padding: 0 32px;
-  background: rgba(var(--cinza-0-rgb), 0.86); backdrop-filter: var(--vidro-desfoque); -webkit-backdrop-filter: var(--vidro-desfoque);
+  background: rgba(9, 10, 10, .88); backdrop-filter: var(--vidro-desfoque); -webkit-backdrop-filter: var(--vidro-desfoque);
   border-bottom: 1px solid var(--cor-borda);
 }
 .trilha { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; font-size: 13px; color: var(--cor-texto-suave);
@@ -169,19 +169,17 @@ dialog.paleta { width: min(620px, calc(100vw - 32px)); margin: 12vh auto auto; p
   .ano { margin-top: 0; }
 
   .conteudo { padding: 16px 14px 28px; overflow-x: clip; }
-  /* Mobile content behaves like one continuous screen. Sections are separated by
-     rules, so a page does not read as a stack of tappable cards. */
+  /* Shared compact surface language across screens. */
   .conteudo .card {
-    padding: 16px 0;
-    margin: 0;
-    border: 0;
-    border-bottom: 1px solid var(--cor-borda);
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
+    padding: 14px;
+    margin: 0 0 10px;
+    border: 1px solid var(--cor-vidro-borda);
+    border-radius: 16px;
+    background: var(--cor-vidro);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .12);
   }
-  .conteudo .card:last-child { border-bottom: 0; }
-  .conteudo .card.sem-nada { padding: 22px 14px; margin: 10px 0; border: 1px solid var(--cor-vidro-borda); border-radius: 14px; background: var(--cor-vidro); }
+  .conteudo .card .card { background: #171a18; box-shadow: none; border-radius: 12px; padding: 12px; }
+  .conteudo .card.sem-nada { padding: 22px 14px; margin: 10px 0; }
   .conteudo .card.recolhivel > summary { min-height: 48px; }
   /* Main section switchers stay in reach while lists and detail streams scroll. */
   .conteudo > app-segmentos {
@@ -197,8 +195,12 @@ dialog.paleta { width: min(620px, calc(100vw - 32px)); margin: 12vh auto auto; p
     border-bottom: 1px solid var(--cor-vidro-borda);
   }
   .conteudo > app-segmentos + * { scroll-margin-top: 118px; }
-  .conteudo .lista > li, .conteudo .lista-posicoes > li, .conteudo .lista-cenarios > li { border-color: var(--cor-borda); }
-  .conteudo .lista .item { min-height: 60px; }
+  .conteudo .lista > li { border: 0; margin-top: 7px; }
+  .conteudo .lista .item { min-height: 62px; padding: 10px 11px; border: 1px solid var(--cor-borda); border-radius: 12px; background: #171a18; transition: border-color 160ms ease, background 160ms ease, transform 160ms ease; }
+  .conteudo .lista button.item:active, .conteudo .lista a.item:active { opacity: 1; transform: scale(.99); background: #1c211e; }
+  .conteudo .lista-posicoes > li, .conteudo .lista-cenarios > li { border-color: var(--cor-borda); }
+  .conteudo .card h2 { font-size: 15px; letter-spacing: -.015em; }
+  .conteudo .card h3 { font-size: 13px; }
   .conteudo > router-outlet + * { animation: tela-movel-entra 180ms ease-out both; }
   /* o título já aparece na barra do topo */
   .page-header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

@@ -8,6 +8,8 @@ dialog.folha::backdrop { background: var(--cor-veu-painel); }
 .folha-topo { display: flex; align-items: center; gap: 12px; flex: none; padding: 12px 12px 8px 20px; h2 { flex: 1; min-width: 0; margin: 0; font-size: 18px; overflow-wrap: anywhere; } }
 .folha-alca { display: none; }
 .folha-corpo { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 20px; }
+.folha-corpo:has(.bt-lista-estrategias) { display: flex; flex-direction: column; overflow: hidden; }
+.bt-lista-estrategias { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .folha-rodape { flex: none; padding: 12px 20px; border-top: 1px solid var(--cor-borda); &:empty { display: none; } .acoes { justify-content: flex-end; flex-wrap: nowrap; } }
 .folha .chips { margin: 0; padding: 0; flex-wrap: wrap; }
 .folha .form-linha + .form-linha, .folha .campo + .form-linha, .folha .campo + .campo, .folha app-parametros { margin-top: 12px; }

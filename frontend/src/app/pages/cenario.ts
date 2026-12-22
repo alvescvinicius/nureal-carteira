@@ -73,7 +73,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
         </section>
         <button class="cenario-operacoes" type="button" (click)="abrirLista('operacoes')">Ver {{ operacoesNoPeriodo().length }} {{ operacoesNoPeriodo().length === 1 ? 'operação' : 'operações' }} · {{ nomePeriodo[periodo()] }} <span>›</span></button>
       } @else {
-      <div class="cenario-contexto"><button class="btn btn-mini" type="button" (click)="voltarHub()">‹ Módulos</button>@if (modulo() !== 'backtest' && modulo() !== 'rentabilidade') { <app-segmentos [opcoes]="periodos" [(valor)]="periodo" /> }</div>
+      @if (modulo() !== 'backtest') { <div class="cenario-contexto"><button class="btn btn-mini" type="button" (click)="voltarHub()">‹ Módulos</button>@if (modulo() !== 'rentabilidade') { <app-segmentos [opcoes]="periodos" [(valor)]="periodo" /> }</div> }
       @switch (aba()) {
         @case ('resumo') {
           <section class="destaque">

@@ -1,3 +1,5 @@
+@use '../midia' as *;
+
 .linha-dupla { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; min-width: 0; }
 .linha-dupla > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .btn-linha { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left;
@@ -80,3 +82,12 @@ button.item, a.item { cursor: pointer; &:active { opacity: 0.6; } }
   span { display: block; font-size: 11px; color: var(--cor-texto-suave); } b { display: block; font-size: 13px; } small { display: block; font-size: 10px; color: var(--cor-texto-suave); } }
 .tres-colunas { display: grid; grid-template-columns: minmax(0, 1fr) 88px 76px; font-variant-numeric: tabular-nums;
   > * { padding: 10px 0; border-bottom: 1px solid var(--cor-borda); } > :nth-child(3n + 2), > :nth-child(3n) { text-align: right; } > .cab { padding: 0 0 6px; font-size: 12px; color: var(--cor-texto-suave); } }
+
+@include celular {
+  .posicao { margin: 7px 0; padding: 11px 12px; border: 1px solid var(--cor-borda); border-radius: 14px; background: var(--cor-vidro); }
+  .posicao:first-child { padding-top: 11px; }
+  .lista-movs li { margin: 7px 0; padding: 10px 12px; border: 1px solid var(--cor-borda); border-radius: 12px; background: var(--cor-vidro); }
+  .lista-cenarios li { margin: 7px 0; border: 0; }
+  .cenario-item { padding: 12px; border: 1px solid var(--cor-borda); border-radius: 14px; background: var(--cor-vidro); }
+  .lista-estrategias > li { margin: 7px 0; padding: 10px 12px; border: 1px solid var(--cor-borda); border-radius: 12px; background: var(--cor-vidro); }
+}

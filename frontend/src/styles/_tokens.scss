@@ -78,49 +78,49 @@
   --ciano-700: #0b6179;
 
   /* ---------- 2. Semânticos ---------- */
-  /* Fundo: cinza claro e liso, como num terminal financeiro; os cartões brancos se destacam sobre ele */
-  --cor-fundo: #f3f5f2;
-  --fundo-gradiente: linear-gradient(180deg, #f5f7f4 0%, #f1f3ef 100%);
+  /* Tema principal: carvão e preto; as cores da marca ficam reservadas para ação e dados. */
+  --cor-fundo: #090a0a;
+  --fundo-gradiente: radial-gradient(80rem 40rem at 50% -18rem, rgba(22, 155, 43, .075), transparent 68%), #090a0a;
 
   /* Cartões: brancos e sólidos, com borda fina (os nomes "vidro" ficaram do tema anterior) */
-  --cor-vidro: var(--cinza-0); /* cartões */
-  --cor-vidro-forte: var(--cinza-0); /* painéis */
-  --cor-vidro-borda: #e3e7e1;
+  --cor-vidro: #121414; /* cartões */
+  --cor-vidro-forte: rgba(18, 20, 20, .94); /* painéis */
+  --cor-vidro-borda: #292d2b;
   --vidro-desfoque: saturate(160%) blur(16px); /* só nas barras do celular */
 
-  /* Menu lateral verde escuro */
-  --lateral-fundo: linear-gradient(180deg, #0d3d1d 0%, #0a2f17 55%, #082611 100%);
-  --lateral-texto: rgba(var(--cinza-0-rgb), 0.74);
-  --lateral-texto-forte: var(--cinza-0);
-  --lateral-rotulo: rgba(var(--cinza-0-rgb), 0.42);
-  --lateral-hover: rgba(var(--cinza-0-rgb), 0.07);
-  --lateral-ativo: linear-gradient(135deg, #1aa632 0%, #138a28 100%);
-  --lateral-borda: rgba(var(--cinza-0-rgb), 0.08);
+  /* Menu lateral */
+  --lateral-fundo: linear-gradient(180deg, #111313 0%, #090a0a 100%);
+  --lateral-texto: #a8aeaa;
+  --lateral-texto-forte: #f4f6f4;
+  --lateral-rotulo: #727a75;
+  --lateral-hover: rgba(255, 255, 255, .055);
+  --lateral-ativo: rgba(22, 155, 43, .16);
+  --lateral-borda: #242826;
 
   /* Superfícies e texto */
-  --cor-superficie: var(--cinza-0); /* campos, botões, chips */
-  --cor-superficie-solida: var(--cinza-0); /* onde nada pode aparecer por trás (cabeçalho fixo de tabela) */
-  --cor-superficie-suave: var(--cinza-25);
-  --cor-hover: rgba(var(--cinza-950-rgb), 0.045);
-  --cor-hover-linha: #f6f9f5;
-  --cor-trilho: rgba(var(--cinza-950-rgb), 0.06); /* fundo de seletores (segmentos, mês) */
-  --cor-trilho-barra: rgba(var(--cinza-950-rgb), 0.07); /* fundo de barras de progresso */
-  --cor-borda: #eaede7;
-  --cor-borda-forte: #d9ddd5;
-  --cor-borda-hover: var(--cinza-400);
-  --cor-texto: var(--cinza-950);
-  --cor-texto-medio: var(--cinza-750);
-  --cor-texto-suave: var(--cinza-600);
-  --cor-texto-apagado: var(--cinza-450);
-  --cor-risco: var(--cinza-350); /* linha do texto riscado */
-  --cor-neutro-suave: rgba(var(--cinza-950-rgb), 0.06);
-  --cor-neutro-texto: var(--cinza-700);
+  --cor-superficie: #151817; /* campos, botões, chips */
+  --cor-superficie-solida: #121414; /* cabeçalhos fixos */
+  --cor-superficie-suave: #0e1010;
+  --cor-hover: rgba(255, 255, 255, .055);
+  --cor-hover-linha: #1a1e1c;
+  --cor-trilho: #101212;
+  --cor-trilho-barra: #242826;
+  --cor-borda: #242927;
+  --cor-borda-forte: #343a36;
+  --cor-borda-hover: #59615b;
+  --cor-texto: #f2f4f2;
+  --cor-texto-medio: #c2c8c3;
+  --cor-texto-suave: #929b95;
+  --cor-texto-apagado: #68716b;
+  --cor-risco: #5d655f;
+  --cor-neutro-suave: rgba(255, 255, 255, .07);
+  --cor-neutro-texto: #b4bbb6;
 
-  /* Superfície escura (destaques em preto Nureal, com gradiente para o verde) */
+  /* Superfície Nureal escura */
   --cor-escuro: var(--nureal-preto);
   --gradiente-escuro:
-    radial-gradient(22rem 12rem at 100% 0%, rgba(var(--verde-rgb), 0.35), transparent 70%),
-    linear-gradient(135deg, #0f4a22 0%, #0b3519 100%);
+    radial-gradient(22rem 12rem at 100% 0%, rgba(var(--verde-rgb), 0.12), transparent 70%),
+    linear-gradient(135deg, #151817 0%, #0d0f0e 100%);
   --cor-sobre-escuro: var(--cinza-0);
   --cor-sobre-escuro-suave: rgba(var(--cinza-0-rgb), 0.66);
   --cor-sobre-escuro-borda: rgba(var(--cinza-0-rgb), 0.14);
@@ -129,44 +129,44 @@
 
   /* Ação principal */
   --cor-acao: var(--verde-500);
-  --cor-acao-forte: var(--verde-700); /* links, hover, item ativo */
-  --cor-acao-suave: rgba(var(--verde-rgb), 0.12);
+  --cor-acao-forte: #58ce6b; /* links, hover, item ativo */
+  --cor-acao-suave: rgba(var(--verde-rgb), 0.14);
   --gradiente-acao: linear-gradient(135deg, #15922a 0%, #0c6a1f 100%); /* botão principal, botão flutuante */
   --gradiente-acao-hover: linear-gradient(135deg, #12842a 0%, #0a5c1b 100%);
   --gradiente-perigo: linear-gradient(135deg, #d4321f 0%, #a82314 100%);
-  --cor-sobre-acao: var(--cinza-0);
-  --cor-foco: rgba(var(--verde-rgb), 0.16);
-  --cor-foco-forte: rgba(var(--verde-rgb), 0.22);
+  --cor-sobre-acao: #ffffff;
+  --cor-foco: rgba(var(--verde-rgb), 0.24);
+  --cor-foco-forte: rgba(var(--verde-rgb), 0.34);
   --cor-destaque: var(--amarelo-400); /* segunda cor da marca */
   --cor-selecao: rgba(var(--amarelo-rgb), 0.45);
 
   /* Resultado e estado */
-  --cor-positivo: var(--verde-600);
-  --cor-positivo-suave: var(--verde-100);
-  --cor-positivo-texto: var(--verde-800);
-  --cor-negativo: var(--vermelho-500);
-  --cor-negativo-suave: var(--vermelho-50);
-  --cor-negativo-borda: var(--vermelho-100);
-  --cor-negativo-borda-botao: var(--vermelho-200);
-  --cor-negativo-forte: var(--vermelho-600);
-  --cor-negativo-texto: var(--vermelho-700);
-  --cor-alerta: var(--amarelo-700);
-  --cor-alerta-suave: var(--amarelo-50);
+  --cor-positivo: #44c85a;
+  --cor-positivo-suave: #14291a;
+  --cor-positivo-texto: #77e188;
+  --cor-negativo: #ff7667;
+  --cor-negativo-suave: #2b1715;
+  --cor-negativo-borda: #512622;
+  --cor-negativo-borda-botao: #66312c;
+  --cor-negativo-forte: #ff7667;
+  --cor-negativo-texto: #ff9287;
+  --cor-alerta: #f2ca4c;
+  --cor-alerta-suave: #2a2514;
   --cor-alerta-anel: rgba(var(--amarelo-rgb), 0.22);
   --cor-aproximado: var(--amarelo-600); /* valor estimado (≈) */
-  --cor-recado: var(--cinza-900);
+  --cor-recado: #1a1d1b;
 
   /* Selos das classes de ativo */
-  --cor-acao-bolsa-fundo: var(--azul-50);
-  --cor-acao-bolsa-texto: var(--azul-700);
-  --cor-fii-fundo: var(--verde-100);
-  --cor-fii-texto: var(--verde-800);
-  --cor-etf-fundo: var(--amarelo-50);
-  --cor-etf-texto: var(--amarelo-800);
-  --cor-bdr-fundo: var(--roxo-50);
-  --cor-bdr-texto: var(--roxo-700);
-  --cor-renda-fixa-fundo: var(--ciano-50);
-  --cor-renda-fixa-texto: var(--ciano-700);
+  --cor-acao-bolsa-fundo: #172238;
+  --cor-acao-bolsa-texto: #91b1ff;
+  --cor-fii-fundo: #14291a;
+  --cor-fii-texto: #77e188;
+  --cor-etf-fundo: #2a2514;
+  --cor-etf-texto: #f2d267;
+  --cor-bdr-fundo: #241a32;
+  --cor-bdr-texto: #c8a2ff;
+  --cor-renda-fixa-fundo: #14252b;
+  --cor-renda-fixa-texto: #81d5e5;
 
   /* Cor de cada classe nos gráficos (rosca de alocação) e nas siglas dos ativos */
   --classe-ACAO: #2f6fdf;
@@ -178,22 +178,22 @@
   --classe-OUTRO: #8a8f87;
 
   /* Camadas translúcidas da moldura do celular */
-  --cor-topo-vidro: rgba(var(--cinza-0-rgb), 0.9);
+  --cor-topo-vidro: rgba(9, 10, 10, .9);
   --cor-topo-vidro-borda: var(--cor-borda);
-  --cor-abas-vidro: rgba(var(--cinza-50-rgb), 0.9);
-  --cor-barra-vidro: rgba(var(--cinza-0-rgb), 0.92);
+  --cor-abas-vidro: rgba(13, 15, 14, .94);
+  --cor-barra-vidro: rgba(12, 14, 13, .94);
   --cor-veu: rgba(var(--preto-rgb), 0.32);
   --cor-veu-painel: rgba(var(--preto-rgb), 0.4);
 
   /* Detalhes de componentes */
-  --cor-recomendado-fundo: var(--verde-50);
-  --cor-explicacao-fundo: #f3f6f0;
-  --cor-explicacao-erro-fundo: #fdf2f2;
-  --cor-atencao-texto: #92400e;
-  --cor-grupo-fundo: #fafbfc;
+  --cor-recomendado-fundo: #142319;
+  --cor-explicacao-fundo: #151917;
+  --cor-explicacao-erro-fundo: #241614;
+  --cor-atencao-texto: #f2ca4c;
+  --cor-grupo-fundo: #111413;
   --cor-login-brilho-verde: rgba(var(--verde-rgb), 0.1);
   --cor-login-brilho-amarelo: rgba(var(--amarelo-rgb), 0.14);
-  --cor-foco-chave: rgba(var(--verde-rgb), 0.3);
+  --cor-foco-chave: rgba(var(--verde-rgb), 0.4);
   --sombra-chave: 0 1px 3px rgba(0, 0, 0, 0.25);
 
   /* Gráficos (lidos pelo TypeScript em core/tema.ts, porque o Chart.js não entende variáveis CSS) */
@@ -210,7 +210,7 @@
   --grafico-11: #be123c;
   --grafico-12: #0d9488;
   --grafico-13: #a16207;
-  --grafico-referencia: #111827; /* carteira real, "sem estratégias" */
+  --grafico-referencia: #e2e6e3; /* carteira real, "sem estratégias" */
   --grafico-cdi: #98a2b3; /* CDI e caixa */
   --grafico-preco: #111311;
   --grafico-positivo: #169b2b;
@@ -218,8 +218,8 @@
   --grafico-atual: #e0a800; /* valor em uso hoje */
   --grafico-compra-borda: #065f46;
   --grafico-venda-borda: #7f1d1d;
-  --grafico-texto: #6b7069;
-  --grafico-grade: #eceee8;
+  --grafico-texto: #929b95;
+  --grafico-grade: #292e2b;
 
   /* ---------- 3. Escalas ---------- */
   /* Tipo. A meta é usar só estes tamanhos; valores fora da escala ainda existem
@@ -269,5 +269,5 @@
   --barra-inferior: 64px;
   --lateral: 248px;
   --topo: 60px;
-  color-scheme: light;
+  color-scheme: dark;
 }
