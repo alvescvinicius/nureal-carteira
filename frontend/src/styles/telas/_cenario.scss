@@ -225,3 +225,33 @@ app-segmentos.cenario-periodo .segmentos button{min-height:34px;font-size:11px}
   .bt-result-panel .resultado-etapa>.card>.titulo-lista .btn{min-height:36px}
 }
 @media(prefers-reduced-motion:reduce){.bt-step-nav button,.bt-workspace-panel{animation:none;transition:none}}
+
+/* Ativos do cenário: leitura de desempenho por posição, como na carteira real. */
+.cenario-ativos-stage{display:flex;flex-direction:column;gap:9px;min-width:0;min-height:0;overflow:hidden}
+.lab-stage>.cenario-painel-unico.cenario-ativos-stage{overflow:hidden}
+.cenario-ativos-topo{display:flex;align-items:center;justify-content:space-between;gap:10px;flex:none}
+.cenario-ativos-topo>div{display:grid;gap:2px;min-width:0}
+.cenario-ativos-topo h2{margin:0;font-size:16px}
+.cenario-ativos-topo span,.cenario-ativos-legenda{margin:0;color:var(--cor-texto-suave);font-size:11px}
+.cenario-ativos-topo>b{display:grid;place-items:center;flex:none;min-width:30px;height:30px;padding:0 7px;border-radius:10px;background:rgba(var(--verde-rgb),.12);color:var(--cor-acao-forte);font-size:12px}
+.cenario-ativos-total{display:flex;justify-content:space-between;align-items:center;gap:10px;flex:none;padding:9px 11px;border:1px solid rgba(var(--verde-rgb),.16);border-radius:12px;background:linear-gradient(110deg,rgba(var(--verde-rgb),.09),rgba(var(--amarelo-rgb),.035))}
+.cenario-ativos-total>span{color:var(--cor-texto-suave);font-size:11px}
+.cenario-ativos-total>strong{font-size:13px;font-variant-numeric:tabular-nums;text-align:right}
+.cenario-ativos-lista{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.cenario-ativos-lista>li+li{border-top:1px solid var(--cor-borda)}
+.cenario-ativo-item{min-height:64px;padding:9px 4px}
+.cenario-ativo-item .t{font-size:13px;font-weight:700}
+.cenario-ativo-item .v{font-size:13px;font-variant-numeric:tabular-nums}
+.cenario-ativo-item .s{font-size:10px}
+.cenario-ativo-item .x{font-size:11px;font-variant-numeric:tabular-nums}
+.cenario-ativos-legenda{flex:none;font-size:10px;line-height:1.35}
+@media(max-width:600px){
+  .cenario-ativos-stage{gap:6px;padding:10px!important}
+  .cenario-ativos-topo h2{font-size:14px}
+  .cenario-ativos-topo span{font-size:10px}
+  .cenario-ativos-total{padding:8px 9px}
+  .cenario-ativos-total>span{font-size:10px}
+  .cenario-ativos-total>strong{font-size:12px}
+  .cenario-ativo-item{min-height:60px;padding:8px 3px}
+  .cenario-ativos-legenda{font-size:9px}
+}

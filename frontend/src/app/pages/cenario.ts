@@ -17,7 +17,7 @@ import { FatiaComponent, FatiaForm, fatiaDoForm, formDaFatia, SEM_FATIA } from '
 import { fmtBRL, FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
 import { CORES, eixoPct, GraficoComponent } from '../shared/grafico.component';
 import { baixarArquivo, Coluna, copiarTexto, dataBr as dataTxt, nomeArquivo, numBr, tabelaCSV, tabelaTSV } from '../shared/exportar';
-import { EvolucaoAtivosComponent, indiceBase, PrecosOperacoesComponent, recortarPeriodo, ResultadoAtivosComponent } from '../shared/evolucao-ativos.component';
+import { EvolucaoAtivosComponent, indiceBase, PrecosOperacoesComponent, recortarPeriodo } from '../shared/evolucao-ativos.component';
 import { ItemListaGenerica, ListaGenericaComponent } from '../ui/lista-generica.component';
 import { PaginacaoComponent } from '../ui/paginacao.component';
 
@@ -26,7 +26,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
 
 @Component({
   selector: 'app-cenario',
-  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, GraficoComponent, RentabilidadeComponent, ParametrosComponent, BacktestComponent, FatiaComponent, EvolucaoAtivosComponent, ResultadoAtivosComponent, PrecosOperacoesComponent, ListaGenericaComponent, ...FORMATOS],
+  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, GraficoComponent, RentabilidadeComponent, ParametrosComponent, BacktestComponent, FatiaComponent, EvolucaoAtivosComponent, PrecosOperacoesComponent, ListaGenericaComponent, ...FORMATOS],
   template: `
     <div class="lab-stage" [class.lab-stage-backtest]="modulo() === 'backtest'">
     <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
@@ -106,12 +106,26 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
         }
         @case ('ativos') {
           <nav class="cenario-subnav" aria-label="Visão dos ativos">
-            <button type="button" [class.ativo]="painelAtivos() === 'posicoes'" (click)="painelAtivos.set('posicoes')">Posições</button>
-            <button type="button" [class.ativo]="painelAtivos() === 'precos'" (click)="painelAtivos.set('precos')">Preço e operações</button>
+            <button type="button" [class.ativo]="painelAtivos() === 'posicoes'" (click)="painelAtivos.set('posicoes')">Desempenho</button>
             <button type="button" [class.ativo]="painelAtivos() === 'evolucao'" (click)="painelAtivos.set('evolucao')">Evolução</button>
+            <button type="button" [class.ativo]="painelAtivos() === 'precos'" (click)="painelAtivos.set('precos')">Preços</button>
           </nav>
           @if (painelAtivos() === 'posicoes') {
-            <section class="card cenario-painel-unico"><div class="titulo-lista"><h2>Resultado por ativo</h2><span class="pequeno suave">{{ nomePeriodo[periodo()] }}</span></div><app-resultado-ativos [dados]="evolucao()" /></section>
+            <section class="card cenario-painel-unico cenario-ativos-stage">
+              <header class="cenario-ativos-topo"><div><h2>Ativos simulados</h2><span>{{ nomePeriodo[periodo()] }} · carteira do cenário</span></div><b>{{ posicoes().length }}</b></header>
+              @if (noPeriodo(); as desempenho) { <div class="cenario-ativos-total"><span>Resultado do cenário</span><strong [class]="cls(desempenho.resultado)">{{ desempenho.resultado | brl: true }} · {{ desempenho.rentabilidade | pct: true }}</strong></div> }
+              <app-paginacao [total]="posicoes().length" [pagina]="paginaPosicoes()" [tamanho]="5" rotulo="ativos" (paginaChange)="paginaPosicoes.set($event)" />
+              <ul class="lista cenario-ativos-lista">
+                @for (p of posicoesPagina(); track p.ticker) {
+                  <li><button class="item cenario-ativo-item" type="button" (click)="tickerAberto.set(p.ticker)">
+                    <span class="t">{{ p.ticker }}</span><span class="v">{{ p.valor | brl }}</span>
+                    <span class="s">{{ p.quantidade | qtd }} cotas · PM {{ p.precoMedio | brl }}@if (p.noPeriodo?.nCompras || p.noPeriodo?.nVendas) { · {{ (p.noPeriodo?.nCompras ?? 0) + (p.noPeriodo?.nVendas ?? 0) }} operações }</span>
+                    <span class="x" [class]="cls(p.noPeriodo?.resultado)">@if (p.noPeriodo; as n) { {{ n.resultado | brl: true }}@if (n.rentabilidade !== null) { · {{ n.rentabilidade | pct: true }} } } @else { Sem histórico }</span>
+                  </button></li>
+                } @empty { <li class="sem-nada">Nenhum ativo neste cenário.</li> }
+              </ul>
+              <p class="cenario-ativos-legenda">Resultado por ativo considera compras, vendas e valor atual simulado. Toque numa posição para ver a composição do período.</p>
+            </section>
           } @else if (painelAtivos() === 'precos') {
             <section class="card cenario-painel-unico"><h2>Preço e operações</h2><app-precos-operacoes [dados]="evolucao()" [operacoes]="operacoesNoPeriodo()" /></section>
           } @else {
@@ -741,7 +755,7 @@ export class CenarioPage {
   protected readonly paginaOperacoes = signal(0);
   protected readonly paginaPosicoes = signal(0);
   protected readonly paginaEstrategias = signal(0);
-  protected readonly posicoesPagina = computed(() => this.posicoes().slice(this.paginaPosicoes() * 4, this.paginaPosicoes() * 4 + 4));
+  protected readonly posicoesPagina = computed(() => this.posicoes().slice(this.paginaPosicoes() * 5, this.paginaPosicoes() * 5 + 5));
   protected readonly operacoesPagina = computed(() => this.operacoesFiltradas().slice(this.paginaOperacoes() * 4, this.paginaOperacoes() * 4 + 4));
   protected readonly estrategiasPagina = computed(() => this.estrategias().slice(this.paginaEstrategias() * 4, this.paginaEstrategias() * 4 + 4));
   protected buscarLivro(termo: string) { this.buscaLivro.set(termo); this.paginaOperacoes.set(0); }
