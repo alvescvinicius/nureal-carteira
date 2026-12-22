@@ -34,22 +34,8 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
       @if (cenarios.value()) {
         @if (lista().length) {
           <app-segmentos [opcoes]="periodos" [(valor)]="periodo" />
-          <div class="ordem pequeno suave"><label for="ord">Ordenar por</label>
-            <select id="ord" #ord (change)="ordem.set($any(ord.value))">
-              <option value="backtest" [selected]="ordem() === 'backtest'">Melhor backtest</option>
-              <option value="periodo" [selected]="ordem() === 'periodo'">Melhor rentabilidade no período</option>
-              <option value="nome" [selected]="ordem() === 'nome'">Nome</option>
-            </select>
-            @if (backtests.isLoading()) { <span>Calculando backtests…</span> }
-          </div>
-          <div class="lista-controles-lab">
-            <input type="search" aria-label="Buscar cenário" placeholder="Buscar cenário…" [value]="buscaCenario()" (input)="buscarCenario($any($event.target).value)" />
-            <span>{{ inicioCenarios() }}–{{ fimCenarios() }} de {{ cenariosFiltrados().length }}</span>
-            <button class="btn btn-mini" type="button" [disabled]="paginaCenario() === 0" (click)="paginaCenario.update(p => p - 1)">‹</button>
-            <button class="btn btn-mini" type="button" [disabled]="paginaCenario() + 1 >= paginasCenarios()" (click)="paginaCenario.update(p => p + 1)">›</button>
-          </div>
           <section class="cartoes">
-            @for (c of cenariosPaginados(); track c.id) {
+            @for (c of lista(); track c.id) {
               <article class="card cenario" [class.inativa]="c.arquivada" [class.melhor]="melhorBacktest() === c.id">
                 @if (melhorBacktest() === c.id) { <span class="selo">Melhor backtest</span> }
                 <a class="linha-dupla titulo-cenario" [routerLink]="['/laboratorio', c.id]"><strong class="nome-cenario">{{ c.nome }}</strong><strong class="grande" [class]="cls(noPeriodo(c)?.rentabilidade)">{{ noPeriodo(c)?.rentabilidade | pct: true }}</strong></a>
@@ -77,7 +63,7 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
                 </div>
                 @if (c.pendentes && c.promovido) { <div class="pequeno aprox" style="margin: 8px 0 0">{{ c.pendentes | plural: 'ordem' : 'ordens' }} para o próximo pregão</div> }
               </article>
-            } @empty { <div class="sem-nada">Nenhum cenário corresponde à busca.</div> }
+            } @empty { <div class="sem-nada">Nenhum cenário disponível.</div> }
           </section>
           <app-execucao-card class="execucao-lab" />
         } @else {
@@ -241,12 +227,6 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
     .bt > span { font-size: 12px; color: var(--cor-texto-suave); }
     .bt > b { font-size: 16px; }
     .bt > small { font-size: 12px; color: var(--cor-texto-suave); }
-    .ordem { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; flex-wrap: wrap; }
-    .ordem select { width: auto; min-height: 34px; padding: 4px 8px; }
-    .lista-controles-lab,.paginacao-lab { display:flex; align-items:center; gap:7px; margin:0 0 9px; }
-    .lista-controles-lab input { flex:1; min-width:120px; }
-    .lista-controles-lab span,.paginacao-lab span { color:var(--cor-texto-suave); font-size:11px; white-space:nowrap; }
-    .paginacao-lab { justify-content:flex-end; padding:8px 0; border-top:1px solid var(--cor-borda); }
     .grupo { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin: 16px 0 8px; }
     li.desligada { opacity: 0.6; }
     .nomes { font-size: 12px; }
@@ -256,9 +236,8 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
     @media (max-width: 600px) {
       :host{flex:1;min-height:0;overflow:hidden}
       .cartoes,.lab-lista-estrategias{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:2px 3px 12px}
-      .cartoes { grid-template-columns:1fr;align-content:start;overflow:visible; }
+      .cartoes { grid-template-columns:1fr;align-content:start;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch; }
       .execucao-lab { display:none; }
-      .lista-controles-lab input { font-size:16px; }
       .cenario .faixa { display:none; }
       .cenario .atalhos-cenario { display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;overflow:visible;margin:6px -2px 0;padding:0; }
       .cenario .atalho-cenario { display:grid;place-items:center;min-width:0;min-height:40px;padding:5px 2px;font-size:9px;text-align:center; }
@@ -326,26 +305,9 @@ export class LaboratorioPage {
     const janelas = new Set(l.map((b) => `${b.periodo}|${b.inicio}`));
     return l.length > 1 && janelas.size === 1 ? l.reduce((a, b) => (b.rentabilidade! > a.rentabilidade! ? b : a)).id : null;
   });
-  protected readonly ordem = signal<'backtest' | 'periodo' | 'nome'>((localStorage.getItem('lab.ordem') as 'backtest') ?? 'backtest');
-  protected readonly buscaCenario = signal('');
-  protected readonly paginaCenario = signal(0);
-  private readonly tamanhoCenario = typeof window !== 'undefined' && window.matchMedia('(max-width: 600px)').matches ? 1 : 2;
-  protected readonly cenariosFiltrados = computed(() => {
-    const termo = this.buscaCenario().trim().toLocaleLowerCase('pt-BR');
-    return this.lista().filter((c) => !termo || `${c.nome} ${c.descricao ?? ''} ${c.estrategias.map((e) => e.nome).join(' ')}`.toLocaleLowerCase('pt-BR').includes(termo));
-  });
-  protected readonly paginasCenarios = computed(() => Math.max(1, Math.ceil(this.cenariosFiltrados().length / this.tamanhoCenario)));
-  protected readonly cenariosPaginados = computed(() => this.cenariosFiltrados().slice(this.paginaCenario() * this.tamanhoCenario, (this.paginaCenario() + 1) * this.tamanhoCenario));
-  protected readonly inicioCenarios = computed(() => this.cenariosFiltrados().length ? this.paginaCenario() * this.tamanhoCenario + 1 : 0);
-  protected readonly fimCenarios = computed(() => Math.min((this.paginaCenario() + 1) * this.tamanhoCenario, this.cenariosFiltrados().length));
-  protected buscarCenario(termo: string) { this.buscaCenario.set(termo); this.paginaCenario.set(0); }
-  private readonly _guardaOrdem = effect(() => localStorage.setItem('lab.ordem', this.ordem()));
-
   protected readonly lista = computed(() => {
     const l = (this.cenarios.value() ?? []).filter((c) => this.verArquivados() || !c.arquivada);
-    const ord = this.ordem();
-    if (ord === 'nome') return [...l].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-    const v = (c: CenarioResumo) => (ord === 'backtest' ? this.bt(c.id)?.rentabilidade : this.noPeriodo(c)?.rentabilidade) ?? -Infinity;
+    const v = (c: CenarioResumo) => this.bt(c.id)?.rentabilidade ?? -Infinity;
     return [...l].sort((a, b) => Number(a.arquivada) - Number(b.arquivada) || v(b) - v(a));
   });
 
