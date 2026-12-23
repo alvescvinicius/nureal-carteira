@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { CarteiraResp, OrdemExecutada, PosicaoPeriodo } from './models';
 import type { Sinais } from './sinais';
 import { filaDeOrdens, fotoDaCarteira, historicoDeOrdens, metricasDoPeriodo } from './contratos.adaptadores';
+import { calcularMetaAnual } from './meta-anual';
+import type { RelatorioIR } from './models';
 
 const pos = (o: Partial<PosicaoPeriodo>): PosicaoPeriodo => ({
   ticker: 'X', nome: 'X', tipo: 'ETF', quantidade: 0, custo: 0, precoMedio: 0, cotacao: null, valorMercado: 0,
@@ -72,6 +74,26 @@ describe('metricasDoPeriodo', () => {
     expect(m.pnl).toBe(530);
     expect(m.byTicker['KNCR11'].return).toBeNull();
     expect(m.missingHistory).toEqual(['KNCR11']);
+  });
+});
+
+describe('meta operacional anual', () => {
+  it('separa renda fixa e proventos e desconta IR sem duplicar a retenção', () => {
+    const carteira: CarteiraResp = { ...mesAnterior, periodo: { id: 'ano', inicio: '2026-01-01', fim: null, rotulo: 'Ano' },
+      posicoes: [pos({ ticker: 'ETF', tipo: 'ETF', quantidade: 1, cotacao: 120, resultadoPeriodo: 3000, realizadoPeriodo: 1000, irEstimadoNaoRealizado: 150, proventosPeriodo: 900 }),
+        pos({ ticker: 'RDB', tipo: 'RENDA_FIXA', quantidade: 1, resultadoPeriodo: 8000, realizadoPeriodo: 500 })], encerradas: [] };
+    const ir = { meses: [{ impostoComum: 100, impostoFII: 50, impostoDayTrade: 25, irrf: 30 }] } as RelatorioIR;
+    const m = calcularMetaAnual(carteira, ir);
+    expect(m.bruto).toBe(4000);
+    expect(m.impostoRealizado).toBe(175);
+    expect(m.impostoHipotetico).toBe(150);
+    expect(m.liquido).toBe(3675);
+    expect(m.faltantes).toEqual([]);
+  });
+
+  it('identifica histórico ausente inclusive em posições encerradas', () => {
+    const carteira: CarteiraResp = { ...mesAnterior, posicoes: [], encerradas: [pos({ ticker: 'X', resultadoIndisponivel: true })] };
+    expect(calcularMetaAnual(carteira, { meses: [] } as unknown as RelatorioIR).faltantes).toEqual(['X']);
   });
 });
 

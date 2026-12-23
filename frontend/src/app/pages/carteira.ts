@@ -2,7 +2,8 @@ import { recurso } from '../core/atualizacao';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { API, ApiService, msgErro, resumoCotacoes } from '../core/api.service';
-import { Ativo, CarteiraResp, Cotacao, NOME_TIPO, PeriodoId, PosicaoPeriodo, TipoAtivo, TIPOS_ATIVO } from '../core/models';
+import { Ativo, CarteiraResp, Cotacao, NOME_TIPO, PeriodoId, PosicaoPeriodo, RelatorioIR, TipoAtivo, TIPOS_ATIVO } from '../core/models';
+import { calcularMetaAnual } from '../core/meta-anual';
 import { Opcao } from '../core/periodo';
 import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../ui/estado.component';
@@ -76,6 +77,30 @@ function periodoInicial(): PeriodoId {
         <!-- Rentabilidade: por período, mês a mês e ano a ano, por ativo -->
         <app-rentabilidade serie="real" />
       } @else {
+      <section class="card meta-anual" aria-labelledby="titulo-meta-anual">
+        <div class="meta-cabecalho"><div><span class="meta-etiqueta">ACOMPANHAMENTO ANUAL</span><h2 id="titulo-meta-anual">Meta operacional · {{ anoAtual }}</h2></div><span class="meta-alvo">Meta líquida: 24%</span></div>
+        <p class="suave pequeno">Resultado de preço de ações, FIIs, ETFs e BDRs. Proventos e rendimento de CDI ficam fora.</p>
+        <div class="campo meta-base"><label for="base-meta">Capital de referência no início do ano (R$)</label><input id="base-meta" type="number" min="0" step="0.01" inputmode="decimal" [value]="baseMeta() ?? ''" #baseAnual (change)="salvarBaseMeta(baseAnual.value)" placeholder="Informe o capital inicial" /></div>
+        <p class="pequeno suave">Informe o capital total usado como referência, inclusive o caixa. Aportes e retiradas não são ajustados automaticamente; revise a base e interprete a porcentagem com cautela se houver movimentações.</p>
+        <app-estado [carregando]="(anoRes.isLoading() && !anoRes.value()) || (irAnual.isLoading() && !irAnual.value())" [erro]="anoRes.error() || irAnual.error()" />
+        @if (metaAnual(); as m) {
+          @if (m.faltantes.length) {
+            <p class="meta-alerta">Meta indisponível: faltam cotações confiáveis para {{ m.faltantes.join(', ') }}. Atualize o histórico e as cotações.</p>
+          } @else {
+            <div class="meta-numeros">
+              <div><span>Resultado bruto</span><strong [class]="cls(m.bruto)">{{ m.bruto | brl: true }}</strong></div>
+              <div><span>Líquido estimado</span><strong [class]="cls(m.liquido)">{{ m.liquido | brl: true }}</strong></div>
+              <div><span>Progresso líquido</span><strong>@if (baseMeta(); as base) { {{ m.liquido / base | pct: true }} } @else { — }</strong></div>
+              <div><span>Objetivo líquido</span><strong>@if (baseMeta(); as base) { {{ base * 0.24 | brl }} } @else { — }</strong></div>
+            </div>
+            <details class="leitura-financeira"><summary>Entenda o cálculo e o imposto estimado</summary>
+              <p>Realizado no ano: {{ m.realizado | brl: true }}. Variação do resultado das posições no ano: {{ m.variacao | brl: true }}. As taxas registradas já entram no custo de compra e no valor de venda.</p>
+              <p>IR estimado das vendas: {{ m.impostoRealizado | brl }}. IR hipotético das posições abertas: {{ m.impostoHipotetico | brl }}. O imposto das vendas inclui a parcela retida na fonte, sem descontá-la duas vezes.</p>
+              <p>O IR hipotético aplica a alíquota de cada ativo ao lucro positivo acumulado desde a compra, inclusive antes deste ano. Não simula isenção, compensação de prejuízos nem custos de venda futuros. Não é imposto já pago e pode diferir do imposto efetivo. Confira a apuração fiscal.</p>
+            </details>
+          }
+        }
+      </section>
       <div class="topo-carteira">
         <!-- 1. Patrimônio: foto de hoje, não muda com o período -->
         @if (foto(); as f) {
@@ -347,6 +372,18 @@ function periodoInicial(): PeriodoId {
     }
   `,
   styles: `
+    .meta-anual { border-top: 3px solid var(--cor-acao); }
+    .meta-cabecalho { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; }
+    .meta-cabecalho h2 { margin: 3px 0 0; font-size: 19px; }
+    .meta-etiqueta { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--cor-acao-forte); }
+    .meta-alvo { font-size: 13px; font-weight: 600; }
+    .meta-base { max-width: 320px; margin: 12px 0 4px; }
+    .meta-base input { width: 100%; min-height: 44px; }
+    .meta-numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 12px; margin-top: 16px; }
+    .meta-numeros span, .meta-numeros strong { display: block; }
+    .meta-numeros span { font-size: 12px; color: var(--cor-texto-suave); }
+    .meta-numeros strong { font-size: 18px; margin-top: 3px; }
+    .meta-alerta { color: var(--cor-alerta); font-size: 13px; }
     .leitura-financeira { margin-top: 12px; font-size: 13px; line-height: 1.5; color: var(--cor-texto-medio); }
     .leitura-financeira summary { cursor: pointer; color: var(--cor-acao-forte); font-weight: 600; padding: 6px 0; }
     .leitura-financeira p { margin: 6px 0; }
@@ -386,6 +423,25 @@ export class CarteiraPage {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   protected readonly res = recurso<CarteiraResp>(() => `${API}/carteira?periodo=${this.periodo()}`);
+  protected readonly anoAtual = Number(hojeISO().slice(0, 4));
+  protected readonly anoRes = recurso<CarteiraResp>(() => `${API}/carteira?periodo=ano`);
+  protected readonly irAnual = recurso<RelatorioIR>(() => `${API}/ir?ano=${this.anoAtual}`);
+  protected readonly baseMeta = signal<number | null>(this.lerBaseMeta());
+  protected readonly metaAnual = computed(() => {
+    const ano = this.anoRes.value(); const ir = this.irAnual.value();
+    return ano && ir ? calcularMetaAnual(ano, ir) : null;
+  });
+  private lerBaseMeta(): number | null {
+    const n = Number(localStorage.getItem(`meta-operacional-base-${this.anoAtual}`));
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+  protected salvarBaseMeta(valor: string) {
+    const n = Number(valor);
+    const base = Number.isFinite(n) && n > 0 ? n : null;
+    this.baseMeta.set(base);
+    if (base === null) localStorage.removeItem(`meta-operacional-base-${this.anoAtual}`);
+    else localStorage.setItem(`meta-operacional-base-${this.anoAtual}`, String(base));
+  }
   private readonly cotacoesRes = recurso<Cotacao[]>(() => `${API}/cotacoes`);
   /** Hora de cada cotação ('14:30', ou '17/12 18:10' se não é de hoje) e de onde veio. */
   protected readonly cotacoes = computed(() => {
