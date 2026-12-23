@@ -77,40 +77,16 @@ function periodoInicial(): PeriodoId {
         <!-- Rentabilidade: por período, mês a mês e ano a ano, por ativo -->
         <app-rentabilidade serie="real" />
       } @else {
-      <section class="card meta-anual" aria-labelledby="titulo-meta-anual">
-        <div class="meta-cabecalho"><div><span class="meta-etiqueta">ACOMPANHAMENTO ANUAL</span><h2 id="titulo-meta-anual">Meta operacional · {{ anoAtual }}</h2></div><span class="meta-alvo">Meta líquida: 24%</span></div>
-        <p class="suave pequeno">Resultado de preço de ações, FIIs, ETFs e BDRs. Proventos e rendimento de CDI ficam fora.</p>
-        <div class="campo meta-base"><label for="base-meta">Capital de referência no início do ano (R$)</label><input id="base-meta" type="number" min="0" step="0.01" inputmode="decimal" [value]="baseMeta() ?? ''" #baseAnual (change)="salvarBaseMeta(baseAnual.value)" placeholder="Informe o capital inicial" /></div>
-        <p class="pequeno suave">Informe o capital total usado como referência, inclusive o caixa. Aportes e retiradas não são ajustados automaticamente; revise a base e interprete a porcentagem com cautela se houver movimentações.</p>
-        <app-estado [carregando]="(anoRes.isLoading() && !anoRes.value()) || (irAnual.isLoading() && !irAnual.value())" [erro]="anoRes.error() || irAnual.error()" />
-        @if (metaAnual(); as m) {
-          @if (m.faltantes.length) {
-            <p class="meta-alerta">Meta indisponível: faltam cotações confiáveis para {{ m.faltantes.join(', ') }}. Atualize o histórico e as cotações.</p>
-          } @else {
-            <div class="meta-numeros">
-              <div><span>Resultado bruto</span><strong [class]="cls(m.bruto)">{{ m.bruto | brl: true }}</strong></div>
-              <div><span>Líquido estimado</span><strong [class]="cls(m.liquido)">{{ m.liquido | brl: true }}</strong></div>
-              <div><span>Progresso líquido</span><strong>@if (baseMeta(); as base) { {{ m.liquido / base | pct: true }} } @else { — }</strong></div>
-              <div><span>Objetivo líquido</span><strong>@if (baseMeta(); as base) { {{ base * 0.24 | brl }} } @else { — }</strong></div>
-            </div>
-            <details class="leitura-financeira"><summary>Entenda o cálculo e o imposto estimado</summary>
-              <p>Realizado no ano: {{ m.realizado | brl: true }}. Variação do resultado das posições no ano: {{ m.variacao | brl: true }}. As taxas registradas já entram no custo de compra e no valor de venda.</p>
-              <p>IR estimado das vendas: {{ m.impostoRealizado | brl }}. IR hipotético das posições abertas: {{ m.impostoHipotetico | brl }}. O imposto das vendas inclui a parcela retida na fonte, sem descontá-la duas vezes.</p>
-              <p>O IR hipotético aplica a alíquota de cada ativo ao lucro positivo acumulado desde a compra, inclusive antes deste ano. Não simula isenção, compensação de prejuízos nem custos de venda futuros. Não é imposto já pago e pode diferir do imposto efetivo. Confira a apuração fiscal.</p>
-            </details>
-          }
-        }
-      </section>
       <div class="topo-carteira">
         <!-- 1. Patrimônio: foto de hoje, não muda com o período -->
         @if (foto(); as f) {
-          <section class="destaque patrimonio">
+          <section class="destaque patrimonio" aria-label="Patrimônio hoje">
             <div class="rotulo topo-destaque">Patrimônio hoje<button type="button" class="selo-pregao" [class.aberto]="pregao().aberto" (click)="detalhePregao.set(!detalhePregao())" [attr.aria-expanded]="detalhePregao()">{{ pregao().rotulo }}</button></div>
             @if (detalhePregao()) { <p class="detalhe-pregao">{{ pregao().detalhe }}</p> }
             <div class="valor">{{ f.marketValue | brl }}</div>
             <div class="faixa">
               <div><span>Custo</span><b>{{ f.costBasis | brl }}</b></div>
-              <div><span>Não realizado</span><b>{{ f.unrealizedPnl | brl: true }}@if (f.unrealizedReturn !== null) { <small>· {{ f.unrealizedReturn | pct: true }}</small> }</b></div>
+              <div><span>Resultado não realizado</span><b>{{ f.unrealizedPnl | brl: true }}@if (f.unrealizedReturn !== null) { <small>· {{ f.unrealizedReturn | pct: true }}</small> }</b></div>
             </div>
           </section>
         }
@@ -118,7 +94,7 @@ function periodoInicial(): PeriodoId {
         <!-- 2. Desempenho: o único bloco que responde ao período -->
         <section class="card desempenho">
           <header class="desempenho-topo">
-            <h2>Desempenho</h2>
+            <div><span class="secao-etiqueta">ACOMPANHAMENTO</span><h2>Desempenho</h2></div>
             <app-segmentos class="segmentos-compactos" rotulo="Período" [opcoes]="periodosCurtos" [valor]="periodo()" (valorChange)="trocarPeriodo($event)" />
           </header>
           @if (metricas(); as m) {
@@ -127,12 +103,12 @@ function periodoInicial(): PeriodoId {
               <b [class]="cls(m.pnl)">{{ m.pnl | brl: true }}@if (m.return !== null) { <small>· {{ m.return | pct: true }}</small> }</b>
             </div>
             <div class="faixa faixa-clara">
-              <div><span>Lucro em vendas</span><b [class]="cls(m.realizedPnl)">{{ m.realizedPnl | brl: true }}</b></div>
+              <div><span>Resultado em vendas</span><b [class]="cls(m.realizedPnl)">{{ m.realizedPnl | brl: true }}</b></div>
               <div><span>Proventos</span><b>{{ m.dividends | brl }}</b></div>
               @if (r.periodo.inicio) { <div class="so-desktop-bloco"><span>Período</span><b>{{ r.periodo.inicio | dataBr }} a {{ r.periodo.fim ? (r.periodo.fim | dataBr) : 'hoje' }}</b></div> }
             </div>
             @if (m.missingHistory.length) {
-              <p class="pequeno suave">Sem {{ m.missingHistory.length | plural: 'ativo' : 'ativos' }} que não têm histórico de cotação no período.</p>
+              <p class="pequeno aviso-historico">Resultado parcial: {{ m.missingHistory.length | plural: 'ativo sem histórico' : 'ativos sem histórico' }} de cotação no período.</p>
             }
             <details class="leitura-financeira">
               <summary>Como interpretar estes valores</summary>
@@ -149,14 +125,23 @@ function periodoInicial(): PeriodoId {
         </section>
       </div>
 
+      <!-- Ordens pendentes ficam próximas do resumo, antes das posições. -->
+      <app-execucao-card class="execucao-carteira" />
+
       <!-- 3. Alocação e ativos: foto de hoje (só a coluna Resultado segue o período) -->
       <app-segmentos class="so-movel" rotulo="Mostrar" [opcoes]="visoes" [(valor)]="visao" />
 
       <section class="card painel posicoes" [class.oculto-movel]="visao() !== 'ativos'">
+        <div class="posicoes-cabecalho so-movel">
+          <div><span class="secao-etiqueta">SUA CARTEIRA</span><h2>Posições hoje</h2></div>
+          <span class="posicoes-contagem">{{ linhas().length | plural: 'ativo' : 'ativos' }}</span>
+        </div>
         <div class="busca-movel so-movel">
           <label for="busca-ativo-movel">Buscar ativo</label>
-          <input id="busca-ativo-movel" type="search" placeholder="Código ou nome" [value]="filtro()" #buscaMovel (input)="buscarAtivo(buscaMovel.value)" />
-          <button class="btn" type="button" (click)="folha.set('filtro')">Filtros</button>
+          <div class="busca-movel-controles">
+            <input id="busca-ativo-movel" type="search" placeholder="Código ou nome" [value]="filtro()" #buscaMovel (input)="buscarAtivo(buscaMovel.value)" />
+            <button class="btn" type="button" (click)="folha.set('filtro')">Filtros</button>
+          </div>
         </div>
         <header class="painel-topo so-desktop">
           <div><h2>Posições hoje <span class="contagem">{{ linhas().length | plural: 'ativo' : 'ativos' }}</span></h2>
@@ -328,8 +313,31 @@ function periodoInicial(): PeriodoId {
         <section class="card sem-nada so-movel">Mostrando só {{ resumoFiltro() }}.<br /><button class="btn" type="button" (click)="limparFiltro()">Ver todas as classes</button></section>
       }
 
-      <!-- 4. Execução: sempre o próximo pregão -->
-      <app-execucao-card class="execucao-carteira" />
+      <!-- Meta anual fica depois das informações do dia e da carteira. -->
+      <section class="card meta-anual" aria-labelledby="titulo-meta-anual">
+        <div class="meta-cabecalho"><div><span class="meta-etiqueta">ACOMPANHAMENTO ANUAL</span><h2 id="titulo-meta-anual">Meta operacional · {{ anoAtual }}</h2></div><span class="meta-alvo">Meta líquida: 24%</span></div>
+        <p class="suave pequeno">Resultado de preço de ações, FIIs, ETFs e BDRs. Proventos e rendimento de CDI ficam fora.</p>
+        <div class="campo meta-base"><label for="base-meta">Capital de referência no início do ano (R$)</label><input id="base-meta" type="number" min="0" step="0.01" inputmode="decimal" [value]="baseMeta() ?? ''" #baseAnual (change)="salvarBaseMeta(baseAnual.value)" placeholder="Informe o capital inicial" /></div>
+        <p class="pequeno suave">Informe o capital total usado como referência, inclusive o caixa. Aportes e retiradas não são ajustados automaticamente; revise a base e interprete a porcentagem com cautela se houver movimentações.</p>
+        <app-estado [carregando]="(anoRes.isLoading() && !anoRes.value()) || (irAnual.isLoading() && !irAnual.value())" [erro]="anoRes.error() || irAnual.error()" />
+        @if (metaAnual(); as m) {
+          @if (m.faltantes.length) {
+            <p class="meta-alerta">Meta indisponível: faltam cotações confiáveis para {{ m.faltantes.join(', ') }}. Atualize o histórico e as cotações.</p>
+          } @else {
+            <div class="meta-numeros">
+              <div><span>Resultado bruto</span><strong [class]="cls(m.bruto)">{{ m.bruto | brl: true }}</strong></div>
+              <div><span>Líquido estimado</span><strong [class]="cls(m.liquido)">{{ m.liquido | brl: true }}</strong></div>
+              <div><span>Progresso líquido</span><strong>@if (baseMeta(); as base) { {{ m.liquido / base | pct: true }} } @else { — }</strong></div>
+              <div><span>Objetivo líquido</span><strong>@if (baseMeta(); as base) { {{ base * 0.24 | brl }} } @else { — }</strong></div>
+            </div>
+            <details class="leitura-financeira"><summary>Entenda o cálculo e o imposto estimado</summary>
+              <p>Realizado no ano: {{ m.realizado | brl: true }}. Variação do resultado das posições no ano: {{ m.variacao | brl: true }}. As taxas registradas já entram no custo de compra e no valor de venda.</p>
+              <p>IR estimado das vendas: {{ m.impostoRealizado | brl }}. IR hipotético das posições abertas: {{ m.impostoHipotetico | brl }}. O imposto das vendas inclui a parcela retida na fonte, sem descontá-la duas vezes.</p>
+              <p>O IR hipotético aplica a alíquota de cada ativo ao lucro positivo acumulado desde a compra, inclusive antes deste ano. Não simula isenção, compensação de prejuízos nem custos de venda futuros. Não é imposto já pago e pode diferir do imposto efetivo. Confira a apuração fiscal.</p>
+            </details>
+          }
+        }
+      </section>
       }
 
       @if (folha() === 'filtro') {
@@ -387,20 +395,27 @@ function periodoInicial(): PeriodoId {
     .leitura-financeira { margin-top: 12px; font-size: 13px; line-height: 1.5; color: var(--cor-texto-medio); }
     .leitura-financeira summary { cursor: pointer; color: var(--cor-acao-forte); font-weight: 600; padding: 6px 0; }
     .leitura-financeira p { margin: 6px 0; }
+    .secao-etiqueta { display: block; color: var(--cor-texto-suave); font-size: 10px; font-weight: 700; letter-spacing: .08em; }
+    .posicoes-cabecalho { margin-bottom: 16px; }
+    .posicoes-cabecalho h2 { margin: 3px 0 0; font-size: 18px; }
+    .posicoes-contagem { color: var(--cor-texto-suave); font-size: 12px; }
     .busca-movel { margin-bottom: 14px; }
     .busca-movel label { display: block; font-size: 13px; margin-bottom: 6px; }
-    .busca-movel input { width: 100%; min-height: 44px; margin-bottom: 8px; }
-    .busca-movel .btn { min-height: 44px; }
+    .busca-movel-controles { display: flex; gap: 8px; }
+    .busca-movel input { flex: 1; min-width: 0; min-height: 44px; }
+    .busca-movel .btn { flex: none; min-height: 44px; }
+    .aviso-historico { color: var(--cor-alerta); line-height: 1.4; }
     .ordenar-coluna { display: inline-flex; align-items: center; gap: 4px; border: 0; padding: 4px 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
     .ordenar-coluna:focus-visible, .leitura-financeira summary:focus-visible { outline: 2px solid var(--cor-acao-forte); outline-offset: 3px; }
-    /* Ordem de leitura: Patrimônio (foto) → Desempenho (período) → Ativos/Classes (foto) → Execução */
-    .topo-carteira { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; margin-bottom: 24px; align-items: start; }
+    /* Resumo → ordens → posições e alocação → meta anual. */
+    .topo-carteira { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; margin-bottom: 16px; align-items: stretch; }
     .patrimonio { margin: 0; }
     .patrimonio .valor { font-size: 32px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    .patrimonio .faixa span, .faixa-clara span { white-space: normal; overflow: visible; line-height: 1.3; }
     .patrimonio .faixa small, .resultado small { margin-left: 4px; font-weight: 500; opacity: 0.8; }
     .desempenho { margin: 0; }
     .desempenho-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-    .desempenho-topo h2 { margin: 0; font-size: 15px; font-weight: 600; }
+    .desempenho-topo h2 { margin: 3px 0 0; font-size: 17px; font-weight: 600; }
     .resultado { display: flex; flex-direction: column; gap: 2px; }
     .resultado b { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
     .rotulo-suave { font-size: 12px; font-weight: 500; color: var(--cor-texto-suave); }
@@ -410,12 +425,15 @@ function periodoInicial(): PeriodoId {
     .graficos[open] summary { margin-bottom: 8px; }
     .legenda-lista { margin: 0 0 4px; font-size: 12px; color: var(--cor-texto-suave); }
     .classes app-alocacao { display: block; margin-bottom: 16px; }
-    .execucao-carteira { margin-top: 24px; }
+    .execucao-carteira { margin: 0 0 20px; }
+    .execucao-carteira:empty { display: none; }
+    .meta-anual { margin-top: 24px; }
     @media (max-width: 860px) {
       .topo-carteira { grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 16px; }
       .so-desktop-bloco { display: none; }
       .desempenho-topo { flex-direction: column; align-items: stretch; }
-      .execucao-carteira { margin-top: 16px; }
+      .execucao-carteira { margin: 0 0 16px; }
+      .meta-anual { margin-top: 20px; }
     }
   `,
 })
