@@ -27,12 +27,10 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
       </div>
     </header>
 
-    <div class="lab-contexto">
-      <strong>Um espaço para experimentar</strong>
-      <span>Cenários são virtuais e não alteram sua carteira real.</span>
-      <details><summary>Como ler os resultados</summary><p>As rentabilidades consideram variação de preço e não incluem proventos. Os resultados são brutos de imposto. Backtests usam dados históricos e não garantem resultados futuros.</p></details>
+    <div class="lab-navegacao">
+      <app-segmentos rotulo="Mostrar" [opcoes]="visoes" [(valor)]="visao" />
+      <button class="btn btn-primario lab-criar so-movel" type="button" (click)="visao() === 'cenarios' ? abrirCenario() : novaEstrategia()" [attr.aria-label]="visao() === 'cenarios' ? 'Criar cenário' : 'Criar estratégia'">＋ Criar</button>
     </div>
-    <app-segmentos rotulo="Mostrar" [opcoes]="visoes" [(valor)]="visao" />
 
     @if (visao() === 'cenarios') {
       <app-estado [carregando]="cenarios.isLoading() && !cenarios.value()" [erro]="cenarios.error()" />
@@ -69,6 +67,7 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
                 @if (c.pendentes && c.promovido) { <div class="pequeno aprox" style="margin: 8px 0 0">{{ c.pendentes | plural: 'ordem' : 'ordens' }} para o próximo pregão</div> }
               </article>
             } @empty { <div class="sem-nada">Nenhum cenário disponível.</div> }
+            <details class="lab-informacoes"><summary>Sobre os resultados</summary><p>Cenários são virtuais e não alteram a carteira real. As rentabilidades consideram variação de preço, não incluem proventos e são brutas de imposto. Backtests usam dados históricos e não garantem resultados futuros.</p></details>
           </section>
           <app-execucao-card class="execucao-lab" />
         } @else {
@@ -103,6 +102,7 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
           </section>
         }
       }
+      <details class="lab-informacoes"><summary>Sobre os resultados</summary><p>Cenários são virtuais e não alteram a carteira real. As rentabilidades consideram variação de preço, não incluem proventos e são brutas de imposto. Backtests usam dados históricos e não garantem resultados futuros.</p></details>
       </div>
     }
 
@@ -208,13 +208,13 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
     }
   `,
   styles: `
-    .lab-contexto { flex: none; margin-bottom: 14px; padding: 14px 16px; border: 1px solid var(--cor-borda); border-radius: 14px; background: var(--cor-vidro); line-height: 1.45; }
-    .lab-contexto strong, .lab-contexto span { display: block; }
-    .lab-contexto span, .lab-contexto p { color: var(--cor-texto-medio); font-size: 13px; }
-    .lab-contexto details { margin-top: 6px; font-size: 13px; }
-    .lab-contexto summary { cursor: pointer; color: var(--cor-acao-forte); font-weight: 600; }
-    .lab-contexto summary:focus-visible { outline: 2px solid var(--cor-acao-forte); outline-offset: 3px; }
-    .lab-contexto p { margin: 6px 0 0; }
+    .lab-navegacao { display: flex; flex: none; gap: 8px; align-items: stretch; margin-bottom: 12px; }
+    .lab-navegacao app-segmentos { flex: 1; min-width: 0; margin: 0; }
+    .lab-criar { flex: none; min-height: 44px; padding: 0 12px; white-space: nowrap; }
+    .lab-informacoes { padding: 12px 4px; color: var(--cor-texto-medio); font-size: 13px; line-height: 1.5; }
+    .lab-informacoes summary { cursor: pointer; color: var(--cor-acao-forte); font-weight: 600; }
+    .lab-informacoes summary:focus-visible { outline: 2px solid var(--cor-acao-forte); outline-offset: 3px; }
+    .lab-informacoes p { margin: 6px 0 0; }
     :host { display:flex; flex-direction:column; min-width:0; }
     .filtros-estr { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 12px; }
     .filtros-estr .campo { flex: 1 1 220px; margin: 0; }
@@ -409,7 +409,6 @@ export class LaboratorioPage {
         this.visao() === 'cenarios' && (this.cenarios.value() ?? []).some((c) => c.arquivada)
           ? [{ rotulo: this.verArquivados() ? 'Esconder arquivados' : 'Mostrar arquivados', fn: () => this.verArquivados.set(!this.verArquivados()) }]
           : [],
-      principal: () => (this.visao() === 'cenarios' ? { rotulo: 'Cenário', fn: () => this.abrirCenario() } : { rotulo: 'Estratégia', fn: () => this.novaEstrategia() }),
     });
     // Quando os tipos chegam da API, o formulário começa com os parâmetros padrão do tipo escolhido
     effect(() => {

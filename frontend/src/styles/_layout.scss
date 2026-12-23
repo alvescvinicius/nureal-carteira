@@ -136,11 +136,13 @@ dialog.paleta { width: min(620px, calc(100vw - 32px)); margin: 12vh auto auto; p
   .topo-movel .ano-movel { width: auto; padding: 6px 30px 6px 12px; font-size: 16px; font-weight: 600; border-radius: 999px; background-position: right 10px center; }
 
   .navegacao-movel { display: flex; align-items: stretch; justify-content: space-around; min-width: 0; height: 100%; flex: 1; gap: 2px; }
-  .navegacao-movel a { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 44px; padding: 0 7px; border-bottom: 2px solid transparent; color: var(--cor-texto-medio); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+  .navegacao-movel a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 44px; padding: 1px 3px 0; border-bottom: 2px solid transparent; color: var(--cor-texto-medio); font-size: 10px; line-height: 1.1; font-weight: 600; text-decoration: none; white-space: nowrap; }
+  .navegacao-movel a svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .navegacao-movel a.ativo { color: var(--cor-acao-forte); border-bottom-color: var(--cor-acao); }
   .navegacao-movel a:focus-visible, .menu-topo:focus-visible { outline: 2px solid var(--cor-acao-forte); outline-offset: -3px; border-radius: 8px; }
   .navegacao-movel .selo-contagem { min-width: 16px; height: 16px; padding: 0 3px; }
-  .topo-movel .menu-topo { display: grid; place-items: center; flex: none; width: 44px; height: 44px; }
+  .topo-movel .menu-topo, .topo-movel .olho-topo { display: grid; place-items: center; flex: none; width: 44px; height: 44px; }
+  .topo-movel .olho-topo[aria-pressed='true'] { color: var(--cor-acao-forte); }
   .contexto-movel { display: flex; align-items: center; flex: none; min-width: 0; min-height: 40px; gap: 8px; margin: -4px 0 8px; }
   .contexto-movel strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
   .contexto-movel .btn-voltar { flex: none; margin: 0; }
