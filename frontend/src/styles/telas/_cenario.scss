@@ -29,8 +29,8 @@
 .cenario-ir-lista{display:flex;justify-content:space-between;align-items:center;width:100%;padding:13px 4px;color:var(--cor-texto-medio);background:none;border:0;border-top:1px solid var(--cor-borda);text-align:left}
 .cenario-overview{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(320px,.92fr);gap:12px;align-items:start;min-width:0}
 .cenario-overview-main{display:grid;gap:9px;min-width:0}
-.cenario-performance{position:relative;overflow:hidden;display:grid;gap:11px;min-width:0;padding:16px;border:1px solid var(--cor-borda-forte);border-radius:18px;background:radial-gradient(34rem 16rem at 100% 0,rgba(var(--verde-rgb),.11),transparent 60%),linear-gradient(145deg,#131715,#0e100f)}
-.cenario-performance::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,var(--nureal-verde) 0 70%,var(--nureal-amarelo) 70%)}
+.cenario-performance{position:relative;overflow:hidden;display:grid;gap:11px;min-width:0;padding:16px;border:1px solid var(--cor-borda-forte);border-radius:var(--raio-cartao);background:var(--fundo-destaque)}
+.cenario-performance::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:var(--faixa-marca)}
 .cenario-performance-top{display:flex;align-items:center;justify-content:space-between;gap:14px;min-width:0}
 .cenario-performance-top>div{display:grid;gap:3px;min-width:0}
 .cenario-kicker{font-size:10px;color:var(--cor-texto-suave);font-weight:700;letter-spacing:.11em;text-transform:uppercase}
@@ -46,7 +46,7 @@ app-segmentos.cenario-periodo .segmentos button{min-height:34px;font-size:11px}
 .cenario-performance .cenario-grafico app-grafico{display:block;height:100%}
 .cenario-performance-foot{display:flex;justify-content:space-between;gap:8px;color:var(--cor-texto-suave);font-size:10px}
 .cenario-modulos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0}
-.modulo-card{position:relative;display:flex;align-items:center;gap:10px;min-width:0;min-height:84px;padding:12px;text-align:left;color:inherit;background:linear-gradient(145deg,var(--cor-superficie),#101211);border:1px solid var(--cor-borda);border-radius:15px;transition:border-color .16s ease,background .16s ease,transform .16s ease}
+.modulo-card{position:relative;display:flex;align-items:center;gap:10px;min-width:0;min-height:84px;padding:12px;text-align:left;color:inherit;background:var(--fundo-cartao);border:1px solid var(--cor-borda);border-radius:var(--raio-cartao);transition:border-color .16s ease,background .16s ease,transform .16s ease}
 .modulo-card:hover{border-color:var(--cor-borda-hover);background:var(--cor-vidro-forte)}
 .modulo-card:active{transform:scale(.985)}
 .modulo-icon{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:11px;color:var(--cor-acao-forte);background:var(--cor-acao-suave);border:1px solid rgba(var(--verde-rgb),.2);font-size:16px}
@@ -174,7 +174,7 @@ app-segmentos.cenario-periodo .segmentos button{min-height:34px;font-size:11px}
 @media(prefers-reduced-motion:reduce){.cenario-overview .modulo-card{transition:none}}
 
 /* Otimizador: painel único por etapa para usar a altura do viewport. */
-.bt-step-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;flex:none;padding:4px;border:1px solid var(--cor-borda);border-radius:15px;background:linear-gradient(135deg,#121513,#0c0e0d)}
+.bt-step-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;flex:none;padding:4px;border:1px solid var(--cor-borda);border-radius:15px;background:var(--fundo-cartao)}
 .bt-step-nav button{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:46px;padding:6px 8px;border:1px solid transparent;border-radius:11px;background:transparent;color:var(--cor-texto-suave);font:inherit;font-size:12px;font-weight:650;white-space:nowrap;transition:background .18s ease,border-color .18s ease,color .18s ease}
 .bt-step-nav button>span{color:var(--cor-texto-apagado);font-size:10px;font-variant-numeric:tabular-nums}
 .bt-step-nav button.ativo{color:var(--cor-texto);background:rgba(var(--verde-rgb),.11);border-color:rgba(var(--verde-rgb),.28);box-shadow:inset 0 0 18px rgba(var(--verde-rgb),.045)}
@@ -199,7 +199,7 @@ app-segmentos.cenario-periodo .segmentos button{min-height:34px;font-size:11px}
 @keyframes bt-step-enter{from{opacity:.78;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:600px){
   .bt-contexto-fixo{gap:5px;padding:0 0 6px}
-  .bt-contexto-fixo>.placar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:7px 9px;border-radius:14px;background:linear-gradient(120deg,#111412,#0c120e)}
+  .bt-contexto-fixo>.placar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:7px 9px;border-radius:14px;background:var(--fundo-destaque)}
   .bt-contexto-fixo>.placar>div{display:grid;gap:2px;min-width:0}
   .bt-contexto-fixo>.placar span{font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .bt-contexto-fixo>.placar strong{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}

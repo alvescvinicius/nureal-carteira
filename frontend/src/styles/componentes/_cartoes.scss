@@ -2,7 +2,7 @@
 
 /* ---------- Cartões e grades ---------- */
 .card {
-  background: var(--cor-vidro); border: 1px solid var(--cor-vidro-borda); border-radius: var(--raio); box-shadow: var(--sombra);
+  background: var(--fundo-cartao); border: 1px solid var(--borda-cartao); border-radius: var(--raio-cartao); box-shadow: var(--sombra-cartao);
   padding: 20px 22px; margin-bottom: 18px;
 }
 .card > h2:first-child, .card > h3:first-child { margin-top: 0; }
@@ -45,12 +45,13 @@ details.card.recolhivel[open] > summary { margin-bottom: 14px; }
 @include coluna-unica { .grid.principal { grid-template-columns: minmax(0, 1fr); } }
 
 /* Destaque da tela: um número principal e uma faixa de números de apoio */
-.destaque { margin-bottom: 12px; padding: 18px; border-radius: 20px; background: var(--gradiente-escuro); color: var(--cor-sobre-escuro); box-shadow: var(--sombra-elevada);
+.destaque { position: relative; overflow: hidden; margin-bottom: 12px; padding: 18px; border: 1px solid var(--cor-borda-forte); border-radius: var(--raio-cartao); background: var(--fundo-destaque); color: var(--cor-sobre-escuro); box-shadow: var(--sombra-cartao);
   .rotulo { font-size: 13px; color: var(--cor-sobre-escuro-suave); }
   .valor { margin: 2px 0; font-size: 32px; font-weight: 700; letter-spacing: -0.035em; line-height: 1.15; font-variant-numeric: tabular-nums; }
   .variacao { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; .suave { font-weight: 400; } span + .suave { margin-left: 4px; } }
   .suave { color: var(--cor-sobre-escuro-suave); }
   .pos { color: var(--cor-positivo-sobre-escuro); } .neg { color: var(--cor-negativo-sobre-escuro); } }
+.destaque::before { content: ''; position: absolute; inset: 0 0 auto; height: 3px; background: var(--faixa-marca); }
 .destaque .faixa { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--cor-sobre-escuro-borda); }
 .faixa { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px;
   > div { min-width: 0; }
@@ -59,7 +60,7 @@ details.card.recolhivel[open] > summary { margin-bottom: 14px; }
 .destaque .faixa span { color: var(--cor-sobre-escuro-suave); }
 
 @include celular {
-  .card { padding: 16px; margin-bottom: 12px; border-radius: 18px; }
+  .card { padding: 16px; margin-bottom: 12px; border-radius: var(--raio-cartao); }
   .grid { gap: 10px; margin-bottom: 12px; }
   .grid.kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   section.grid.kpis > .card.kpi:first-child { grid-column: 1 / -1; }

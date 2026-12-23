@@ -16,6 +16,8 @@ Build de produção: `npm run build` (saída em `dist/`).
 ## Visual (sistema de design)
 
 - **Cores, tipo, espaço, raio e sombra** ficam em `src/styles/_tokens.scss`. Use sempre as variáveis `--cor-*` e as escalas; não escreva cores soltas (`#…`, `rgba(…)`) nos componentes.
+- **Superfícies da interface**: `--fundo-cartao`, `--fundo-item`, `--fundo-destaque` e `--faixa-marca` definem o acabamento usado na aplicação. `--borda-cartao`, `--raio-cartao`, `--raio-item`, `--raio-controle`, `--altura-toque` e `--sombra-cartao` controlam as peças compartilhadas. Para mudar o padrão visual, altere os tokens; evite sobrescrever essas propriedades por tela sem necessidade funcional.
+- A rota **`/ui`**, disponível em desenvolvimento, reúne amostras dos tokens e dos componentes para revisão nos tamanhos de celular, tablet e desktop. Relatórios HTML de impressão têm estilos próprios e devem ser revisados separadamente.
 - **Pontos de quebra**: `src/styles/_midia.scss`. Use `@include celular { … }` em vez de `@media` solto.
 - **Estilos globais** por peça: `src/styles/componentes/` (botões, listas, avisos, abas, painéis…), moldura em `src/styles/_layout.scss`. O `src/styles.scss` só junta tudo, na ordem certa.
 - **Gráficos**: as cores vêm dos tokens `--grafico-*`, lidas por `src/app/core/tema.ts`.

@@ -2,7 +2,7 @@
 .marca { display: flex; align-items: center; gap: 12px; color: var(--cor-texto); }
 .marca:hover { text-decoration: none; }
 .wordmark { display: inline-flex; flex-direction: column; gap: 5px; line-height: 1; }
-.wordmark b { font-size: 24px; font-weight: 700; letter-spacing: -0.045em; color: var(--nureal-preto); }
+.wordmark b { font-size: 24px; font-weight: 700; letter-spacing: -0.045em; color: var(--cor-texto); }
 .quadrados { display: inline-flex; gap: 4px; }
 .quadrados i { width: 9px; height: 9px; border-radius: 2.5px; background: var(--nureal-verde); }
 .quadrados i + i { background: var(--nureal-amarelo); }

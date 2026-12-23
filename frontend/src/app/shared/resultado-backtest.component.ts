@@ -319,8 +319,8 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
     .cab-grafico { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
     .modo { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--cor-fundo); }
     .modo button { border: none; background: none; font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 6px; cursor: pointer; color: var(--cor-texto-suave); }
-    .modo button.ativo { background: var(--cor-superficie, #fff); color: inherit; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
-    .barra-relatorio { display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin: 0 0 6px; padding: 5px 9px; border: 1px solid var(--cor-borda, #e5e7eb); border-radius: 10px; }
+    .modo button.ativo { background: var(--cor-superficie); color: inherit; font-weight: 600; box-shadow: var(--sombra); }
+    .barra-relatorio { display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin: 0 0 6px; padding: 5px 9px; border: 1px solid var(--cor-borda); border-radius: 10px; }
     .resultado-relatorio-acoes { position:relative; }
     .resultado-relatorio-acoes summary { list-style:none; cursor:pointer; }
     .resultado-relatorio-acoes summary::-webkit-details-marker { display:none; }

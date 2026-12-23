@@ -82,7 +82,7 @@
   --cor-fundo: #090a0a;
   --fundo-gradiente: radial-gradient(80rem 40rem at 50% -18rem, rgba(22, 155, 43, .075), transparent 68%), #090a0a;
 
-  /* Cartões: brancos e sólidos, com borda fina (os nomes "vidro" ficaram do tema anterior) */
+  /* Superfícies do sistema visual: referência compartilhada por telas e componentes. */
   --cor-vidro: #121414; /* cartões */
   --cor-vidro-forte: rgba(18, 20, 20, .94); /* painéis */
   --cor-vidro-borda: #292d2b;
@@ -101,6 +101,11 @@
   --cor-superficie: #151817; /* campos, botões, chips */
   --cor-superficie-solida: #121414; /* cabeçalhos fixos */
   --cor-superficie-suave: #0e1010;
+  --cor-superficie-elevada: #171a18;
+  --cor-superficie-pressionada: #1c211e;
+  --cor-superficie-destaque: #131715;
+  --cor-superficie-destaque-fim: #0e100f;
+  --cor-superficie-total: #0d3d1d;
   --cor-hover: rgba(255, 255, 255, .055);
   --cor-hover-linha: #1a1e1c;
   --cor-trilho: #101212;
@@ -139,6 +144,19 @@
   --cor-foco-forte: rgba(var(--verde-rgb), 0.34);
   --cor-destaque: var(--amarelo-400); /* segunda cor da marca */
   --cor-selecao: rgba(var(--amarelo-rgb), 0.45);
+
+  /* Acabamentos e medidas usados por cartões, listas, indicadores e ações. */
+  --fundo-cartao: linear-gradient(145deg, var(--cor-superficie), var(--cor-superficie-suave));
+  --fundo-destaque: radial-gradient(34rem 16rem at 100% 0, rgba(var(--verde-rgb), .11), transparent 60%), linear-gradient(145deg, var(--cor-superficie-destaque), var(--cor-superficie-destaque-fim));
+  --fundo-item: linear-gradient(145deg, var(--cor-superficie-elevada), var(--cor-superficie-suave));
+  --faixa-marca: linear-gradient(90deg, var(--nureal-verde) 0 70%, var(--nureal-amarelo) 70%);
+  --borda-cartao: var(--cor-borda);
+  --raio-cartao: 16px;
+  --raio-item: 14px;
+  --raio-controle: 12px;
+  --altura-toque: 44px;
+  --sombra-cartao: 0 8px 24px rgba(var(--preto-rgb), .12);
+  --cor-indicador-ok: #3ddc5a;
 
   /* Resultado e estado */
   --cor-positivo: #44c85a;
@@ -216,6 +234,8 @@
   --grafico-positivo: #169b2b;
   --grafico-negativo: #dc2626;
   --grafico-atual: #e0a800; /* valor em uso hoje */
+  --grafico-area-inicio: rgba(var(--verde-rgb), .22);
+  --grafico-area-fim: rgba(var(--verde-rgb), 0);
   --grafico-compra-borda: #065f46;
   --grafico-venda-borda: #7f1d1d;
   --grafico-texto: #929b95;

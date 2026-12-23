@@ -234,7 +234,7 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
     .atalho-cenario { flex: 0 0 auto; min-height: 36px; padding: 8px 12px; border: 1px solid var(--cor-borda-forte); border-radius: 999px; background: var(--cor-superficie); color: var(--cor-texto); font-size: 12px; font-weight: 600; text-decoration: none; }
     .atalho-cenario:active { transform: scale(.97); }
     .cenario.melhor { box-shadow: 0 0 0 2px var(--cor-positivo); }
-    .selo { position: absolute; top: -9px; right: 14px; padding: 1px 8px; border-radius: 999px; background: var(--cor-positivo); color: #fff; font-size: 11px; font-weight: 600; }
+    .selo { position: absolute; top: -9px; right: 14px; padding: 1px 8px; border-radius: 999px; background: var(--cor-positivo); color: var(--cor-sobre-acao); font-size: 11px; font-weight: 600; }
     .bt { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--cor-borda); display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-variant-numeric: tabular-nums; }
     .bt > span { font-size: 12px; color: var(--cor-texto-suave); }
     .bt > b { font-size: 16px; }

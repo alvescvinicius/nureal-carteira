@@ -189,7 +189,7 @@ export interface CombinacaoEscolhida {
     .estrategia-opcao.selecionada { border-color: var(--cor-acao); background: var(--cor-recomendado-fundo); }
     .estrategia-opcao.bloqueada { opacity: .55; }
     .estrategia-opcao:focus-visible,.selecao-titulo:focus-visible { outline:2px solid var(--cor-acao); outline-offset:2px; }
-    .selecao-marca { display:grid; flex:none; place-items:center; width:21px; height:21px; border:1.5px solid var(--cor-borda); border-radius:6px; color:#fff; font-size:14px; font-weight:800; }
+    .selecao-marca { display:grid; flex:none; place-items:center; width:21px; height:21px; border:1.5px solid var(--cor-borda); border-radius:6px; color:var(--cor-sobre-acao); font-size:14px; font-weight:800; }
     .estrategia-opcao.selecionada .selecao-marca { border-color:var(--cor-acao); background:var(--cor-acao); }
     .estrategia-dados { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
     .estrategia-nome { display: flex; align-items: baseline; gap: 6px; min-width: 0; }

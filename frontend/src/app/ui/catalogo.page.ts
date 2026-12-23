@@ -25,6 +25,15 @@ interface Exemplo { ticker: string; nome: string; tipo: string; qtd: number; val
       </div>
     </ui-cartao>
 
+    <ui-cartao titulo="Superfícies da aplicação">
+      <div class="superficies">
+        <div><span class="superficie-cartao"></span><code>--fundo-cartao</code></div>
+        <div><span class="superficie-item"></span><code>--fundo-item</code></div>
+        <div><span class="superficie-destaque"></span><code>--fundo-destaque</code></div>
+        <div><span class="superficie-marca"></span><code>--faixa-marca</code></div>
+      </div>
+    </ui-cartao>
+
     <ui-cartao titulo="Tipo">
       @for (t of tipos; track t) { <p [style.font-size]="'var(' + t + ')'" style="margin: 0 0 4px">{{ t }} · Patrimônio R$ 47.290,00</p> }
     </ui-cartao>
@@ -113,6 +122,13 @@ interface Exemplo { ticker: string; nome: string; tipo: string; qtd: number; val
     .amostras { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--espaco-2); }
     .amostra { display: flex; align-items: center; gap: var(--espaco-2); font-size: var(--texto-12); }
     .amostra span { width: 28px; height: 28px; flex: none; border-radius: var(--raio-p); border: 1px solid var(--cor-borda); }
+    .superficies { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--espaco-3); }
+    .superficies > div { display: grid; gap: var(--espaco-2); font-size: var(--texto-12); }
+    .superficies span { height: 64px; border: 1px solid var(--borda-cartao); border-radius: var(--raio-cartao); }
+    .superficie-cartao { background: var(--fundo-cartao); }
+    .superficie-item { background: var(--fundo-item); }
+    .superficie-destaque { background: var(--fundo-destaque); }
+    .superficie-marca { background: var(--faixa-marca); }
     .icones { display: flex; flex-wrap: wrap; gap: var(--espaco-1); }
     .aviso:last-of-type { margin-bottom: var(--espaco-3); }
   `,

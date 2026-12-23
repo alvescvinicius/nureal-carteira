@@ -32,12 +32,12 @@ const etiquetaFinal: Plugin<'line'> = {
     ctx.beginPath();
     ctx.roundRect(x, y, w, 22, 6);
     ctx.fill();
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = token('--cor-sobre-acao');
     ctx.textBaseline = 'middle';
     ctx.fillText(texto, x + 7, y + 11);
     ctx.beginPath();
     ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = token('--cor-sobre-acao');
     ctx.fill();
     ctx.lineWidth = 2.5;
     ctx.strokeStyle = token('--nureal-verde');
@@ -51,10 +51,10 @@ const etiquetaFinal: Plugin<'line'> = {
   selector: 'app-evolucao-patrimonio',
   styles: `
     .decomposicao { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 4px 0 12px; }
-    .decomposicao div { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--cinza-50); min-width: 0; }
-    .decomposicao span { font-size: 11px; color: var(--cinza-600); text-transform: uppercase; letter-spacing: .04em; }
+    .decomposicao div { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--cor-borda); border-radius: var(--raio-controle); background: var(--cor-superficie-suave); min-width: 0; }
+    .decomposicao span { font-size: 11px; color: var(--cor-texto-suave); text-transform: uppercase; letter-spacing: .04em; }
     .decomposicao b { font-size: 14px; white-space: nowrap; }
-    .decomposicao small { font-size: 11px; color: var(--cinza-600); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .decomposicao small { font-size: 11px; color: var(--cor-texto-suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     @media (max-width: 860px) { .decomposicao { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   `,
   imports: [GraficoComponent, ...FORMATOS],
@@ -145,8 +145,8 @@ export class EvolucaoPatrimonioComponent {
               const area = ctx.chart.chartArea;
               if (!area) return 'transparent';
               const g = ctx.chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
-              g.addColorStop(0, 'rgba(22, 155, 43, 0.22)');
-              g.addColorStop(1, 'rgba(22, 155, 43, 0)');
+              g.addColorStop(0, token('--grafico-area-inicio'));
+              g.addColorStop(1, token('--grafico-area-fim'));
               return g;
             },
           },
