@@ -23,10 +23,10 @@ type Coluna = keyof PosicaoPeriodo;
 
 const CHAVE_PERIODO = 'carteira-periodo';
 const CHAVE_ABA = 'carteira-aba';
-type AbaCarteira = 'carteira' | 'rentabilidade';
+type AbaCarteira = 'carteira' | 'ativos' | 'classes' | 'rentabilidade';
 function abaInicial(): AbaCarteira {
   const a = new URLSearchParams(location.search).get('aba') ?? localStorage.getItem(CHAVE_ABA);
-  return a === 'rentabilidade' ? 'rentabilidade' : 'carteira';
+  return a === 'rentabilidade' || a === 'classes' || a === 'ativos' ? a : 'carteira';
 }
 const IDS_PERIODO: PeriodoId[] = ['mes', 'mes_anterior', '3m', 'ano', 'total'];
 const LEGENDA_PERIODO: Record<PeriodoId, string> = { mes: 'no mês', mes_anterior: 'no mês anterior', '3m': 'em 3 meses', ano: 'no ano', total: 'desde o início' };
@@ -65,10 +65,10 @@ function periodoInicial(): PeriodoId {
     <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
 
     @if (res.value(); as r) {
-      <div class="barra-abas">
-        <nav class="abas-linha" role="tablist">
+      <div class="barra-abas barra-carteira">
+        <nav class="abas-linha" aria-label="Visões da carteira">
           @for (a of abas; track a.id) {
-            <button type="button" role="tab" [class.ativa]="aba() === a.id" [attr.aria-selected]="aba() === a.id" (click)="trocarAba(a.id)">{{ a.rotulo }}</button>
+            <button type="button" [class.ativa]="aba() === a.id" [attr.aria-pressed]="aba() === a.id" (click)="trocarAba(a.id)">{{ a.rotulo }}</button>
           }
         </nav>
       </div>
@@ -77,6 +77,7 @@ function periodoInicial(): PeriodoId {
         <!-- Rentabilidade: por período, mês a mês e ano a ano, por ativo -->
         <app-rentabilidade serie="real" />
       } @else {
+      @if (aba() === 'carteira') {
       <div class="topo-carteira">
         <!-- 1. Patrimônio: foto de hoje, não muda com o período -->
         @if (foto(); as f) {
@@ -127,11 +128,11 @@ function periodoInicial(): PeriodoId {
 
       <!-- Ordens pendentes ficam próximas do resumo, antes das posições. -->
       <app-execucao-card class="execucao-carteira" />
+      }
 
       <!-- 3. Alocação e ativos: foto de hoje (só a coluna Resultado segue o período) -->
-      <app-segmentos class="so-movel" rotulo="Mostrar" [opcoes]="visoes" [(valor)]="visao" />
-
-      <section class="card painel posicoes" [class.oculto-movel]="visao() !== 'ativos'">
+      @if (aba() === 'ativos') {
+      <section class="card painel posicoes">
         <div class="posicoes-cabecalho so-movel">
           <div><span class="secao-etiqueta">SUA CARTEIRA</span><h2>Posições hoje</h2></div>
           <span class="posicoes-contagem">{{ linhas().length | plural: 'ativo' : 'ativos' }}</span>
@@ -260,15 +261,16 @@ function periodoInicial(): PeriodoId {
             @if (filtrando()) { <button class="btn" type="button" (click)="limparFiltro()">Limpar filtro</button> } @else { <a class="btn btn-primario" routerLink="/importar">Importar da B3</a> }</div>
         }
       </section>
+      }
 
 
-      @if (porClasse().length) {
-        <section class="card painel classes" [class.oculto-movel]="visao() !== 'classes'">
+      @if (aba() === 'classes' && porClasse().length) {
+        <section class="card painel classes">
           @if (alocacao().length) { <app-alocacao [classes]="alocacao()" [marcada]="classeMarcada()" (escolher)="filtrarClasse($event)" /> }
           <ul class="lista-classes so-movel">
             @for (c of porClasse(); track c.tipo) {
               <li>
-                <button class="btn-linha" type="button" (click)="tipo.set(c.tipo); visao.set('ativos')">
+                <button class="btn-linha" type="button" (click)="filtrarClasse(c.tipo)">
                   <span class="badge t-{{ c.tipo }}">{{ nomeTipo[c.tipo] }}</span>
                   <span class="pequeno suave">{{ c.ativos | plural: 'ativo' : 'ativos' }}</span>
                   <span class="num">{{ c.mercado | brl }}</span>
@@ -309,11 +311,12 @@ function periodoInicial(): PeriodoId {
           </table></div>
         </section>
       }
-      @if (visao() === 'classes' && tipo() !== 'TODOS') {
-        <section class="card sem-nada so-movel">Mostrando só {{ resumoFiltro() }}.<br /><button class="btn" type="button" (click)="limparFiltro()">Ver todas as classes</button></section>
+      @if (aba() === 'classes' && !porClasse().length) {
+        <section class="card sem-nada">{{ tipo() !== 'TODOS' ? 'Uma classe está selecionada.' : 'Nenhuma classe disponível.' }}<br />@if (tipo() !== 'TODOS') { <button class="btn" type="button" (click)="limparFiltro()">Ver todas as classes</button> }</section>
       }
 
       <!-- Meta anual fica depois das informações do dia e da carteira. -->
+      @if (aba() === 'carteira') {
       <section class="card meta-anual" aria-labelledby="titulo-meta-anual">
         <div class="meta-cabecalho"><div><span class="meta-etiqueta">ACOMPANHAMENTO ANUAL</span><h2 id="titulo-meta-anual">Meta operacional · {{ anoAtual }}</h2></div><span class="meta-alvo">Meta líquida: 24%</span></div>
         <p class="suave pequeno">Resultado de preço de ações, FIIs, ETFs e BDRs. Proventos e rendimento de CDI ficam fora.</p>
@@ -339,6 +342,7 @@ function periodoInicial(): PeriodoId {
         }
       </section>
       }
+      }
 
       @if (folha() === 'filtro') {
         <app-folha titulo="Filtrar ativos" (fechar)="folha.set(null)">
@@ -351,7 +355,7 @@ function periodoInicial(): PeriodoId {
             @for (c of ordensMovel; track c.k) { <button class="chip" type="button" [class.ativo]="ordem().col === c.k" (click)="ordem.set({ col: c.k, dir: c.k === 'ticker' ? 1 : -1 })">{{ c.t }}</button> }
           </div></div>
           <label class="check" style="margin-top: 14px"><input type="checkbox" [checked]="encerradas()" (change)="alternarEncerradas(!encerradas())" /> Mostrar posições encerradas</label>
-          <div rodape class="acoes"><button class="btn" type="button" (click)="limparFiltro()">Limpar</button><button class="btn btn-primario" type="button" (click)="folha.set(null); visao.set('ativos')">Ver {{ linhas().length | plural: 'ativo' : 'ativos' }}</button></div>
+          <div rodape class="acoes"><button class="btn" type="button" (click)="limparFiltro()">Limpar</button><button class="btn btn-primario" type="button" (click)="folha.set(null); trocarAba('ativos')">Ver {{ linhas().length | plural: 'ativo' : 'ativos' }}</button></div>
         </app-folha>
       }
       @if (folha() === 'removidos') {
@@ -380,6 +384,9 @@ function periodoInicial(): PeriodoId {
     }
   `,
   styles: `
+    .barra-carteira { position: sticky; top: var(--topo); z-index: 21; background: var(--cor-superficie-solida); }
+    .barra-carteira .abas-linha { flex: 1; }
+    .barra-carteira button:focus-visible { outline: 2px solid var(--cor-acao-forte); outline-offset: -3px; }
     .meta-anual { border-top: 3px solid var(--cor-acao); }
     .meta-cabecalho { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; }
     .meta-cabecalho h2 { margin: 3px 0 0; font-size: 19px; }
@@ -429,6 +436,9 @@ function periodoInicial(): PeriodoId {
     .execucao-carteira:empty { display: none; }
     .meta-anual { margin-top: 24px; }
     @media (max-width: 860px) {
+      .barra-carteira { top: calc(56px + env(safe-area-inset-top)); margin: -12px -14px 12px; padding: 0 14px; }
+      .barra-carteira .abas-linha { width: 100%; }
+      .barra-carteira .abas-linha button { flex: 1; min-width: 0; min-height: 44px; padding: 8px 4px; font-size: 12px; }
       .topo-carteira { grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 16px; }
       .so-desktop-bloco { display: none; }
       .desempenho-topo { flex-direction: column; align-items: stretch; }
@@ -493,7 +503,7 @@ export class CarteiraPage {
   protected readonly inicioPosicao = computed(() => this.linhas().length ? this.paginaPosicao() * this.tamanhoPosicao + 1 : 0);
   protected readonly fimPosicao = computed(() => Math.min((this.paginaPosicao() + 1) * this.tamanhoPosicao, this.linhas().length));
   /** Aba da Carteira: vem da URL (/carteira?aba=rentabilidade) ou da última escolha. */
-  protected readonly abas: Opcao<AbaCarteira>[] = [{ id: 'carteira', rotulo: 'Carteira' }, { id: 'rentabilidade', rotulo: 'Rentabilidade' }];
+  protected readonly abas: Opcao<AbaCarteira>[] = [{ id: 'carteira', rotulo: 'Carteira' }, { id: 'ativos', rotulo: 'Ativos' }, { id: 'classes', rotulo: 'Classes' }, { id: 'rentabilidade', rotulo: 'Rentabilidade' }];
   protected readonly aba = signal<AbaCarteira>(abaInicial());
   protected trocarAba(a: AbaCarteira) {
     this.aba.set(a);
@@ -525,8 +535,6 @@ export class CarteiraPage {
   protected readonly periodosCurtos: Opcao<PeriodoId>[] = [
     { id: 'mes', rotulo: 'Mês' }, { id: 'mes_anterior', rotulo: 'Anterior' }, { id: '3m', rotulo: '3M' }, { id: 'ano', rotulo: 'Ano' }, { id: 'total', rotulo: 'Tudo' },
   ];
-  protected readonly visoes: Opcao<'ativos' | 'classes'>[] = [{ id: 'ativos', rotulo: 'Ativos' }, { id: 'classes', rotulo: 'Classes' }];
-  protected readonly visao = signal<'ativos' | 'classes'>('ativos');
   /** Menu suspenso aberto: 'topo' ou o código do ativo da linha. */
   protected readonly popAberto = signal<string | null>(null);
   protected readonly folha = signal<'filtro' | 'removidos' | 'avisos' | 'numeros' | null>(null);
@@ -652,6 +660,7 @@ export class CarteiraPage {
   protected filtrarClasse(t: TipoAtivo) {
     this.tipo.set(this.tipo() === t ? 'TODOS' : t);
     this.paginaPosicao.set(0);
+    this.trocarAba('ativos');
   }
 
 

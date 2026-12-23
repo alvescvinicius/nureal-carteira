@@ -7,8 +7,8 @@
       <a class="marca" routerLink="/carteira" aria-label="Nureal · Carteira"><span class="logo">N<span class="quadrados"><i></i><i></i></span></span></a>
       <nav class="navegacao-movel" aria-label="Navegação principal">
         <a routerLink="/carteira" routerLinkActive="ativo" ariaCurrentWhenActive="page" (click)="aoTopo('/carteira')"><svg appIcone="carteira"></svg><span>Carteira</span></a>
-        <a routerLink="/ordens" routerLinkActive="ativo" ariaCurrentWhenActive="page" (click)="aoTopo('/ordens')" [attr.aria-label]="sinais.confirmadasNovas() ? 'Ordens, ' + sinais.confirmadasNovas() + ' novas' : 'Ordens'"><span class="com-selo"><svg appIcone="ordens"></svg>@if (sinais.confirmadasNovas(); as n) { <b class="selo-contagem">{{ n }}</b> }</span><span>Ordens</span></a>
         <a routerLink="/laboratorio" routerLinkActive="ativo" ariaCurrentWhenActive="page" (click)="aoTopo('/laboratorio')"><svg appIcone="laboratorio"></svg><span>Laboratório</span></a>
+        <a routerLink="/ordens" routerLinkActive="ativo" ariaCurrentWhenActive="page" (click)="aoTopo('/ordens')" [attr.aria-label]="sinais.confirmadasNovas() ? 'Ordens, ' + sinais.confirmadasNovas() + ' novas' : 'Ordens'"><span class="com-selo"><svg appIcone="ordens"></svg>@if (sinais.confirmadasNovas(); as n) { <b class="selo-contagem">{{ n }}</b> }</span><span>Ordens</span></a>
       </nav>
       @if (buscas.atual(); as busca) {
         <a class="busca-status" [routerLink]="['/laboratorio', busca.cenarioId, 'otimizador']" [attr.aria-label]="busca.pronta ? 'Busca concluída. Abrir resultado' : 'Busca em segundo plano. Abrir acompanhamento'" [title]="busca.progresso.fase">
