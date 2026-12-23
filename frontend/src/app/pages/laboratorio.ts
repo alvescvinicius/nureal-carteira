@@ -27,6 +27,11 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
       </div>
     </header>
 
+    <div class="lab-contexto">
+      <strong>Um espaço para experimentar</strong>
+      <span>Cenários são virtuais e não alteram sua carteira real.</span>
+      <details><summary>Como ler os resultados</summary><p>As rentabilidades consideram variação de preço e não incluem proventos. Os resultados são brutos de imposto. Backtests usam dados históricos e não garantem resultados futuros.</p></details>
+    </div>
     <app-segmentos rotulo="Mostrar" [opcoes]="visoes" [(valor)]="visao" />
 
     @if (visao() === 'cenarios') {
@@ -203,6 +208,13 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
     }
   `,
   styles: `
+    .lab-contexto { flex: none; margin-bottom: 14px; padding: 14px 16px; border: 1px solid var(--cor-borda); border-radius: 14px; background: var(--cor-vidro); line-height: 1.45; }
+    .lab-contexto strong, .lab-contexto span { display: block; }
+    .lab-contexto span, .lab-contexto p { color: var(--cor-texto-medio); font-size: 13px; }
+    .lab-contexto details { margin-top: 6px; font-size: 13px; }
+    .lab-contexto summary { cursor: pointer; color: var(--cor-acao-forte); font-weight: 600; }
+    .lab-contexto summary:focus-visible { outline: 2px solid var(--cor-acao-forte); outline-offset: 3px; }
+    .lab-contexto p { margin: 6px 0 0; }
     :host { display:flex; flex-direction:column; min-width:0; }
     .filtros-estr { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 12px; }
     .filtros-estr .campo { flex: 1 1 220px; margin: 0; }

@@ -109,6 +109,11 @@ function periodoInicial(): PeriodoId {
             @if (m.missingHistory.length) {
               <p class="pequeno suave">Sem {{ m.missingHistory.length | plural: 'ativo' : 'ativos' }} que não têm histórico de cotação no período.</p>
             }
+            <details class="leitura-financeira">
+              <summary>Como interpretar estes valores</summary>
+              <p>O resultado considera a variação de preço e o lucro ou prejuízo realizado. Proventos são apresentados separadamente e não estão incluídos no resultado.</p>
+              <p>Os valores de renda fixa e Tesouro podem depender dos registros informados e não representar o saldo atualizado da instituição.</p>
+            </details>
           }
           <details class="graficos" [open]="graficosAbertos()" (toggle)="graficosAbertos.set($any($event.target).open)">
             <summary>Evolução do patrimônio</summary>
@@ -123,6 +128,11 @@ function periodoInicial(): PeriodoId {
       <app-segmentos class="so-movel" rotulo="Mostrar" [opcoes]="visoes" [(valor)]="visao" />
 
       <section class="card painel posicoes" [class.oculto-movel]="visao() !== 'ativos'">
+        <div class="busca-movel so-movel">
+          <label for="busca-ativo-movel">Buscar ativo</label>
+          <input id="busca-ativo-movel" type="search" placeholder="Código ou nome" [value]="filtro()" #buscaMovel (input)="buscarAtivo(buscaMovel.value)" />
+          <button class="btn" type="button" (click)="folha.set('filtro')">Filtros</button>
+        </div>
         <header class="painel-topo so-desktop">
           <div><h2>Posições hoje <span class="contagem">{{ linhas().length | plural: 'ativo' : 'ativos' }}</span></h2>
             <p class="pequeno suave">Quantidade, valor e peso são de hoje. Resultado, %, Realizado e Proventos: {{ legendaPeriodo() }}.</p>
@@ -157,8 +167,8 @@ function periodoInicial(): PeriodoId {
               <thead>
                 <tr>
                   @for (c of colunas; track c.k) {
-                    <th class="ordena" [class.num]="c.num" [class.ordenada]="ordem().col === c.k" (click)="ordenar(c.k)">
-                      <span>{{ c.t }}<svg [appIcone]="ordem().col !== c.k ? 'ordenar' : ordem().dir === 1 ? 'acima' : 'abaixo'" class="seta"></svg></span>
+                    <th class="ordena" [class.num]="c.num" [class.ordenada]="ordem().col === c.k" [attr.aria-sort]="ordem().col === c.k ? (ordem().dir === 1 ? 'ascending' : 'descending') : 'none'">
+                      <button type="button" class="ordenar-coluna" (click)="ordenar(c.k)">{{ c.t }}<svg [appIcone]="ordem().col !== c.k ? 'ordenar' : ordem().dir === 1 ? 'acima' : 'abaixo'" class="seta"></svg></button>
                     </th>
                   }
                   <th aria-label="Ações"></th>
@@ -337,6 +347,15 @@ function periodoInicial(): PeriodoId {
     }
   `,
   styles: `
+    .leitura-financeira { margin-top: 12px; font-size: 13px; line-height: 1.5; color: var(--cor-texto-medio); }
+    .leitura-financeira summary { cursor: pointer; color: var(--cor-acao-forte); font-weight: 600; padding: 6px 0; }
+    .leitura-financeira p { margin: 6px 0; }
+    .busca-movel { margin-bottom: 14px; }
+    .busca-movel label { display: block; font-size: 13px; margin-bottom: 6px; }
+    .busca-movel input { width: 100%; min-height: 44px; margin-bottom: 8px; }
+    .busca-movel .btn { min-height: 44px; }
+    .ordenar-coluna { display: inline-flex; align-items: center; gap: 4px; border: 0; padding: 4px 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+    .ordenar-coluna:focus-visible, .leitura-financeira summary:focus-visible { outline: 2px solid var(--cor-acao-forte); outline-offset: 3px; }
     /* Ordem de leitura: Patrimônio (foto) → Desempenho (período) → Ativos/Classes (foto) → Execução */
     .topo-carteira { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; margin-bottom: 24px; align-items: start; }
     .patrimonio { margin: 0; }
