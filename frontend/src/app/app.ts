@@ -34,7 +34,7 @@ export class App {
   protected readonly opcoes = computed(() => {
     const config = this.tela.config();
     const menu = config.menu?.() ?? [];
-    if (menu.some((a) => /atualizar/i.test(a.rotulo))) return menu;
+    if ([...menu, ...this.atalhos()].some((a) => /atualizar/i.test(a.rotulo))) return menu;
     return [{ rotulo: 'Atualizar dados', icone: 'atualizar' as const, detalhe: 'Atualização manual · sem gesto de puxar', fn: () => config.atualizar ? config.atualizar() : this.dados.recarregarTudo() }, ...menu];
   });
   protected readonly principal = computed(() => this.tela.config().principal?.() ?? null);
@@ -112,6 +112,11 @@ export class App {
     return this.menu.find((m) => u.startsWith(m.rota))?.rotulo ?? 'Nureal';
   });
   protected readonly foraDosAtalhos = computed(() => !this.menu.some((m) => m.atalho && this.url().startsWith(m.rota)));
+  /** As telas secundárias mantêm título e retorno sem aumentar a altura da navegação principal. */
+  protected readonly mostrarContextoMovel = computed(() => {
+    const rota = this.url().split('?')[0];
+    return !['/carteira', '/ordens', '/laboratorio'].includes(rota) || !!this.estadoDaTela();
+  });
   /** Telas de detalhe ganham um botão de voltar no topo (celular). */
   protected readonly voltarPara = computed(() => {
     if (this.tela.config().voltar) return null;

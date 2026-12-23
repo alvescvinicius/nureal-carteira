@@ -2,43 +2,22 @@
   <router-outlet />
 } @else {
   <div class="app" [class.menu-aberto]="menuAberto()" [class.tem-flutuante]="principal()">
-    <!-- Celular: barra no topo com a marca e o título da tela -->
+    <!-- Navegação principal compacta e fixa no celular. -->
     <header class="topo-movel">
-      @if (voltarDaTela(); as a) {
-        <button class="btn-voltar" type="button" [attr.aria-label]="a.rotulo" (click)="executar(a)">
-          <svg appIcone="voltar"></svg>
-        </button>
-      } @else if (voltarPara(); as v) {
-        <a class="btn-voltar" [routerLink]="v.rota" [attr.aria-label]="'Voltar para ' + v.rotulo">
-          <svg appIcone="voltar"></svg>
-        </a>
-      } @else {
-        <a class="marca" routerLink="/carteira" aria-label="Nureal · Carteira"><span class="logo">N<span class="quadrados"><i></i><i></i></span></span></a>
-      }
-      <span class="titulo-movel">{{ tituloAtual() }}</span>
-      @if (estadoDaTela(); as estado) { <span class="badge badge-estado" [class.badge-ok]="estado.salvo" [class.badge-aviso]="estado.salvo === false">{{ estado.texto }}</span> }
+      <a class="marca" routerLink="/carteira" aria-label="Nureal · Carteira"><span class="logo">N<span class="quadrados"><i></i><i></i></span></span></a>
+      <nav class="navegacao-movel" aria-label="Navegação principal">
+        <a routerLink="/carteira" routerLinkActive="ativo" ariaCurrentWhenActive="page" (click)="aoTopo('/carteira')">Carteira</a>
+        <a routerLink="/ordens" routerLinkActive="ativo" ariaCurrentWhenActive="page" (click)="aoTopo('/ordens')">Ordens@if (sinais.confirmadasNovas(); as n) { <span class="selo-contagem">{{ n }}</span> }</a>
+        <a routerLink="/laboratorio" routerLinkActive="ativo" ariaCurrentWhenActive="page" (click)="aoTopo('/laboratorio')" aria-label="Laboratório">Lab</a>
+      </nav>
       @if (buscas.atual(); as busca) {
-        <a class="busca-status" [routerLink]="['/laboratorio', busca.cenarioId, 'otimizador']" [attr.aria-label]="busca.pronta ? 'Busca concluída. Abrir resultado' : 'Busca em segundo plano. Abrir acompanhamento'" [title]="busca.progresso.fase + (busca.progresso.total ? ' · ' + busca.progresso.feitas + ' de ' + busca.progresso.total : '')">
+        <a class="busca-status" [routerLink]="['/laboratorio', busca.cenarioId, 'otimizador']" [attr.aria-label]="busca.pronta ? 'Busca concluída. Abrir resultado' : 'Busca em segundo plano. Abrir acompanhamento'" [title]="busca.progresso.fase">
           <span class="busca-status-icone" [class.concluida]="busca.pronta">{{ busca.pronta ? (busca.erro ? '!' : '✓') : '↗' }}</span>
-          <span class="busca-status-texto"><strong>{{ busca.pronta ? 'Busca concluída' : 'Busca ativa' }}</strong><small>{{ busca.progresso.fase }}@if (busca.progresso.total) { · {{ busca.progresso.feitas }}/{{ busca.progresso.total }} }</small></span>
         </a>
       }
-      <button class="btn-icone btn-busca-movel" type="button" aria-label="Buscar ativo, tela ou operação" title="Buscar" (click)="buscando.set(true)">
-        <svg appIcone="buscar"></svg>
+      <button class="btn-icone menu-topo" type="button" aria-label="Mais opções e navegação" aria-haspopup="dialog" (click)="opcoesAbertas.set(true)">
+        <svg appIcone="opcoes" class="pontos"></svg>
       </button>
-      <button class="btn-icone btn-olho" type="button" (click)="alternarValores()" [attr.aria-pressed]="ocultos()" [attr.aria-label]="ocultos() ? 'Mostrar valores' : 'Esconder valores'" [title]="ocultos() ? 'Mostrar valores' : 'Esconder valores (fica só o %)'">
-        <svg [appIcone]="ocultos() ? 'olho-fechado' : 'olho'"></svg>
-      </button>
-      @for (a of atalhos(); track a.rotulo) {
-        <button class="btn-icone" type="button" [attr.aria-label]="a.rotulo" [disabled]="a.desabilitada" (click)="executar(a)">
-          <svg [appIcone]="a.icone ?? 'mais'" [class.girando]="a.icone === 'atualizar' && a.desabilitada"></svg>
-        </button>
-      }
-      @if (opcoes().length) {
-        <button class="btn-icone" type="button" aria-label="Mais opções" aria-haspopup="dialog" (click)="opcoesAbertas.set(true)">
-          <svg appIcone="opcoes" class="pontos"></svg>
-        </button>
-      }
     </header>
     <div class="veu" (click)="menuAberto.set(false)"></div>
 
@@ -99,6 +78,17 @@
         <a class="avatar" routerLink="/conta" [title]="auth.estado()?.usuario ?? 'Minha conta'">{{ inicial() }}</a>
       </header>
       <main class="conteudo">
+        @if (mostrarContextoMovel()) {
+          <div class="contexto-movel">
+            @if (voltarDaTela(); as a) {
+              <button class="btn-voltar" type="button" [attr.aria-label]="a.rotulo" (click)="executar(a)"><svg appIcone="voltar"></svg></button>
+            } @else if (voltarPara(); as v) {
+              <a class="btn-voltar" [routerLink]="v.rota" [attr.aria-label]="'Voltar para ' + v.rotulo"><svg appIcone="voltar"></svg></a>
+            }
+            <strong>{{ tituloAtual() }}</strong>
+            @if (estadoDaTela(); as estado) { <span class="badge badge-estado" [class.badge-ok]="estado.salvo" [class.badge-aviso]="estado.salvo === false">{{ estado.texto }}</span> }
+          </div>
+        }
         @if (!buscas.atual()) { <app-sinais-faixa /> }
         <router-outlet />
       </main>
@@ -110,35 +100,32 @@
       </button>
     }
 
-    <!-- Celular: atalhos principais embaixo, ao alcance do polegar -->
-    <nav class="barra-inferior" aria-label="Atalhos">
-      <a routerLink="/carteira" routerLinkActive="ativo" (click)="aoTopo('/carteira')">
-        <svg appIcone="carteira"></svg>
-        <span>Carteira</span>
-      </a>
-      <a routerLink="/ordens" routerLinkActive="ativo" (click)="aoTopo('/ordens')" [attr.aria-label]="sinais.confirmadasNovas() ? 'Ordens, ' + sinais.confirmadasNovas() + ' novas' : null">
-        <span class="com-selo"><svg appIcone="ordens"></svg>@if (sinais.confirmadasNovas(); as n) { <b class="selo-contagem">{{ n }}</b> }</span>
-        <span>Ordens</span>
-      </a>
-      <a routerLink="/laboratorio" routerLinkActive="ativo" (click)="aoTopo('/laboratorio')">
-        <svg appIcone="laboratorio"></svg>
-        <span>Laboratório</span>
-      </a>
-      <a routerLink="/ir" routerLinkActive="ativo" (click)="aoTopo('/ir')">
-        <svg appIcone="recibo"></svg>
-        <span>IR</span>
-      </a>
-      <button type="button" [class.ativo]="menuAberto() || foraDosAtalhos()" (click)="menuAberto.set(!menuAberto())" [attr.aria-expanded]="menuAberto()">
-        <svg appIcone="menu"></svg>
-        <span>Mais</span>
-      </button>
-    </nav>
   </div>
 
   @if (buscando()) { <app-paleta (fechar)="buscando.set(false)" /> }
   @if (opcoesAbertas()) {
-    <app-folha [titulo]="tituloAtual()" (fechar)="opcoesAbertas.set(false)">
+    <app-folha titulo="Menu e ações" (fechar)="opcoesAbertas.set(false)">
+      <p class="menu-secao">Navegação</p>
       <ul class="menu-acoes">
+        @for (g of grupos; track g.rotulo) {
+          @for (item of g.itens; track item.rota) {
+            @if (item.rota !== '/carteira' && item.rota !== '/ordens' && item.rota !== '/laboratorio') {
+              <li><a [routerLink]="item.rota" (click)="opcoesAbertas.set(false)">{{ item.rotulo }}</a></li>
+            }
+          }
+        }
+      </ul>
+      <p class="menu-secao">Ferramentas</p>
+      <ul class="menu-acoes">
+        <li><button type="button" (click)="opcoesAbertas.set(false); buscando.set(true)">Buscar ativo, tela ou operação</button></li>
+        <li><button type="button" (click)="alternarValores()">{{ ocultos() ? 'Mostrar valores' : 'Esconder valores' }}</button></li>
+        @if (auth.estado()?.usuario) { <li><button type="button" (click)="opcoesAbertas.set(false); sair()">Sair da conta</button></li> }
+      </ul>
+      <p class="menu-secao">{{ tituloAtual() }} · ações</p>
+      <ul class="menu-acoes">
+        @for (a of atalhos(); track a.rotulo) {
+          <li><button type="button" [disabled]="a.desabilitada" (click)="executar(a)">{{ a.rotulo }}</button></li>
+        }
         @for (a of opcoes(); track a.rotulo) {
           <li><button type="button" [class.perigo]="a.perigo" [disabled]="a.desabilitada" (click)="executar(a)">{{ a.rotulo }}@if (a.detalhe) { <small>{{ a.detalhe }}</small> }</button></li>
         }

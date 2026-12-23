@@ -69,8 +69,11 @@ kbd { display: inline-flex; align-items: center; padding: 2px 6px; border: 1px s
 .conteudo { padding: 28px 32px 56px; max-width: 1440px; width: 100%; min-width: 0; }
 
 /* Barra do topo, véu e barra inferior só existem no celular */
-.topo-movel, .veu, .barra-inferior { display: none; }
+.topo-movel, .veu, .contexto-movel { display: none; }
 .btn-busca-movel { display: none; }
+.menu-secao { margin: 18px 4px 4px; color: var(--cor-texto-suave); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.menu-acoes a { display: flex; align-items: center; min-height: 48px; padding: 10px 12px; border-radius: 12px; color: inherit; font-size: 16px; font-weight: 500; text-decoration: none; }
+.menu-acoes a:hover, .menu-acoes a:focus-visible { background: var(--cor-hover); }
 
 .page-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 22px; flex-wrap: wrap; }
 .page-header p { margin: 0; }
@@ -112,6 +115,7 @@ dialog.paleta { width: min(620px, calc(100vw - 32px)); margin: 12vh auto auto; p
   kbd { margin-right: 4px; } }
 
 @include celular {
+  :root { --barra-inferior: 0px; }
   .app { display: block; padding-bottom: calc(var(--barra-inferior) + env(safe-area-inset-bottom)); }
 
   /* Topo: marca + título, translúcido */
@@ -131,24 +135,15 @@ dialog.paleta { width: min(620px, calc(100vw - 32px)); margin: 12vh auto auto; p
     &:hover, &:active { color: var(--cor-acao-forte); background: var(--cor-hover); } }
   .topo-movel .ano-movel { width: auto; padding: 6px 30px 6px 12px; font-size: 16px; font-weight: 600; border-radius: 999px; background-position: right 10px center; }
 
-  /* Barra inferior com os atalhos principais */
-  .barra-inferior {
-    display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
-    height: calc(var(--barra-inferior) + env(safe-area-inset-bottom)); padding: 6px 6px env(safe-area-inset-bottom);
-    background: var(--cor-barra-vidro); backdrop-filter: var(--vidro-desfoque); -webkit-backdrop-filter: var(--vidro-desfoque);
-    border-top: 1px solid var(--cor-vidro-borda);
-  }
-  .barra-inferior a, .barra-inferior button {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-    font: inherit; font-size: 11px; font-weight: 500; color: var(--cor-texto-suave); background: none; border: none; cursor: pointer;
-    border-radius: 12px; padding: 0; text-decoration: none; min-width: 0;
-    svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-    span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-    &:hover { text-decoration: none; }
-    &:active { background: var(--cor-hover); }
-    &.ativo { color: var(--cor-acao-forte); font-weight: 650; }
-    &.ativo svg { stroke-width: 2.2; }
-  }
+  .navegacao-movel { display: flex; align-items: stretch; justify-content: space-around; min-width: 0; height: 100%; flex: 1; gap: 2px; }
+  .navegacao-movel a { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 44px; padding: 0 7px; border-bottom: 2px solid transparent; color: var(--cor-texto-medio); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+  .navegacao-movel a.ativo { color: var(--cor-acao-forte); border-bottom-color: var(--cor-acao); }
+  .navegacao-movel a:focus-visible, .menu-topo:focus-visible { outline: 2px solid var(--cor-acao-forte); outline-offset: -3px; border-radius: 8px; }
+  .navegacao-movel .selo-contagem { min-width: 16px; height: 16px; padding: 0 3px; }
+  .topo-movel .menu-topo { display: grid; place-items: center; flex: none; width: 44px; height: 44px; }
+  .contexto-movel { display: flex; align-items: center; flex: none; min-width: 0; min-height: 40px; gap: 8px; margin: -4px 0 8px; }
+  .contexto-movel strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+  .contexto-movel .btn-voltar { flex: none; margin: 0; }
 
   /* Menu completo: painel que sobe de baixo */
   .lateral {
@@ -201,7 +196,7 @@ dialog.paleta { width: min(620px, calc(100vw - 32px)); margin: 12vh auto auto; p
   .conteudo .lista-posicoes > li, .conteudo .lista-cenarios > li { border-color: var(--cor-borda); }
   .conteudo .card h2 { font-size: 15px; letter-spacing: -.015em; }
   .conteudo .card h3 { font-size: 13px; }
-  .conteudo > router-outlet + * { animation: tela-movel-entra 180ms ease-out both; }
+  .conteudo > router-outlet + * { animation: tela-movel-entra 180ms ease-out backwards; }
   /* o título já aparece na barra do topo */
   .page-header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .page-header { margin-bottom: 14px; align-items: flex-start; }

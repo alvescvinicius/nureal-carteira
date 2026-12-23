@@ -12,7 +12,7 @@ export interface ItemListaGenerica {
 @Component({
   selector: 'app-lista-generica',
   template: `
-      <section class="lista-generica" role="dialog" aria-modal="true" [attr.aria-label]="titulo()">
+      <section class="lista-generica" role="region" [attr.aria-label]="titulo()">
       <header class="lg-topo">
         <button type="button" class="btn" (click)="fechar.emit()">‹ Voltar</button>
         <div><h1>{{ titulo() }}</h1><span class="suave pequeno">{{ filtrados().length }} itens</span></div>
@@ -52,7 +52,7 @@ export interface ItemListaGenerica {
     .lg-itens li{display:flex;align-items:center;gap:5px;border-bottom:1px solid var(--cor-borda);padding:3px 0}.lg-seletor{display:grid;place-items:center;width:42px;min-height:48px;flex:none}
     .lg-item{border:0;background:none;text-align:left;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;flex:1;padding:7px 8px;min-width:0;min-height:48px;border-radius:10px;color:var(--cor-texto)}.lg-item:hover{background:var(--cor-hover)}.lg-item:focus-visible,.lg-seletor input:focus-visible{outline:2px solid var(--cor-acao-forte);outline-offset:2px}.lg-item>strong,.lg-item>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lg-item small{grid-column:1/-1;color:var(--cor-texto-suave);font-size:11px}.lg-item details{grid-column:1/-1}.lg-item details summary{font-size:10px;color:var(--cor-texto-apagado)}.lg-vazio{text-align:center;padding:24px;color:var(--cor-texto-suave)}
     .lg-lote,.lg-paginacao{display:flex;align-items:center;gap:8px;padding:8px 0;flex:none;flex-wrap:wrap;border-top:1px solid var(--cor-borda);background:var(--cor-fundo)}.lg-lote{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.lg-lote span,.lg-paginacao label{margin-right:auto;white-space:nowrap}.lg-paginacao select{padding:5px}.lg-paginacao>span{font-size:11px;color:var(--cor-texto-suave)}
-    @media(max-width:600px){.lista-generica{padding:max(10px,env(safe-area-inset-top)) 12px calc(10px + env(safe-area-inset-bottom));border:0}.lg-topo{gap:6px}.lg-topo>.btn{padding:7px 9px;min-height:44px}.lg-topo h1{font-size:1rem}.lg-controles{padding:8px 0 4px}.lg-paginacao{font-size:.8rem}.lg-paginacao>span{order:0;text-align:center}.lg-tamanho{display:none}.lg-paginacao>.btn{flex:1;justify-content:center;min-height:44px}.lg-item{padding:5px 6px}}
+    @media(max-width:860px){:host{inset:calc(56px + env(safe-area-inset-top)) 0 0;z-index:29;backdrop-filter:none}.lista-generica{height:100%;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border:0}.lg-topo{gap:6px}.lg-topo>.btn{padding:7px 9px;min-height:44px}.lg-topo h1{font-size:1rem}.lg-controles{padding:8px 0 4px}.lg-paginacao{font-size:.8rem}.lg-paginacao>span{order:0;text-align:center}.lg-tamanho{display:none}.lg-paginacao>.btn{flex:1;justify-content:center;min-height:44px}.lg-item{padding:5px 6px}}
   `],
 })
 export class ListaGenericaComponent {
