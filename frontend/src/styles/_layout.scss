@@ -69,7 +69,7 @@ kbd { display: inline-flex; align-items: center; padding: 2px 6px; border: 1px s
 .conteudo { padding: 28px 32px 56px; max-width: 1440px; width: 100%; min-width: 0; }
 
 /* Barra do topo, véu e barra inferior só existem no celular */
-.topo-movel, .veu, .contexto-movel { display: none; }
+.topo-movel, .veu { display: none; }
 .btn-busca-movel { display: none; }
 .menu-secao { margin: 18px 4px 4px; color: var(--cor-texto-suave); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .menu-acoes a { display: flex; align-items: center; min-height: 48px; padding: 10px 12px; border-radius: 12px; color: inherit; font-size: 16px; font-weight: 500; text-decoration: none; }
@@ -143,10 +143,6 @@ dialog.paleta { width: min(620px, calc(100vw - 32px)); margin: 12vh auto auto; p
   .navegacao-movel .selo-contagem { min-width: 16px; height: 16px; padding: 0 3px; }
   .topo-movel .menu-topo, .topo-movel .olho-topo { display: grid; place-items: center; flex: none; width: 44px; height: 44px; }
   .topo-movel .olho-topo[aria-pressed='true'] { color: var(--cor-acao-forte); }
-  .conteudo:has(.bt-result-panel:not([hidden])) > .contexto-movel { display: none; }
-  .contexto-movel { display: flex; align-items: center; flex: none; min-width: 0; min-height: 40px; gap: 8px; margin: -4px 0 8px; }
-  .contexto-movel strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
-  .contexto-movel .btn-voltar { flex: none; margin: 0; }
 
   /* Menu completo: painel que sobe de baixo */
   .lateral {

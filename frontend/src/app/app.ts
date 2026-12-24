@@ -39,7 +39,6 @@ export class App {
   });
   protected readonly principal = computed(() => this.tela.config().principal?.() ?? null);
   protected readonly voltarDaTela = computed(() => this.tela.config().voltar?.() ?? null);
-  protected readonly estadoDaTela = computed(() => this.tela.config().estado?.() ?? null);
   protected readonly opcoesAbertas = signal(false);
   /** Botão do olho: esconde os valores em R$ e deixa só os percentuais. */
   protected readonly ocultos = valoresOcultos;
@@ -112,12 +111,7 @@ export class App {
     return this.menu.find((m) => u.startsWith(m.rota))?.rotulo ?? 'Nureal';
   });
   protected readonly foraDosAtalhos = computed(() => !this.menu.some((m) => m.atalho && this.url().startsWith(m.rota)));
-  /** As telas secundárias mantêm título e retorno sem aumentar a altura da navegação principal. */
-  protected readonly mostrarContextoMovel = computed(() => {
-    const rota = this.url().split('?')[0];
-    return !['/carteira', '/ordens', '/laboratorio'].includes(rota) || !!this.estadoDaTela();
-  });
-  /** Telas de detalhe ganham um botão de voltar no topo (celular). */
+  /** Destino de retorno das telas de detalhe, disponível no menu. */
   protected readonly voltarPara = computed(() => {
     if (this.tela.config().voltar) return null;
     const u = this.url().split('?')[0];

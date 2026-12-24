@@ -36,6 +36,7 @@ export interface Sinais {
 }
 
 const CHAVE_VISTOS = 'sinais-vistos';
+const CHAVE_FAIXA_FECHADA = 'sinais-faixa-fechada';
 const assinatura = (s: Sinais) =>
   JSON.stringify([s.confirmados, s.previa].map((l) => l.map((x) => [x.cenarioId, x.estrategia, x.tipo, x.ticker, x.quantidade, x.valor]).sort()));
 
@@ -54,6 +55,7 @@ export class SinaisService {
   /** Quando a última conferência chegou (ms). */
   readonly conferidoEm = signal<number | null>(null);
   private readonly vistos = signal(localStorage.getItem(CHAVE_VISTOS) ?? '');
+  private readonly faixaFechada = signal(localStorage.getItem(CHAVE_FAIXA_FECHADA) ?? '');
   private ultimaConferencia = 0;
   private avisado = '';
 
@@ -62,6 +64,20 @@ export class SinaisService {
     const d = this.dados();
     return !!d && (d.confirmados.length > 0 || d.previa.length > 0) && assinatura(d) !== this.vistos();
   });
+
+  /** Fechar a faixa não marca as ordens como vistas. Novos sinais voltam a aparecer. */
+  readonly mostrarFaixa = computed(() => {
+    const d = this.dados();
+    return !!d && this.pendentes() && assinatura(d) !== this.faixaFechada();
+  });
+
+  fecharFaixa() {
+    const d = this.dados();
+    if (!d) return;
+    const a = assinatura(d);
+    localStorage.setItem(CHAVE_FAIXA_FECHADA, a);
+    this.faixaFechada.set(a);
+  }
 
   /** Selo do item Ordens na barra: confirmadas para o próximo pregão que a pessoa ainda não viu (a prévia não conta). */
   readonly confirmadasNovas = computed(() => {

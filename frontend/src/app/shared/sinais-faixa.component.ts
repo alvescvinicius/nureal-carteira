@@ -7,7 +7,8 @@ import { descreverSinal, SinaisService, SinalEstrategia } from '../core/sinais';
   selector: 'app-sinais-faixa',
   imports: [RouterLink],
   template: `
-    @if (sinais.pendentes() && sinais.dados(); as d) {
+    @if (sinais.mostrarFaixa() && sinais.dados(); as d) {
+      <div class="sinais-faixa-container">
       <details class="aviso aviso-alerta sinais-faixa">
         <summary><span class="resumo"><strong>Estratégias:</strong> {{ resumo() }}</span></summary>
         @if (d.confirmados.length) {
@@ -20,9 +21,15 @@ import { descreverSinal, SinaisService, SinalEstrategia } from '../core/sinais';
         }
         <div class="acoes"><a class="btn btn-mini" routerLink="/ordens" (click)="sinais.ciente()">Ver fila</a><button class="btn btn-mini" type="button" (click)="sinais.ciente()">Ciente</button></div>
       </details>
+      <button class="fechar-faixa" type="button" aria-label="Fechar aviso de estratégias" title="Fechar aviso" (click)="sinais.fecharFaixa()">×</button>
+      </div>
     }
   `,
   styles: `
+    .sinais-faixa-container { position: relative; }
+    .sinais-faixa { padding-right: 48px; }
+    .fechar-faixa { position: absolute; top: 4px; right: 4px; width: 40px; height: 40px; border: 0; border-radius: 8px; background: transparent; color: var(--cor-texto-suave); font-size: 24px; cursor: pointer; }
+    .fechar-faixa:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
     .sinais-faixa ul { margin: 4px 0 8px; padding-left: 18px; }
     .sinais-faixa li { margin: 2px 0; }
     .sinais-faixa small { color: var(--cor-texto-suave); }

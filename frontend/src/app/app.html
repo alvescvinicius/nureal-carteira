@@ -81,17 +81,6 @@
         <a class="avatar" routerLink="/conta" [title]="auth.estado()?.usuario ?? 'Minha conta'">{{ inicial() }}</a>
       </header>
       <main class="conteudo">
-        @if (mostrarContextoMovel()) {
-          <div class="contexto-movel">
-            @if (voltarDaTela(); as a) {
-              <button class="btn-voltar" type="button" [attr.aria-label]="a.rotulo" (click)="executar(a)"><svg appIcone="voltar"></svg></button>
-            } @else if (voltarPara(); as v) {
-              <a class="btn-voltar" [routerLink]="v.rota" [attr.aria-label]="'Voltar para ' + v.rotulo"><svg appIcone="voltar"></svg></a>
-            }
-            <strong>{{ tituloAtual() }}</strong>
-            @if (estadoDaTela(); as estado) { <span class="badge badge-estado" [class.badge-ok]="estado.salvo" [class.badge-aviso]="estado.salvo === false">{{ estado.texto }}</span> }
-          </div>
-        }
         @if (!buscas.atual()) { <app-sinais-faixa /> }
         <router-outlet />
       </main>
@@ -110,6 +99,8 @@
     <app-folha titulo="Menu e ações" (fechar)="opcoesAbertas.set(false)">
       <p class="menu-secao">Navegação</p>
       <ul class="menu-acoes">
+        @if (voltarDaTela(); as a) { <li><button type="button" (click)="opcoesAbertas.set(false); executar(a)">{{ a.rotulo }}</button></li> }
+        @else if (voltarPara(); as v) { <li><a [routerLink]="v.rota" (click)="opcoesAbertas.set(false)">Voltar para {{ v.rotulo }}</a></li> }
         @for (g of grupos; track g.rotulo) {
           @for (item of g.itens; track item.rota) {
             @if (item.rota !== '/carteira' && item.rota !== '/ordens' && item.rota !== '/laboratorio') {
