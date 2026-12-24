@@ -84,8 +84,9 @@ export interface CombinacaoEscolhida {
 
     @if (res(); as r) {
       <section class="combinador-resultados" aria-label="Resultados das combinações" [hidden]="painel() !== 'resultados'">
-      <div class="aviso aviso-info" style="margin-top: 12px">
-        <strong>Referência — manter a partida parada:</strong> {{ r.manter.rentabilidade | pct: true }}
+      <details class="aviso aviso-info comb-referencia" style="margin-top: 8px">
+        <summary><strong>Referência e detalhes da busca</strong> · manter {{ r.manter.rentabilidade | pct: true }} · CDI {{ r.cdi | pct: true }} @if (r.avisos.length) { · {{ r.avisos.length }} aviso(s) }</summary>
+        <div><strong>Referência — manter a partida parada:</strong> {{ r.manter.rentabilidade | pct: true }}
         de {{ r.inicio | dataBr }} a {{ r.fim | dataBr }} (escolha {{ r.manter.escolha | pct: true }}, prova {{ r.manter.prova | pct: true }}; maior queda {{ r.manter.drawdown | pct }}).
         CDI no período {{ r.cdi | pct: true }}.
         <div class="pequeno" style="margin-top: 4px">Resultados das combinações descontam IR mensal estimado; a referência “manter” não realiza vendas. Prejuízos fiscais anteriores começam zerados e o CDI do caixa fica bruto.</div>
@@ -96,7 +97,8 @@ export interface CombinacaoEscolhida {
           @if (r.combinacoesParaAjustar) { {{ r.combinacoesAjustadas }} de {{ r.combinacoesParaAjustar }} combinações com todos os parâmetros ajustados um a um. }
           A busca escolhe olhando só até {{ r.corte | dataBr }} (2/3 do período); o que vem depois é a prova, que ela não viu.</div>
         @for (a of r.avisos; track $index) { <div class="pequeno">• {{ a }}</div> }
-      </div>
+        </div>
+      </details>
 
       @if (r.recomendada; as m) {
         <div class="estr-card recomendada">
@@ -116,7 +118,7 @@ export interface CombinacaoEscolhida {
       } @else {
         <div class="aviso aviso-alerta" style="margin-top: 10px">Nenhuma combinação bateu o manter na escolha e na prova sem exceder a queda máxima de manter.
           @if (r.quantasBatem) { Algumas renderam mais no total, mas só numa das partes do período. }
-          Para esta partida e período, <strong>manter parado foi o melhor</strong>.</div>
+          Nenhuma das combinações testadas atendeu a todos esses critérios.</div>
       }
 
       <div class="comb-paginacao">
@@ -166,7 +168,7 @@ export interface CombinacaoEscolhida {
         "Vizinhos" = média com cada parâmetro um passo acima ou abaixo: muito abaixo do resultado = combinação sensível, que acertou por pouco.
         Uma combinação robusta rende pelo menos tanto quanto manter nas duas janelas, supera manter no período total e não tem queda máxima maior que manter. As robustas aparecem primeiro, ordenadas pelo resultado na prova; o retorno total desempata. A busca dos parâmetros é feita na janela de escolha. Com "valor mínimo e dias", as melhores combinações são refeitas com cada valor mínimo
         por operação (R$ 0 a R$ 2.000) e carência das vendas (0 a 30 dias); custo por operação e % do CDI do caixa não entram, porque são fatos da corretora. As fatias do cenário não entram na busca (todas dividem a carteira). "Usar" coloca a combinação na simulação
-        acima e abre "Aplicar ao cenário"; nada muda no cenário até você confirmar. Resultados só de preço, sem proventos e IR.
+        acima e abre "Aplicar ao cenário"; nada muda no cenário até você confirmar. Os resultados não incluem proventos; o IR mensal é estimado e o CDI do caixa fica bruto.
       </details>
       </section>
     }
@@ -198,6 +200,8 @@ export interface CombinacaoEscolhida {
     @media (max-width: 600px) { .lista-estrategias { grid-template-columns: 1fr; } .estrategia-opcao { min-height:46px; } .selecao-cab { gap:4px; } .selecao-acoes .btn { padding:4px 6px; font-size:10px; } }
     .bt-busca-opcoes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:4px}.bt-busca-opcoes label{display:flex;align-items:center;justify-content:flex-start;gap:6px;min-width:0;min-height:34px;padding:4px 7px;border:1px solid var(--cor-borda);border-radius:10px;font-size:11px;line-height:1.15;white-space:nowrap}.bt-busca-opcoes label span{min-width:0;overflow:hidden;text-overflow:ellipsis}.bt-busca-opcoes input{flex:none;width:16px;height:16px;margin:0}.bt-busca-opcoes small{color:var(--cor-texto-suave);font-size:10px}.bt-busca-executar.btn{display:flex;width:100%;height:44px;min-height:44px;max-height:44px;flex:none;margin:0;padding:0 12px;font-size:14px;line-height:1.1}
     .comb-paineis{display:grid;grid-template-columns:1fr 1fr;gap:3px;flex:none;padding:3px;border:1px solid var(--cor-borda);border-radius:11px;background:var(--cor-vidro)}.comb-paineis button{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:34px;padding:4px 8px;border:0;border-radius:8px;background:transparent;color:var(--cor-texto-suave);font:inherit;font-size:12px;font-weight:600}.comb-paineis button.ativo{background:var(--cor-superficie);color:var(--cor-texto)}.comb-paineis button span{color:var(--cor-acao-forte);font-size:10px}
+    .comb-referencia summary { cursor:pointer; line-height:1.4; }
+    .comb-referencia > div { margin-top:10px; }
     .combinador-resultados { flex:1 1 auto; min-height:0; overflow-x:hidden;overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y;-webkit-overflow-scrolling:touch; padding:0 2px 4px; }
     .combinador-resultados[hidden] { display:none!important; }
     .comb-candidatas-movel { list-style:none; margin:0; padding:0; }
@@ -269,13 +273,13 @@ export class CombinadorComponent {
   protected readonly inicioCandidatas = computed(() => this.melhoresFiltradas().length ? this.paginaCandidatas() * this.tamanhoCandidatas() + 1 : 0);
   protected readonly fimCandidatas = computed(() => Math.min((this.paginaCandidatas() + 1) * this.tamanhoCandidatas(), this.melhoresFiltradas().length));
 
-  private pedido = 0;
+  private ultimaBuscaComResultado: string | null = null;
   /**
    * O que define a busca, comparado pelo conteúdo: recarregar a tela (depois de uma gravação, cotação nova ou voltar à aba)
    * cria objetos novos com os mesmos valores, e isso não pode cancelar uma busca em andamento.
    */
   private readonly chaveBusca = computed(() => JSON.stringify([
-    this.config(), this.situacao(), this.escolhidas(), this.aplicarAosAtivos(), this.ajustarParametros(), this.ajustarCenario(),
+    this.cenarioId(), this.config(), this.situacao(), this.escolhidas(), this.atuais(), this.aplicarAosAtivos(), this.ajustarParametros(), this.ajustarCenario(),
   ]));
   constructor() {
     effect(() => {
@@ -287,10 +291,15 @@ export class CombinadorComponent {
           this.rodando.set(!busca.pronta);
           this.res.set(busca.resultado);
           this.erro.set(busca.erro);
-          this.painel.set(busca.resultado ? 'resultados' : 'estrategias');
+          if (busca.resultado && this.ultimaBuscaComResultado !== busca.id) {
+            this.ultimaBuscaComResultado = busca.id;
+            this.paginaCandidatas.set(0);
+            this.buscaCandidatas.set('');
+            this.painel.set('resultados');
+          }
         } else {
-          this.pedido++;
           this.res.set(null);
+          this.erro.set(null);
           this.rodando.set(false);
           this.andamento.set(null);
           this.painel.set('estrategias');

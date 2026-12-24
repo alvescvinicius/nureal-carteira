@@ -12,7 +12,13 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
   imports: [ExplicacaoComponent, ...FORMATOS],
   host: { '[class.tem-resultado]': '!!res()' },
   template: `
-    <section class="otimizador-controles" aria-label="Parâmetros da busca">
+    @if (res()) {
+      <nav class="ot-paineis" aria-label="Visualização da busca">
+        <button type="button" [class.ativo]="painel() === 'configuracao'" (click)="painel.set('configuracao')">Configuração</button>
+        <button type="button" [class.ativo]="painel() === 'resultados'" (click)="painel.set('resultados')">Resultados <span>{{ res()?.melhores?.length ?? 0 }}</span></button>
+      </nav>
+    }
+    <section class="otimizador-controles" aria-label="Parâmetros da busca" [hidden]="painel() === 'resultados' && !!res()">
     <div class="form-linha" style="align-items: flex-end">
       <div class="campo"><label for="ot-ativos">Ativos que a estratégia opera</label>
         <input id="ot-ativos" type="text" style="width: 220px; text-transform: uppercase" [value]="ativosTexto()" #oa (change)="ativosEditados.set(oa.value)" placeholder="WRLD11" /></div>
@@ -36,9 +42,10 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
     </section>
 
     @if (res(); as r) {
-      <section class="otimizador-resultados" aria-label="Resultados das estratégias">
-      <div class="aviso aviso-info" style="margin-top: 12px">
-        <strong>Referência — manter {{ r.ativos.join(' + ') }} parado:</strong> {{ r.manter.rentabilidade | pct: true }}
+      <section class="otimizador-resultados" aria-label="Resultados das estratégias" [hidden]="painel() !== 'resultados'">
+      <details class="aviso aviso-info ot-referencia" style="margin-top: 8px">
+        <summary><strong>Referência e detalhes da busca</strong> · manter {{ r.manter.rentabilidade | pct: true }} · CDI {{ r.cdi | pct: true }} @if (r.avisos.length) { · {{ r.avisos.length }} aviso(s) }</summary>
+        <div><strong>Referência — manter {{ r.ativos.join(' + ') }} parado:</strong> {{ r.manter.rentabilidade | pct: true }}
         de {{ r.inicio | dataBr }} a {{ r.fim | dataBr }} (1ª metade {{ r.manter.h1 | pct: true }}, 2ª metade {{ r.manter.h2 | pct: true }}; maior queda {{ r.manter.drawdown | pct }}).
         CDI no período {{ r.cdi | pct: true }}.
         <div class="pequeno" style="margin-top: 4px">Resultados das estratégias descontam IR mensal estimado; a referência “manter” não realiza vendas. Prejuízos fiscais anteriores começam zerados e o CDI do caixa fica bruto.</div>
@@ -46,7 +53,8 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
           <strong>{{ r.quantasRobustas }} bateram o manter nas duas metades</strong> do período (divididas em {{ r.meio | dataBr }}).
           @if (r.ajustes) { Cada tipo teve os parâmetros ajustados um a um em toda a faixa ({{ r.ajustes }} buscas), escolhendo pela 1ª metade; a 2ª é a prova. }</div>
         @for (a of r.avisos; track $index) { <div class="pequeno">• {{ a }}</div> }
-      </div>
+        </div>
+      </details>
 
       @if (r.recomendada; as m) {
         <div class="estr-card recomendada">
@@ -66,8 +74,8 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
         </div>
       } @else {
         <div class="aviso aviso-alerta" style="margin-top: 10px">Nenhuma combinação bateu o manter nas duas metades sem ultrapassar a queda máxima de manter.
-          @if (r.quantasBatem) { Algumas renderam mais no total, mas só por causa de uma das metades — sinal de sorte, não de regra que funcione. }
-          Para este ativo e período, <strong>manter parado foi o melhor</strong> entre as estratégias testadas.</div>
+          @if (r.quantasBatem) { Algumas renderam mais no total, mas só por causa de uma das metades — isso não atende aos critérios nas duas metades. }
+          Nenhuma das configurações testadas atendeu a todos esses critérios.</div>
       }
 
       <div class="ot-paginacao">
@@ -120,7 +128,13 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
     .otimizador-controles { display:flex; flex:1 1 auto; flex-direction:column; gap:7px; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
     .otimizador-controles .form-linha { flex:none; }
     .otimizador-resultados { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; padding:0 2px 5px; }
-    :host.tem-resultado .otimizador-controles { flex:0 1 40%; min-height:120px; }
+    .otimizador-controles[hidden], .otimizador-resultados[hidden] { display:none!important; }
+    .ot-paineis { display:grid; grid-template-columns:1fr 1fr; gap:3px; flex:none; padding:3px; border:1px solid var(--cor-borda); border-radius:11px; background:var(--cor-vidro); }
+    .ot-paineis button { min-height:40px; border:0; border-radius:8px; background:transparent; color:var(--cor-texto-suave); font:inherit; font-weight:600; }
+    .ot-paineis button.ativo { background:var(--cor-superficie); color:var(--cor-texto); }
+    .ot-paineis span { color:var(--cor-acao-forte); }
+    .ot-referencia summary { cursor:pointer; line-height:1.4; }
+    .ot-referencia > div { margin-top:10px; }
     .ot-candidatas-movel { list-style:none; margin:0; padding:0; }
     .ot-candidata { display:grid; gap:7px; padding:10px; margin:7px 0; border:1px solid var(--cor-borda); border-radius:13px; background:var(--cor-superficie); }
     .ot-candidata.robusta { border-color:var(--cor-acao); }
@@ -165,6 +179,8 @@ export class OtimizadorComponent {
   protected readonly ativosEditados = signal<string | null>(null);
   protected readonly ativosTexto = computed(() => this.ativosEditados() ?? this.ativosSugeridos().join(', '));
   protected readonly ativos = computed(() => this.ativosTexto().split(/[,;\s]+/).map((x) => x.trim().toUpperCase()).filter(Boolean));
+  protected readonly painel = signal<'configuracao' | 'resultados'>('configuracao');
+  private ultimaBuscaComResultado: string | null = null;
   protected readonly rodando = signal(false);
   protected readonly criando = signal(false);
   protected readonly erro = signal<string | null>(null);
@@ -180,7 +196,7 @@ export class OtimizadorComponent {
   protected readonly melhoresPagina = computed(() => this.melhoresFiltradas().slice(this.paginaCandidatas() * this.tamanhoCandidatas(), (this.paginaCandidatas() + 1) * this.tamanhoCandidatas()));
   protected readonly inicioCandidatas = computed(() => this.melhoresFiltradas().length ? this.paginaCandidatas() * this.tamanhoCandidatas() + 1 : 0);
   protected readonly fimCandidatas = computed(() => Math.min((this.paginaCandidatas() + 1) * this.tamanhoCandidatas(), this.melhoresFiltradas().length));
-  private readonly chaveBusca = computed(() => JSON.stringify([this.config(), this.situacao(), this.escolhidos(), this.ativos()]));
+  private readonly chaveBusca = computed(() => JSON.stringify([this.cenarioId(), this.config(), this.situacao(), this.escolhidos(), this.ativos()]));
 
   protected alternar(t: string) {
     this.escolhidos.update((l) => (l.includes(t) ? l.filter((x) => x !== t) : [...l, t]));
@@ -212,6 +228,14 @@ export class OtimizadorComponent {
         this.res.set(busca?.resultadoOtimizacao ?? null);
         this.erro.set(busca?.erro ?? null);
         this.rodando.set(!!busca && !busca.pronta);
+        if (busca?.resultadoOtimizacao && this.ultimaBuscaComResultado !== busca.id) {
+          this.ultimaBuscaComResultado = busca.id;
+          this.paginaCandidatas.set(0);
+          this.buscaCandidatas.set('');
+          this.painel.set('resultados');
+        } else if (!busca) {
+          this.painel.set('configuracao');
+        }
       });
     });
   }
