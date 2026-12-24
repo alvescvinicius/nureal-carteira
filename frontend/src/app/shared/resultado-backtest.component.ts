@@ -92,7 +92,7 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
             </div>
             @if (comEstrategias()) {
         <h3 style="margin-top: 16px">Por estratégia</h3>
-        <div class="tabela-wrap"><table>
+        <div class="tabela-wrap so-desktop"><table>
           <thead><tr><th>Estratégia</th><th class="num">Operações</th><th class="num">Lucro realizado</th><th>Ordens que ficariam para o próximo pregão</th></tr></thead>
           <tbody>
             @for (e of r.estrategias; track e.versaoId) {
@@ -105,6 +105,17 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
             }
           </tbody>
         </table></div>
+        <ul class="estrategias-resultado so-movel" aria-label="Resultado por estratégia">
+          @for (e of r.estrategias; track e.versaoId) {
+            <li><div class="estrategia-resultado-topo"><strong>@if (e.codigo) { <span class="codigo">{{ e.codigo }}</span> } {{ e.nome }}</strong><strong [class]="cls(e.lucroRealizado)">{{ e.lucroRealizado | brl: true }}</strong></div>
+              <div class="pequeno suave">{{ e.nomeTipo }} · {{ e.operacoes }} operações · {{ e.compras }} compras · {{ e.vendas }} vendas</div>
+              <div class="pequeno suave">Lucro realizado</div>
+              @if (e.pendentes.length) { <details class="pequeno"><summary>{{ e.pendentes.length | plural: 'ordem para o próximo pregão' : 'ordens para o próximo pregão' }}</summary>
+                @for (o of e.pendentes; track $index) { <div>@if (o.tipo === 'APORTE') { Aportar {{ o.valor | brl }} } @else { {{ o.tipo === 'COMPRA' ? 'Comprar' : 'Vender' }} {{ o.quantidade | qtd }} {{ o.ticker }} }</div> }
+              </details> }
+            </li>
+          } @empty { <li class="pequeno suave">Nenhuma estratégia nesta simulação.</li> }
+        </ul>
 
             }
           }
@@ -316,6 +327,11 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
     :host { display:flex; flex-direction:column; width:100%; min-width:0; min-height:0; overflow:hidden; }
     .resultado-painel-conteudo { flex:1 1 auto; min-width:0; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior-x:none; overscroll-behavior-y:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; padding:0 2px 8px; }
     .resultado-painel-conteudo > *:first-child { margin-top:0; }
+    .estrategias-resultado { list-style:none; padding:0; margin:0; }
+    .estrategias-resultado li { display:grid; gap:4px; padding:10px 0; border-bottom:1px solid var(--cor-borda); }
+    .estrategia-resultado-topo { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
+    .estrategia-resultado-topo > :first-child { min-width:0; overflow-wrap:anywhere; }
+    .estrategia-resultado-topo > :last-child { flex:none; font-variant-numeric:tabular-nums; }
     .cab-grafico { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
     .modo { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--cor-fundo); }
     .modo button { border: none; background: none; font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 6px; cursor: pointer; color: var(--cor-texto-suave); }

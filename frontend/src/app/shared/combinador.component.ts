@@ -104,7 +104,7 @@ export interface CombinacaoEscolhida {
           <div class="estr-topo">
             <div><span class="badge badge-ok">Recomendada</span> <strong>{{ nomes(m) }}</strong>
               @for (a of ajustes(m); track $index) { <div class="pequeno">{{ a }}</div> }</div>
-            <button class="btn btn-primario btn-mini" type="button" (click)="usar(m)">Usar neste cenário</button>
+            <button class="btn btn-primario btn-mini" type="button" (click)="usar(m)">Simular combinação</button>
           </div>
           <p class="pequeno" style="margin: 6px 0 0">
             Resultado <strong [class]="cls(m.rentabilidade)">{{ m.rentabilidade | pct: true }}</strong>
@@ -157,7 +157,7 @@ export interface CombinacaoEscolhida {
             <div class="comb-candidata-topo"><div><span class="badge">{{ paginaCandidatas() * tamanhoCandidatas() + i + 1 }}</span> <strong>{{ nomes(c) }}</strong></div><strong class="comb-candidata-retorno" [class]="cls(c.rentabilidade)">{{ c.rentabilidade | pct: true }}</strong></div>
             @for (a of ajustes(c); track $index) { <div class="pequeno suave">{{ a }}</div> }
             <div class="comb-candidata-metricas"><span>vs. manter <b [class]="cls(c.rentabilidade - r.manter.rentabilidade)">{{ pp(c.rentabilidade - r.manter.rentabilidade) }}</b></span><span>Prova <b [class]="cls(c.prova - r.manter.prova)">{{ c.prova | pct: true }}</b></span><span>Maior queda <b class="neg">{{ c.drawdown | pct }}</b></span><span>{{ c.operacoes }} operações</span></div>
-            <button class="btn btn-primario" type="button" (click)="usar(c)">Usar combinação</button>
+            <button class="btn btn-primario" type="button" (click)="usar(c)">Simular combinação</button>
           </li>
         } @empty { <li class="comb-candidata vazio">Nenhuma combinação corresponde à busca.</li> }
       </ul>
@@ -394,12 +394,13 @@ export class CombinadorComponent {
     const parametros: CombinacaoEscolhida['parametros'] = {};
     for (const v of c.versaoIds) {
       const e = es.find((x) => x.versaoId === v);
+      // A busca usa os parâmetros retornados para cada estratégia, não os ajustes locais do cenário.
       if (c.parametros[v]) parametros[v] = c.parametros[v];
-      else if (e?.ajustada) parametros[v] = e.parametros;
+      else if (e) parametros[v] = e.parametros;
     }
     this.escolher.emit({
       versaoIds: c.versaoIds, parametros,
-      ...(this.mudaCenario(c) ? { cenario: { valorMinimoOperacao: c.valorMinimo, carenciaVendaDias: c.carencia } } : {}),
+      cenario: { valorMinimoOperacao: c.valorMinimo, carenciaVendaDias: c.carencia },
     });
   }
 }

@@ -15,7 +15,7 @@ import { ParametrosComponent } from './parametros.component';
 import { ResultadoBacktestComponent } from './resultado-backtest.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
 import { VariacoesComponent } from './variacoes.component';
-import { FatiaComponent, FatiaForm, fatiaDoForm, formDaFatia } from './fatia.component';
+import { FatiaComponent, FatiaForm, fatiaDoForm, formDaFatia, SEM_FATIA } from './fatia.component';
 
 type Partida = 'CENARIO' | 'REAL' | 'CAPITAL';
 /** Janela da tela → período salvo (o cartão do cenário refaz o mesmo backtest). */
@@ -134,6 +134,8 @@ const ESPERA_MS = 800;
       <div class="titulo-lista">
         <h2>Resultado</h2><button class="btn btn-mini" type="button" (click)="simular()" [disabled]="rodando() || !config()">{{ rodando() ? 'Simulando…' : 'Reexecutar' }}</button>
       </div>
+      @if (velho()) { <div class="aviso aviso-info" role="status">Recalculando para a configuração escolhida. Os valores exibidos abaixo são da simulação anterior até a atualização terminar.</div> }
+      @if (rodando() && !r()) { <p role="status" class="pequeno suave">Simulando a configuração escolhida…</p> }
       @if (!config() && carregado()) { <p class="vazio">Ligue ao menos uma estratégia e confira a data e o capital.</p> }
       @if (erro(); as e) { <div class="aviso aviso-erro" style="margin-top: 10px">{{ e }}</div> }
       <app-resultado-backtest [r]="r()" [contexto]="contextoRelatorio()" />
@@ -870,9 +872,12 @@ export class BacktestComponent {
     this.ligadas.set([...c.versaoIds]);
     this.ajustes.set(Object.fromEntries(Object.entries(c.parametros).map(([v, p]) => [Number(v), p])));
     this.ajusteCenario.set(c.cenario ?? null);
+    // A busca compara estratégias sem fatias; reproduzir a mesma hipótese no backtest.
+    this.fatiasAjuste.set(Object.fromEntries(c.versaoIds.map(v => [v, { ...SEM_FATIA }])));
     this.editando.set(null);
-    if (this.temMudancas()) this.abrirAplicar();
-    else this.tela.avisar('Essa já é a combinação do cenário.');
+    this.etapaInteragida.set(true);
+    this.etapa.set('resultado');
+    this.tela.avisar('Combinação carregada para simulação, sem alterar o cenário.');
   }
   private async criarETrazer(d: { nome: string; tipo: string; parametros: Params }) {
     const criada = await this.lab.criarEstrategia({ nome: d.nome.trim(), tipo: d.tipo, parametros: d.parametros });
@@ -1067,14 +1072,14 @@ export class BacktestComponent {
     this.rodando.set(true);
     try {
       const r = await this.lab.backtest(c);
-      if (n !== this.pedido) return;
+      if (n !== this.pedido || assinatura !== this.assinatura()) return;
       this.erro.set(null);
       this.r.set(r);
       this.assinaturaDoResultado.set(assinatura);
       this.configDoResultado.set(c);
       this.guardarConfig(c);
     } catch (e) {
-      if (n !== this.pedido) return;
+      if (n !== this.pedido || assinatura !== this.assinatura()) return;
       this.erro.set(msgErro(e));
       this.r.set(null); // o resultado que estava na tela é de outra configuração
     } finally {
