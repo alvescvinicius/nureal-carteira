@@ -3,7 +3,6 @@ import { msgErro } from '../core/api.service';
 import { BuscasLaboratorioService } from '../core/buscas-laboratorio';
 import { CombinacaoTestada, ConfigBacktest, EstadoBusca, ResultadoCombinacao, resumoParametros, ROTULO_PAPEL_ESTRATEGIA, TipoEstrategia } from '../core/laboratorio';
 import { FORMATOS, sinalClasse } from '../core/formatos';
-import { completarSelecao } from './selecao-estrategias';
 
 /** Até quantas estratégias entram de uma vez (2^10 − 1 = 1.023 simulações); o servidor tem o mesmo limite. */
 const MAXIMO = 10;
@@ -42,19 +41,10 @@ export interface CombinacaoEscolhida {
     }
     @if (painel() === 'estrategias' || !res()) {
     <div class="comb-config">
-      <section class="seletor-estrategias" aria-labelledby="comb-titulo">
-        <div class="selecao-cab">
-          <div><h2 id="comb-titulo">Escolha as estratégias</h2><p>Selecione até {{ maximo }} para comparar.</p></div>
-          <strong class="selecao-contagem" aria-live="polite">{{ escolhidas().length }}/{{ maximo }}</strong>
-        </div>
-        <div class="selecao-ferramentas">
-          <input type="search" aria-label="Buscar estratégia" placeholder="Buscar pelo nome ou código" [value]="buscaEstrategias()" (input)="buscaEstrategias.set($any($event.target).value)" />
-          <button class="btn btn-mini" type="button" (click)="marcarTodas()" [disabled]="escolhidas().length >= maximo || !estrategias().length">Selecionar até {{ maximo }}</button>
-          <button class="btn btn-mini" type="button" (click)="limparSelecao()" [disabled]="!escolhidas().length">Limpar</button>
-        </div>
+      <section class="seletor-estrategias" aria-label="Selecionar estratégias">
         @if (escolhidas().length >= maximo) { <p class="selecao-limite" role="status">Limite atingido. Desmarque uma estratégia para escolher outra.</p> }
         <div class="lista-estrategias" role="group" aria-label="Estratégias incluídas na busca">
-          @for (e of estrategiasFiltradas(); track e.versaoId) {
+          @for (e of estrategias(); track e.versaoId) {
             <button class="estrategia-opcao" type="button" [class.selecionada]="escolhidas().includes(e.versaoId)"
               [disabled]="!escolhidas().includes(e.versaoId) && escolhidas().length >= maximo"
               [attr.aria-pressed]="escolhidas().includes(e.versaoId)" (click)="alternar(e.versaoId)">
@@ -62,7 +52,7 @@ export interface CombinacaoEscolhida {
               <span class="estrategia-dados"><span class="estrategia-nome"><span class="codigo">E{{ e.id }}</span><strong>{{ e.nome }}</strong></span>
                 <span class="estrategia-status">{{ rotuloPapel(e.papel) }} · {{ atuais().includes(e.versaoId) ? 'No cenário' : e.ativa ? 'Ativa' : 'Desativada' }}</span></span>
             </button>
-          } @empty { <p class="selecao-vazia">{{ estrategias().length ? 'Nenhuma estratégia encontrada.' : 'Nenhuma estratégia disponível.' }}</p> }
+          } @empty { <p class="selecao-vazia">Nenhuma estratégia disponível.</p> }
         </div>
       </section>
       <section class="comb-opcoes" aria-labelledby="comb-opcoes-titulo">
@@ -175,12 +165,8 @@ export interface CombinacaoEscolhida {
   styles: `
     :host { display:flex; flex-direction:column; flex:1 1 auto; min-height:0; overflow:hidden; gap:7px; }
     .comb-config { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; padding:2px 2px 16px; }
-    .selecao-cab h2,.comb-opcoes h2 { font-size:15px; margin:0; }
-    .selecao-cab p,.comb-acao p { margin:3px 0 0; color:var(--cor-texto-suave); font-size:12px; }
-    .selecao-contagem { flex:none; color:var(--cor-acao-forte); font-variant-numeric:tabular-nums; }
-    .selecao-ferramentas { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
-    .selecao-ferramentas input { flex:1 1 100%; min-width:0; min-height:44px; }
-    .selecao-ferramentas button { min-height:40px; }
+    .comb-opcoes h2 { font-size:15px; margin:0; }
+    .comb-acao p { margin:3px 0 0; color:var(--cor-texto-suave); font-size:12px; }
     .selecao-limite,.selecao-vazia { font-size:12px; color:var(--cor-texto-suave); margin:8px 0; }
     .comb-opcoes { display:grid; gap:8px; margin-top:18px; }
     .comb-opcoes label { display:flex; align-items:flex-start; gap:10px; padding:10px; border:1px solid var(--cor-borda); border-radius:var(--raio-item); cursor:pointer; }
@@ -265,11 +251,6 @@ export class CombinadorComponent {
     return [...cenario, ...ativas].slice(0, MAXIMO);
   });
   protected readonly combinacoes = computed(() => 2 ** this.escolhidas().length - 1);
-  protected readonly buscaEstrategias = signal('');
-  protected readonly estrategiasFiltradas = computed(() => {
-    const termo = this.buscaEstrategias().trim().toLocaleLowerCase('pt-BR');
-    return this.estrategias().filter(e => !termo || `e${e.id} ${e.nome} ${e.nomeTipo} ${this.rotuloPapel(e.papel)}`.toLocaleLowerCase('pt-BR').includes(termo));
-  });
   protected rotuloPapel(papel: TipoEstrategia['papel']) { return ROTULO_PAPEL_ESTRATEGIA[papel]; }
   protected readonly painel = signal<'estrategias' | 'resultados'>('estrategias');
   protected readonly aplicarAosAtivos = signal(true);
@@ -332,12 +313,6 @@ export class CombinadorComponent {
   }
   protected buscarCandidatas(v: string) { this.buscaCandidatas.set(v); this.paginaCandidatas.set(0); }
   protected mudarTamanho(v: string) { this.tamanhoCandidatas.set(Number(v) || 10); this.paginaCandidatas.set(0); }
-  protected marcarTodas() {
-    this.marcadas.set(completarSelecao(this.escolhidas(), this.estrategias().map((e) => e.versaoId), MAXIMO));
-  }
-  protected limparSelecao() {
-    this.marcadas.set([]);
-  }
   protected pp(x: number) {
     return `${x >= 0 ? '+' : ''}${(x * 100).toFixed(2).replace('.', ',')} p.p.`;
   }
