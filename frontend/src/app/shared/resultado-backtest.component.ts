@@ -16,20 +16,9 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
   imports: [FolhaComponent, PaginacaoComponent, GraficoComponent, EvolucaoAtivosComponent, ResultadoAtivosComponent, PrecosOperacoesComponent, ...FORMATOS],
   template: `
       @if (r(); as r) {
-        <p class="pequeno suave resultado-periodo" style="margin: 0 0 10px">{{ r.inicio | dataBr }} a {{ r.fim | dataBr }} · nada foi gravado
-          @if (r.avisos.length) { <button class="btn-link" type="button" (click)="verAvisos.set(true)">{{ r.avisos.length | plural: 'aviso' : 'avisos' }}</button> }</p>
-        <div class="barra-relatorio">
-          @if (verificacoes(); as v) { <button class="btn-link pequeno" type="button" (click)="verConferencia.set(true)" [class.neg]="v.falhas > 0">{{ v.falhas ? v.falhas + ' verificações para revisar' : 'Verificações automáticas ✓' }} · Ver detalhes</button> }
-          <details class="resultado-relatorio-acoes">
-            <summary class="btn btn-mini">Relatório</summary>
-            <div class="acoes">
-              <button class="btn btn-mini" type="button" (click)="abrirRelatorio()">Abrir / imprimir</button>
-              <button class="btn btn-mini" type="button" (click)="baixarRelatorio()">Baixar</button>
-              @if (podeCompartilhar) { <button class="btn btn-mini" type="button" (click)="compartilharRelatorio()">Compartilhar</button> }
-              @if (avisoRelatorio(); as a) { <span class="pequeno pos">{{ a }}</span> }
-            </div>
-          </details>
-        </div>
+        @if (verificacoes(); as v) { @if (v.falhas) {
+          <button class="btn-link pequeno neg aviso-verificacao" type="button" (click)="verConferencia.set(true)">{{ v.falhas }} verificações para revisar · Ver detalhes</button>
+        } }
         @if (verConferencia()) {
           <app-folha titulo="Conferência da simulação" (fechar)="verConferencia.set(false)">
             <p class="pequeno suave">Estas verificações comparam os dados da própria simulação; não comprovam os preços de mercado nem garantem resultados futuros.</p>
@@ -253,6 +242,20 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
         </div>
           }
           @case ('precisao') {
+        <p class="pequeno suave resultado-periodo" style="margin: 0 0 10px">{{ r.inicio | dataBr }} a {{ r.fim | dataBr }} · nada foi gravado
+          @if (r.avisos.length) { <button class="btn-link" type="button" (click)="verAvisos.set(true)">{{ r.avisos.length | plural: 'aviso' : 'avisos' }}</button> }</p>
+        <div class="barra-relatorio">
+          @if (verificacoes(); as v) { <button class="btn-link pequeno" type="button" (click)="verConferencia.set(true)" [class.neg]="v.falhas > 0">{{ v.falhas ? v.falhas + ' verificações para revisar' : 'Verificações automáticas ✓' }} · Ver detalhes</button> }
+          <details class="resultado-relatorio-acoes">
+            <summary class="btn btn-mini">Relatório</summary>
+            <div class="acoes">
+              <button class="btn btn-mini" type="button" (click)="abrirRelatorio()">Abrir / imprimir</button>
+              <button class="btn btn-mini" type="button" (click)="baixarRelatorio()">Baixar</button>
+              @if (podeCompartilhar) { <button class="btn btn-mini" type="button" (click)="compartilharRelatorio()">Compartilhar</button> }
+              @if (avisoRelatorio(); as a) { <span class="pequeno pos">{{ a }}</span> }
+            </div>
+          </details>
+        </div>
             @if (r.precisao; as pr) {
           <h3>Custos e limites da simulação</h3>
           <div class="tabela-wrap"><table>
@@ -339,6 +342,7 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
     :host { display:flex; flex-direction:column; width:100%; min-width:0; min-height:0; overflow:hidden; }
     .resultado-painel-conteudo { flex:1 1 auto; min-width:0; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior-x:none; overscroll-behavior-y:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; padding:0 2px 8px; }
     .resultado-painel-conteudo > *:first-child { margin-top:0; }
+    .aviso-verificacao { flex:none; align-self:flex-start; margin:0 0 5px; text-align:left; }
     .conferencia-lista { list-style:none; margin:0; padding:0; }
     .conferencia-lista li { padding:10px 0; border-bottom:1px solid var(--cor-borda); }
     .conferencia-lista p { margin:4px 0 0; color:var(--cor-texto-suave); font-size:12px; }
@@ -387,7 +391,9 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
       .barra-exportar .btn-mini { min-height:36px; }
       .operacoes-controles { gap:5px; margin:4px 0; }
       .operacoes-controles app-paginacao { margin-left:auto; }
-      .lista-operacoes > li { padding:0; }
+      .lista-operacoes > li { padding:0; margin:7px 0; border:1px solid var(--cor-borda); border-radius:var(--raio-item); background:var(--fundo-item); }
+      .lista-operacoes > li:last-child { border-bottom:1px solid var(--cor-borda); }
+      .lista-operacoes .item { padding:8px; }
       .lista-operacoes .item { min-height:52px; padding:7px 6px; gap:0 8px; }
       .lista-operacoes .item .t,.lista-operacoes .item .v { font-size:13px; }
       .lista-operacoes .item .s,.lista-operacoes .item .x { font-size:11px; }

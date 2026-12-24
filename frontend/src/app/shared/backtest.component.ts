@@ -63,6 +63,12 @@ const ESPERA_MS = 800;
   selector: 'app-backtest',
   imports: [FolhaComponent, SegmentosComponent, ResultadoBacktestComponent, ParametrosComponent, ExplicacaoComponent, VariacoesComponent, OtimizadorComponent, CombinadorComponent, FatiaComponent, ...FORMATOS],
   template: `
+    <nav class="bt-step-nav" aria-label="Etapas do otimizador">
+      <button type="button" [class.ativo]="etapa() === 'configuracao'" [attr.aria-current]="etapa() === 'configuracao' ? 'step' : null" aria-controls="bt-config-panel" (click)="alternarEtapa('configuracao')"><span>01</span>Configurar</button>
+      <button type="button" [class.ativo]="etapa() === 'busca'" [attr.aria-current]="etapa() === 'busca' ? 'step' : null" aria-controls="bt-busca-panel" (click)="alternarEtapa('busca')"><span>02</span>Busca</button>
+      <button type="button" [class.ativo]="etapa() === 'resultado'" [class.pronto]="!!r()" [attr.aria-current]="etapa() === 'resultado' ? 'step' : null" aria-controls="bt-resultado-panel" [disabled]="!r()" (click)="alternarEtapa('resultado')"><span>03</span>Resultado @if (r()) { <i>Pronto</i> }</button>
+    </nav>
+
     <section class="bt-contexto-fixo" aria-label="Contexto do backtest">
       <app-segmentos rotulo="Período" [opcoes]="janelas" [valor]="janela()" (valorChange)="escolherJanela($event)" />
       <div class="placar" aria-live="polite" [class.velho]="velho()" [hidden]="etapa() !== 'configuracao'">
@@ -75,19 +81,13 @@ const ESPERA_MS = 800;
       @if (r(); as x) { @if (etapa() === 'configuracao') { <p class="bt-contexto-resumo pequeno suave" [class.velho]="velho()">{{ x.inicio | dataBr }}–{{ x.fim | dataBr }} · {{ x.operacoes.length | plural: 'operação' : 'operações' }} · queda {{ x.comEstrategias.metricas?.drawdownMaximo | pct }}</p> } }
     </section>
 
-    <nav class="bt-step-nav" aria-label="Etapas do otimizador">
-      <button type="button" [class.ativo]="etapa() === 'configuracao'" [attr.aria-current]="etapa() === 'configuracao' ? 'step' : null" aria-controls="bt-config-panel" (click)="alternarEtapa('configuracao')"><span>01</span>Configurar</button>
-      <button type="button" [class.ativo]="etapa() === 'busca'" [attr.aria-current]="etapa() === 'busca' ? 'step' : null" aria-controls="bt-busca-panel" (click)="alternarEtapa('busca')"><span>02</span>Busca</button>
-      <button type="button" [class.ativo]="etapa() === 'resultado'" [class.pronto]="!!r()" [attr.aria-current]="etapa() === 'resultado' ? 'step' : null" aria-controls="bt-resultado-panel" [disabled]="!r()" (click)="alternarEtapa('resultado')"><span>03</span>Resultado @if (r()) { <i>Pronto</i> }</button>
-    </nav>
-
     <div class="bt-workspace">
     <section class="bt-workspace-panel bt-config-panel" id="bt-config-panel" role="region" aria-label="Configurar cenário" [hidden]="etapa() !== 'configuracao'" [attr.inert]="etapa() !== 'configuracao' ? '' : null">
     <div class="bt-montagem">
 
       <section class="card bt-resumo-estrategias">
         <div class="titulo-lista">
-          <h2>Estratégias <span class="pequeno suave">{{ ligadasCount() }} ativas · {{ cartoes().length }} disponíveis</span></h2>
+          <div><h2>Estratégias</h2><span class="pequeno suave">{{ ligadasCount() }} ativas · {{ cartoes().length }} disponíveis</span></div>
           <button class="btn btn-mini" type="button" (click)="estrategiasAbertas.set(true)">Lista</button>
           <button class="btn btn-mini" type="button" (click)="alternarAdicionar()">+ Adicionar</button>
         </div>
