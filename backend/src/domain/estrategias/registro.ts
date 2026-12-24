@@ -6,6 +6,8 @@
 import { DefinicaoEstrategia, Evidencia } from './tipos';
 import { buyAndHold } from './catalogo/buyAndHold';
 import { rebalanceamento } from './catalogo/rebalanceamento';
+import { compraEscalonada } from './catalogo/compraEscalonada';
+import { vendaEscalonadaPura } from './catalogo/vendaEscalonadaPura';
 import { compraEmQuedas } from './catalogo/compraEmQuedas';
 import { forcaDoMovimento } from './catalogo/forcaDoMovimento';
 import { vendaEscalonada } from './catalogo/vendaEscalonada';
@@ -26,7 +28,7 @@ import { momentoAcelerado } from './catalogo/momentoAcelerado';
 
 /** A ordem é a das telas. */
 export const ESTRATEGIAS: DefinicaoEstrategia<any>[] = [ // eslint-disable-line @typescript-eslint/no-explicit-any
-  buyAndHold, rebalanceamento, compraEmQuedas, forcaDoMovimento, vendaEscalonada, realizarAcimaCdi, seguirTendencia, aportes,
+  buyAndHold, rebalanceamento, compraEscalonada, vendaEscalonadaPura, compraEmQuedas, forcaDoMovimento, vendaEscalonada, realizarAcimaCdi, seguirTendencia, aportes,
   mediaMovel, momentoAbsoluto, rotacaoMomento, volatilidadeAlvo, ifrCurto, estacionarCaixa,
   tendenciaMeses, momentoDuplo, volCarteira, paridadeRisco, momentoAcelerado,
 ];
@@ -34,7 +36,7 @@ export const ESTRATEGIAS: DefinicaoEstrategia<any>[] = [ // eslint-disable-line 
 /** Papel principal para organizar regras e formar pares de entrada/saída no Laboratório. */
 export type PapelEstrategia = 'COMPRA' | 'VENDA' | 'COMPRA_E_VENDA' | 'GESTAO' | 'APORTE';
 const PAPEIS: Record<string, PapelEstrategia> = {
-  BUY_AND_HOLD: 'GESTAO', REBALANCEAMENTO: 'GESTAO', COMPRA_EM_QUEDAS: 'COMPRA',
+  BUY_AND_HOLD: 'GESTAO', REBALANCEAMENTO: 'GESTAO', COMPRA_ESCALONADA: 'COMPRA', VENDA_ESCALONADA_PURA: 'VENDA', COMPRA_EM_QUEDAS: 'COMPRA',
   FORCA_MOVIMENTO: 'COMPRA_E_VENDA', VENDA_ESCALONADA: 'COMPRA_E_VENDA', REALIZAR_ACIMA_CDI: 'VENDA',
   SEGUIR_TENDENCIA: 'COMPRA_E_VENDA', APORTES: 'APORTE', MEDIA_MOVEL: 'COMPRA_E_VENDA',
   MOMENTO_ABSOLUTO: 'COMPRA_E_VENDA', ROTACAO_MOMENTO: 'GESTAO', VOLATILIDADE_ALVO: 'GESTAO',

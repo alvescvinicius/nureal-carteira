@@ -430,16 +430,20 @@ export class LaboratorioPage {
   protected filtrarStatus(status: 'todas' | 'ativas' | 'desativadas') { this.filtroStatus.set(status); this.paginaEstrategia.set(0); }
   protected readonly estrategiasFiltradas = computed(() => {
     const termo = this.busca().trim().toLocaleLowerCase('pt-BR');
+    const ordem: TipoEstrategia['papel'][] = ['COMPRA', 'VENDA', 'COMPRA_E_VENDA', 'GESTAO', 'APORTE'];
     return (this.estrategias.value() ?? []).filter((s) => (!termo
       || `e${s.id} ${s.nome} ${this.tipoDe(s.tipo)?.nome ?? s.tipo} ${this.resumo(s)}`.toLocaleLowerCase('pt-BR').includes(termo))
-      && (this.filtroStatus() === 'todas' || (this.filtroStatus() === 'ativas' ? s.ativa !== false : s.ativa === false)));
+      && (this.filtroStatus() === 'todas' || (this.filtroStatus() === 'ativas' ? s.ativa !== false : s.ativa === false)))
+      .sort((a, b) => ordem.indexOf(this.tipoDe(a.tipo)?.papel ?? 'GESTAO') - ordem.indexOf(this.tipoDe(b.tipo)?.papel ?? 'GESTAO') || a.nome.localeCompare(b.nome, 'pt-BR'));
   });
   protected readonly paginasEstrategias = computed(() => Math.max(1, Math.ceil(this.estrategiasFiltradas().length / this.tamanhoEstrategia)));
   protected readonly inicioEstrategias = computed(() => this.estrategiasFiltradas().length ? this.paginaEstrategia() * this.tamanhoEstrategia + 1 : 0);
   protected readonly fimEstrategias = computed(() => Math.min((this.paginaEstrategia() + 1) * this.tamanhoEstrategia, this.estrategiasFiltradas().length));
   protected readonly grupos = computed(() => {
     const itens = this.estrategiasFiltradas().slice(this.paginaEstrategia() * this.tamanhoEstrategia, (this.paginaEstrategia() + 1) * this.tamanhoEstrategia);
-    return [{ titulo: this.filtroStatus() === 'todas' ? 'Estratégias' : this.filtroStatus() === 'ativas' ? 'Ativas' : 'Desativadas', itens }];
+    const papeis: TipoEstrategia['papel'][] = ['COMPRA', 'VENDA', 'COMPRA_E_VENDA', 'GESTAO', 'APORTE'];
+    if (!itens.length) return [{ titulo: 'Estratégias', itens }];
+    return papeis.map(papel => ({ titulo: ROTULO_PAPEL_ESTRATEGIA[papel], itens: itens.filter(s => (this.tipoDe(s.tipo)?.papel ?? 'GESTAO') === papel) })).filter(g => g.itens.length);
   });
   protected resumo(s: Estrategia) {
     return resumoParametros(this.tipoDe(s.tipo), (s.atual?.parametros ?? {}) as Record<string, unknown>);

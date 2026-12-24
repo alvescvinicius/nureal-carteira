@@ -151,6 +151,79 @@ exports[`snapshot das estratégias > COMPRA_EM_QUEDAS: padrão e valores sugerid
 }
 `;
 
+exports[`snapshot das estratégias > COMPRA_ESCALONADA: padrão e valores sugeridos 1`] = `
+{
+  "padrao": {
+    "hash": "74fd8809ecddc8b7",
+    "operacoes": 3,
+  },
+  "percentualCaixa=10": {
+    "hash": "f5865e0320db35b5",
+    "operacoes": 3,
+  },
+  "percentualCaixa=100": {
+    "hash": "da7d5ade83c5cd19",
+    "operacoes": 1,
+  },
+  "percentualCaixa=20": {
+    "hash": "74fd8809ecddc8b7",
+    "operacoes": 3,
+  },
+  "percentualCaixa=30": {
+    "hash": "179d809db0f57798",
+    "operacoes": 3,
+  },
+  "percentualCaixa=5": {
+    "hash": "896b72509dd2e650",
+    "operacoes": 3,
+  },
+  "percentualCaixa=50": {
+    "hash": "3481528339123b27",
+    "operacoes": 3,
+  },
+  "queda=10": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+  "queda=15": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+  "queda=2": {
+    "hash": "f44826c34e430823",
+    "operacoes": 9,
+  },
+  "queda=3": {
+    "hash": "323f01fcb4c6a9d6",
+    "operacoes": 5,
+  },
+  "queda=5": {
+    "hash": "74fd8809ecddc8b7",
+    "operacoes": 3,
+  },
+  "queda=8": {
+    "hash": "32343df729d25299",
+    "operacoes": 2,
+  },
+  "reserva=0": {
+    "hash": "74fd8809ecddc8b7",
+    "operacoes": 3,
+  },
+  "reserva=1000": {
+    "hash": "18f295fc5b215359",
+    "operacoes": 3,
+  },
+  "reserva=10000": {
+    "hash": "62e4fe44310bdb5b",
+    "operacoes": 3,
+  },
+  "reserva=5000": {
+    "hash": "784f63509f763c5d",
+    "operacoes": 3,
+  },
+}
+`;
+
 exports[`snapshot das estratégias > ESTACIONAR_CAIXA: padrão e valores sugeridos 1`] = `
 {
   "janela=126": {
@@ -1025,6 +1098,103 @@ exports[`snapshot das estratégias > VENDA_ESCALONADA: padrão e valores sugerid
 }
 `;
 
+exports[`snapshot das estratégias > VENDA_ESCALONADA_PURA: padrão e valores sugeridos 1`] = `
+{
+  "gatilhoInicial=10": {
+    "hash": "1a63b404d2ff26ac",
+    "operacoes": 5,
+  },
+  "gatilhoInicial=15": {
+    "hash": "c07edb394484b6cd",
+    "operacoes": 3,
+  },
+  "gatilhoInicial=2": {
+    "hash": "bfbd26aecd5ddf6a",
+    "operacoes": 9,
+  },
+  "gatilhoInicial=20": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+  "gatilhoInicial=4": {
+    "hash": "ef805545bb9a168a",
+    "operacoes": 8,
+  },
+  "gatilhoInicial=6": {
+    "hash": "42d48f49fe44b787",
+    "operacoes": 7,
+  },
+  "incremento=1": {
+    "hash": "da362379a9a52603",
+    "operacoes": 16,
+  },
+  "incremento=10": {
+    "hash": "71347f2c3618d86b",
+    "operacoes": 2,
+  },
+  "incremento=2": {
+    "hash": "ef805545bb9a168a",
+    "operacoes": 8,
+  },
+  "incremento=3": {
+    "hash": "99005bf19f778fb6",
+    "operacoes": 6,
+  },
+  "incremento=5": {
+    "hash": "a8881a6eca7f38ce",
+    "operacoes": 4,
+  },
+  "padrao": {
+    "hash": "ef805545bb9a168a",
+    "operacoes": 8,
+  },
+  "percentualVenda=10": {
+    "hash": "2b33205df9964273",
+    "operacoes": 8,
+  },
+  "percentualVenda=100": {
+    "hash": "a928939d99393e3b",
+    "operacoes": 1,
+  },
+  "percentualVenda=20": {
+    "hash": "ef805545bb9a168a",
+    "operacoes": 8,
+  },
+  "percentualVenda=25": {
+    "hash": "9b77c39e1c729156",
+    "operacoes": 8,
+  },
+  "percentualVenda=33": {
+    "hash": "fa5e9ee50b7745de",
+    "operacoes": 8,
+  },
+  "percentualVenda=5": {
+    "hash": "42feda4683541093",
+    "operacoes": 8,
+  },
+  "percentualVenda=50": {
+    "hash": "981b71654b2e752c",
+    "operacoes": 8,
+  },
+  "reinicio=-5": {
+    "hash": "ef805545bb9a168a",
+    "operacoes": 8,
+  },
+  "reinicio=0": {
+    "hash": "ef805545bb9a168a",
+    "operacoes": 8,
+  },
+  "reinicio=2": {
+    "hash": "d6f589e1c3cc1a37",
+    "operacoes": 12,
+  },
+  "reinicio=5": {
+    "hash": "b1a8920238ecdb71",
+    "operacoes": 19,
+  },
+}
+`;
+
 exports[`snapshot das estratégias > VOL_ALVO_CARTEIRA: padrão e valores sugeridos 1`] = `
 {
   "alvo=10": {
@@ -1152,6 +1322,7 @@ exports[`snapshot das estratégias > combinações do otimizador 1`] = `
   "APORTES": 5,
   "BUY_AND_HOLD": 1,
   "COMPRA_EM_QUEDAS": 30,
+  "COMPRA_ESCALONADA": 50,
   "ESTACIONAR_CAIXA": 50,
   "FORCA_MOVIMENTO": 50,
   "IFR_CURTO": 50,
@@ -1166,6 +1337,7 @@ exports[`snapshot das estratégias > combinações do otimizador 1`] = `
   "SEGUIR_TENDENCIA": 50,
   "TENDENCIA_MESES": 12,
   "VENDA_ESCALONADA": 50,
+  "VENDA_ESCALONADA_PURA": 50,
   "VOLATILIDADE_ALVO": 50,
   "VOL_ALVO_CARTEIRA": 50,
 }
