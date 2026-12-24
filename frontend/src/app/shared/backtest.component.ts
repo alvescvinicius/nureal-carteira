@@ -131,9 +131,6 @@ const ESPERA_MS = 800;
     <section class="bt-workspace-panel bt-result-panel" id="bt-resultado-panel" role="region" aria-label="Resultado do backtest" [hidden]="etapa() !== 'resultado'" [attr.inert]="etapa() !== 'resultado' ? '' : null">
     <div class="bt-etapa-conteudo resultado-etapa">
     <section class="card" [class.velho]="velho()">
-      <div class="titulo-lista">
-        <h2>Resultado</h2><button class="btn btn-mini" type="button" (click)="simular()" [disabled]="rodando() || !config()">{{ rodando() ? 'Simulando…' : 'Reexecutar' }}</button>
-      </div>
       @if (velho()) { <div class="aviso aviso-info" role="status">Recalculando para a configuração escolhida. Os valores exibidos abaixo são da simulação anterior até a atualização terminar.</div> }
       @if (rodando() && !r()) { <p role="status" class="pequeno suave">Simulando a configuração escolhida…</p> }
       @if (!config() && carregado()) { <p class="vazio">Ligue ao menos uma estratégia e confira a data e o capital.</p> }

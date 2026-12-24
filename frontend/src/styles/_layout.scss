@@ -143,6 +143,7 @@ dialog.paleta { width: min(620px, calc(100vw - 32px)); margin: 12vh auto auto; p
   .navegacao-movel .selo-contagem { min-width: 16px; height: 16px; padding: 0 3px; }
   .topo-movel .menu-topo, .topo-movel .olho-topo { display: grid; place-items: center; flex: none; width: 44px; height: 44px; }
   .topo-movel .olho-topo[aria-pressed='true'] { color: var(--cor-acao-forte); }
+  .conteudo:has(.bt-result-panel:not([hidden])) > .contexto-movel { display: none; }
   .contexto-movel { display: flex; align-items: center; flex: none; min-width: 0; min-height: 40px; gap: 8px; margin: -4px 0 8px; }
   .contexto-movel strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
   .contexto-movel .btn-voltar { flex: none; margin: 0; }

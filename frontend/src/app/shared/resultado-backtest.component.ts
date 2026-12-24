@@ -5,7 +5,6 @@ import { NOME_PARTIDA, ResultadoBacktest } from '../core/laboratorio';
 import { ContextoRelatorio, gerarRelatorioBacktest, verificarBacktest } from './relatorio-backtest';
 import { fmtBRL, FORMATOS, sinalClasse } from '../core/formatos';
 import { FolhaComponent } from '../ui/folha.component';
-import { PaginacaoComponent } from '../ui/paginacao.component';
 import { CORES, GraficoComponent } from './grafico.component';
 import { GRAFICO } from '../core/tema';
 import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosComponent } from './evolucao-ativos.component';
@@ -13,7 +12,7 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
 /** Resultado de um backtest: indicadores, gráfico, estratégias, operações e conferência dos dados. */
 @Component({
   selector: 'app-resultado-backtest',
-  imports: [FolhaComponent, PaginacaoComponent, GraficoComponent, EvolucaoAtivosComponent, ResultadoAtivosComponent, PrecosOperacoesComponent, ...FORMATOS],
+  imports: [FolhaComponent, GraficoComponent, EvolucaoAtivosComponent, ResultadoAtivosComponent, PrecosOperacoesComponent, ...FORMATOS],
   template: `
       @if (r(); as r) {
         @if (verificacoes(); as v) { @if (v.falhas) {
@@ -186,26 +185,9 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
         </div>
           }
           @case ('operacoes') {
-        <div class="painel-operacoes" style="margin-top: 14px">
-          <div class="barra-exportar">
-            <h3 style="margin: 0">Operações</h3>
-            <details class="resultado-relatorio-acoes">
-              <summary class="btn btn-mini">Exportar</summary>
-              <div class="acoes">
-                <button class="btn btn-mini" type="button" (click)="copiarTabela()" [disabled]="!r.operacoes.length">Copiar tabela</button>
-                <button class="btn btn-mini" type="button" (click)="copiarComResumo()">Copiar com resumo</button>
-                <button class="btn btn-mini" type="button" (click)="baixarCsv()" [disabled]="!r.operacoes.length">Baixar CSV</button>
-                @if (copiado(); as c) { <span class="pequeno pos">{{ c }}</span> }
-              </div>
-            </details>
-          </div>
-          <div class="operacoes-controles">
-            <button class="btn btn-mini" type="button" [attr.aria-expanded]="mostrarBuscaOps() || !!buscaOps()" (click)="mostrarBuscaOps.update(v => !v)">⌕ {{ buscaOps() ? 'Busca ativa' : 'Buscar' }}</button>
-            @if (mostrarBuscaOps() || buscaOps()) { <input type="search" aria-label="Buscar operações" placeholder="Ativo, tipo ou estratégia" [value]="buscaOps()" (input)="buscarOperacoes($any($event.target).value)" /> }
-            <app-paginacao [total]="filtradasOps().length" [pagina]="paginaOps()" [tamanho]="tamanhoOps()" rotulo="operações" (paginaChange)="paginaOps.set($event)" />
-          </div>
+        <div class="painel-operacoes">
           <ul class="lista lista-operacoes so-movel">
-            @for (o of operacoesPagina(); track o.id) {
+            @for (o of operacoesExibidas(); track o.id) {
               <li><details class="operacao-movel"><summary class="item">
                 <span class="t">{{ nomeOp[o.tipo] ?? o.tipo }} {{ o.ticker }}</span><span class="v">{{ o.valor | brl }}</span>
                 <span class="s">{{ o.data | dataBr }}@if (o.estrategia) { · {{ o.estrategia }} }</span>
@@ -222,7 +204,7 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
           <div class="tabela-wrap rolagem so-desktop"><table>
             <thead><tr><th>Data</th><th>Operação</th><th>Ativo</th><th class="num">Quantidade</th><th class="num">Preço unitário</th><th class="num">Valor da operação</th><th class="num">Custos</th><th class="num">Lucro realizado</th><th>Feita por</th></tr></thead>
             <tbody>
-              @for (o of operacoesPagina(); track o.id) {
+              @for (o of operacoesExibidas(); track o.id) {
                 <tr>
                   <td>{{ o.data | dataBr }}</td><td>{{ nomeOp[o.tipo] ?? o.tipo }}</td><td>{{ o.ticker }}</td>
                   <td class="num">{{ o.quantidade ? (o.quantidade | qtd) : '' }}</td><td class="num">{{ o.preco ? (o.preco | brl) : '' }}</td><td class="num">{{ o.valor | brl }}</td>
@@ -245,6 +227,15 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
         <p class="pequeno suave resultado-periodo" style="margin: 0 0 10px">{{ r.inicio | dataBr }} a {{ r.fim | dataBr }} · nada foi gravado
           @if (r.avisos.length) { <button class="btn-link" type="button" (click)="verAvisos.set(true)">{{ r.avisos.length | plural: 'aviso' : 'avisos' }}</button> }</p>
         <div class="barra-relatorio">
+            <details class="resultado-relatorio-acoes">
+              <summary class="btn btn-mini">Exportar</summary>
+              <div class="acoes">
+                <button class="btn btn-mini" type="button" (click)="copiarTabela()" [disabled]="!r.operacoes.length">Copiar tabela</button>
+                <button class="btn btn-mini" type="button" (click)="copiarComResumo()">Copiar com resumo</button>
+                <button class="btn btn-mini" type="button" (click)="baixarCsv()" [disabled]="!r.operacoes.length">Baixar CSV</button>
+                @if (copiado(); as c) { <span class="pequeno pos">{{ c }}</span> }
+              </div>
+            </details>
           @if (verificacoes(); as v) { <button class="btn-link pequeno" type="button" (click)="verConferencia.set(true)" [class.neg]="v.falhas > 0">{{ v.falhas ? v.falhas + ' verificações para revisar' : 'Verificações automáticas ✓' }} · Ver detalhes</button> }
           <details class="resultado-relatorio-acoes">
             <summary class="btn btn-mini">Relatório</summary>
@@ -360,16 +351,10 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
     .resultado-relatorio-acoes summary { list-style:none; cursor:pointer; }
     .resultado-relatorio-acoes summary::-webkit-details-marker { display:none; }
     .resultado-relatorio-acoes[open] .acoes { position:absolute; right:0; top:calc(100% + 5px); z-index:20; display:grid; min-width:160px; padding:7px; margin:0; border:1px solid var(--cor-borda); border-radius:12px; background:var(--cor-superficie); box-shadow:var(--sombra); }
-    .barra-exportar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
     .regra-op { background: var(--cor-acao-bolsa-fundo); color: var(--cor-acao-bolsa-texto); font-weight: 700; }
     .resultado-op { font-variant-numeric: tabular-nums; }
     .valor-resultado.pos-resultado { color: var(--cor-positivo); }
     .valor-resultado.neg-resultado { color: var(--cor-negativo); }
-    .operacoes-controles { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin:8px 0; }
-    .operacoes-controles input { flex:1 1 220px; min-width:120px; }
-    .operacoes-controles select { width:auto; min-height:34px; padding:5px 24px 5px 8px; }
-    .operacoes-controles > span { margin-left:auto; color:var(--cor-texto-suave); font-size:11px; white-space:nowrap; }
-    .operacoes-controles > button { min-width:34px; }
     .operacao-movel { padding:0; }
     .operacao-movel summary { list-style:none; cursor:pointer; }
     .operacao-movel summary::-webkit-details-marker { display:none; }
@@ -380,17 +365,13 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
       .resultado-painel-conteudo .tabela-wrap table { width:100%; max-width:100%; table-layout:fixed; }
       .resultado-painel-conteudo .tabela-wrap th,.resultado-painel-conteudo .tabela-wrap td { padding:6px 4px; white-space:normal; overflow-wrap:anywhere; font-size:10px; }
       .resultado-painel-conteudo .tabela-wrap th:first-child,.resultado-painel-conteudo .tabela-wrap td:first-child { position:static; max-width:none; box-shadow:none; }
-      .resultado-painel-conteudo:has(.operacoes-controles) { display:flex; flex-direction:column; overflow:hidden; }
-      .resultado-painel-conteudo:has(.operacoes-controles) > .painel-operacoes { display:flex; flex:1 1 auto; flex-direction:column; min-height:0; overflow:hidden; margin:0!important; }
+      .resultado-painel-conteudo:has(.painel-operacoes) { display:flex; flex-direction:column; overflow:hidden; }
+      .resultado-painel-conteudo:has(.painel-operacoes) > .painel-operacoes { display:flex; flex:1 1 auto; flex-direction:column; min-height:0; overflow:hidden; margin:0!important; }
       .painel-operacoes > .lista-operacoes { flex:1 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior-y:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
       .barra-relatorio { flex:none; padding:4px 8px; margin-bottom:3px; }
       .barra-relatorio > span { font-size:11px; }
       .barra-relatorio > span > .suave { display:none; }
       .resultado-periodo { margin-bottom:3px!important; font-size:11px; }
-      .barra-exportar { margin-bottom:3px; }
-      .barra-exportar .btn-mini { min-height:36px; }
-      .operacoes-controles { gap:5px; margin:4px 0; }
-      .operacoes-controles app-paginacao { margin-left:auto; }
       .lista-operacoes > li { padding:0; margin:7px 0; border:1px solid var(--cor-borda); border-radius:var(--raio-item); background:var(--fundo-item); }
       .lista-operacoes > li:last-child { border-bottom:1px solid var(--cor-borda); }
       .lista-operacoes .item { padding:8px; }
@@ -542,26 +523,13 @@ export class ResultadoBacktestComponent {
     this.avisar('CSV baixado ✓');
   }
   protected readonly cls = sinalClasse;
-  protected readonly buscaOps = signal('');
-  protected readonly mostrarBuscaOps = signal(false);
-  protected readonly paginaOps = signal(0);
-  protected readonly tamanhoOps = signal(8);
-  protected readonly filtradasOps = computed(() => {
-    const termo = this.buscaOps().trim().toLocaleLowerCase('pt-BR');
-    return (this.r()?.operacoes ?? []).filter((o) => !termo || `${o.ticker} ${o.tipo} ${o.estrategia ?? ''} ${o.motivo ?? ''} ${o.data}`.toLocaleLowerCase('pt-BR').includes(termo));
-  });
-  protected readonly paginasOps = computed(() => Math.max(1, Math.ceil(this.filtradasOps().length / this.tamanhoOps())));
-  protected readonly operacoesPagina = computed(() => this.filtradasOps().slice(this.paginaOps() * this.tamanhoOps(), (this.paginaOps() + 1) * this.tamanhoOps()));
-  protected readonly inicioOps = computed(() => this.filtradasOps().length ? this.paginaOps() * this.tamanhoOps() + 1 : 0);
-  protected readonly fimOps = computed(() => Math.min((this.paginaOps() + 1) * this.tamanhoOps(), this.filtradasOps().length));
+  protected readonly operacoesExibidas = computed(() => this.r()?.operacoes ?? []);
   /** Lucro líquido da venda dividido pelo custo médio da quantidade vendida. */
   protected percentualLucro(o: ResultadoBacktest['operacoes'][number]): number | null {
     if (o.lucro === null) return null;
     const custo = o.valor - o.taxas - o.lucro;
     return custo > 0 ? o.lucro / custo : null;
   }
-  protected buscarOperacoes(termo: string) { this.buscaOps.set(termo); this.paginaOps.set(0); }
-  protected mudarTamanho(valor: string) { this.tamanhoOps.set(Number(valor) || 10); this.paginaOps.set(0); }
   protected readonly aba = signal<'resumo' | 'estrategias' | 'ativos' | 'operacoes' | 'precisao'>('resumo');
   protected readonly abas = computed(() => [
     { id: 'resumo' as const, rotulo: 'Resumo' },
