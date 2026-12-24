@@ -14,12 +14,13 @@ import { RentabilidadeComponent } from '../shared/rentabilidade.component';
 import { ParametrosComponent } from '../shared/parametros.component';
 import { BacktestComponent } from '../shared/backtest.component';
 import { FatiaComponent, FatiaForm, fatiaDoForm, formDaFatia, SEM_FATIA } from '../shared/fatia.component';
-import { fmtBRL, FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
+import { fmtBRL, fmtPct, FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
 import { CORES, eixoPct, GraficoComponent } from '../shared/grafico.component';
 import { baixarArquivo, Coluna, copiarTexto, dataBr as dataTxt, nomeArquivo, numBr, tabelaCSV, tabelaTSV } from '../shared/exportar';
 import { EvolucaoAtivosComponent, indiceBase, PrecosOperacoesComponent, recortarPeriodo } from '../shared/evolucao-ativos.component';
 import { ItemListaGenerica, ListaGenericaComponent } from '../ui/lista-generica.component';
 import { PaginacaoComponent } from '../ui/paginacao.component';
+import { OCULTO_QTD, valoresOcultos } from '../core/privacidade';
 
 const NOME_OP: Record<TipoOpVirtual, string> = { APORTE: 'Aporte', RETIRADA: 'Retirada', COMPRA: 'Compra', VENDA: 'Venda', PROVENTO: 'Provento' };
 const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual', ESTRATEGIA: 'Estratégia', CLONE: 'Carteira real' };
@@ -494,9 +495,9 @@ export class CenarioPage {
   protected readonly primariaLista = computed(() => this.listaTipo() === 'operacoes' ? '＋ Nova operação' : this.listaTipo() === 'ativos' ? '＋ Configurar compras' : '＋ Adicionar');
   protected readonly acoesLista = computed(() => this.listaTipo() === 'operacoes' ? ['Exportar CSV'] : this.listaTipo() === 'ativos' ? ['Configurar compras'] : ['Editar parâmetros']);
   protected readonly itensLista = computed<ItemListaGenerica[]>(() => {
-    if (this.listaTipo() === 'estrategias') return this.estrategias().map((e) => ({ id: e.id, titulo: `E${e.estrategiaId} · ${e.nome}`, resumo: e.ativa ? `Ativa · ${e.nomeTipo}` : 'Inativa', valor: `${e.noPeriodo.compras} compras · ${e.noPeriodo.vendas} vendas`, detalhe: `${fmtBRL(e.noPeriodo.lucro)} no período`, busca: `${e.ativa ? 'Ativas' : 'Inativas'} ${e.nomeTipo} ${e.estrategiaId}` }));
-    if (this.listaTipo() === 'operacoes') return this.operacoesFiltradas().map((o) => ({ id: o.id, titulo: `${NOME_OP[o.tipo]} ${o.ticker ?? ''}`, resumo: `${dataTxt(o.data)} · ${o.estrategia ?? NOME_ORIGEM[o.origem]}`, valor: fmtBRL(o.valor), detalhe: o.lucro === null ? '' : `Lucro ${fmtBRL(o.lucro)}`, busca: o.tipo }));
-    return this.posicoes().map((p) => ({ id: p.ticker, titulo: p.ticker, resumo: `${p.quantidade} cotas · ${p.peso * 100}%`, valor: fmtBRL(p.valor), detalhe: p.nome ?? '', busca: 'Posição atual' }));
+    if (this.listaTipo() === 'estrategias') return this.estrategias().map((e) => ({ id: e.id, titulo: `E${e.estrategiaId} · ${e.nome}`, resumo: e.ativa ? `Ativa · ${e.nomeTipo}` : 'Inativa', valor: `${e.noPeriodo.compras} compras · ${e.noPeriodo.vendas} vendas`, detalhe: `${fmtBRL(e.noPeriodo.lucro)} no período`, busca: `${e.nomeTipo} ${e.estrategiaId}`, filtros: [e.ativa ? 'Ativa' : 'Inativa'] }));
+    if (this.listaTipo() === 'operacoes') return this.operacoesFiltradas().map((o) => ({ id: o.id, titulo: `${NOME_OP[o.tipo]} ${o.ticker ?? ''}`, resumo: `${dataTxt(o.data)} · ${o.estrategia ?? NOME_ORIGEM[o.origem]}`, valor: fmtBRL(o.valor), detalhe: o.lucro === null ? '' : `Lucro ${fmtBRL(o.lucro)}`, busca: o.tipo, filtros: [NOME_OP[o.tipo]] }));
+    return this.posicoes().map((p) => ({ id: p.ticker, titulo: p.ticker, resumo: `${valoresOcultos() ? OCULTO_QTD : new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 8 }).format(p.quantidade)} cotas · ${fmtPct(p.peso)} da carteira`, valor: fmtBRL(p.valor), detalhe: p.noPeriodo ? `Resultado no período: ${fmtBRL(p.noPeriodo.resultado)}${p.noPeriodo.rentabilidade === null ? '' : ' · ' + fmtPct(p.noPeriodo.rentabilidade)}` : (p.nome ?? 'Sem histórico no período'), busca: 'Posição atual', filtros: ['Posição atual'] }));
   });
   private readonly tela = inject(TelaService);
   private readonly sinais = inject(SinaisService);

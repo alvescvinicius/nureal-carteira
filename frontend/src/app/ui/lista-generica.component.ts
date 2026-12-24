@@ -7,6 +7,8 @@ export interface ItemListaGenerica {
   detalhe?: string;
   valor?: string;
   busca?: string;
+  /** Categorias exatas, independentes do texto apresentado. */
+  filtros?: string[];
 }
 
 @Component({
@@ -21,7 +23,7 @@ export interface ItemListaGenerica {
       <div class="lg-controles">
         <input type="search" aria-label="Buscar na lista" placeholder="Buscar…" [value]="busca()" (input)="busca.set($any($event.target).value); pagina.set(0)" />
         <div class="lg-chips" aria-label="Filtros">
-          @for (f of filtros(); track f) { <button type="button" class="chip" [class.ativa]="filtro() === f" (click)="filtro.set(f); pagina.set(0)">{{ f }}</button> }
+          @for (f of filtros(); track f) { <button type="button" class="chip" [class.ativa]="filtro() === f" [attr.aria-pressed]="filtro() === f" (click)="filtro.set(f); pagina.set(0)">{{ f }}</button> }
         </div>
       </div>
       @if (selecionados().size) {
@@ -32,13 +34,13 @@ export interface ItemListaGenerica {
       }
       <ul class="lg-itens" aria-live="polite" aria-label="Itens da lista">
         @for (i of paginaItens(); track i.id) {
-          <li><label class="lg-seletor"><input type="checkbox" [checked]="selecionados().has(i.id)" [attr.aria-label]="'Selecionar ' + i.titulo" (change)="alternar(i.id)" /></label>
-            <button type="button" class="lg-item" (click)="acao.emit({ tipo: 'abrir', ids: [i.id] })"><strong>{{ i.titulo }}</strong><span>{{ i.valor }}</span><small>{{ i.resumo }}</small>@if(i.detalhe){<small>{{ i.detalhe }}</small>}</button>
+          <li>@if (acoesLote().length) { <label class="lg-seletor"><input type="checkbox" [checked]="selecionados().has(i.id)" [attr.aria-label]="'Selecionar ' + i.titulo" (change)="alternar(i.id)" /></label> }
+            <button type="button" class="lg-item" (click)="acao.emit({ tipo: 'abrir', ids: [i.id] })"><strong>{{ i.titulo }}</strong><span>{{ i.valor }}</span>@if (i.resumo) { <small>{{ i.resumo }}</small> }@if(i.detalhe){<small>{{ i.detalhe }}</small>}</button>
           </li>
         } @empty { <li class="lg-vazio">Nenhum item encontrado.</li> }
       </ul>
-      <footer class="lg-paginacao"><label class="lg-tamanho">Por página <select [value]="tamanho()" (change)="tamanho.set(+$any($event.target).value); pagina.set(0)"><option>4</option><option>6</option><option>10</option></select></label>
-        <span>{{ inicio() }}–{{ fim() }} de {{ filtrados().length }} · {{ pagina() + 1 }} / {{ paginas() }}</span><button class="btn" type="button" [disabled]="pagina() === 0" (click)="pagina.update(p => p - 1)">‹ Anterior</button><button class="btn" type="button" [disabled]="pagina() + 1 >= paginas()" (click)="pagina.update(p => p + 1)">Próxima ›</button>
+      <footer class="lg-paginacao"><label class="lg-tamanho">Por página <select [value]="tamanho()" (change)="tamanho.set(+$any($event.target).value); pagina.set(0)"><option>4</option><option>6</option><option>10</option><option>20</option></select></label>
+        <span>{{ inicio() }}–{{ fim() }} de {{ filtrados().length }} · {{ paginaValida() + 1 }} / {{ paginas() }}</span><button class="btn" type="button" [disabled]="paginaValida() === 0" (click)="pagina.set(paginaValida() - 1)">‹ Anterior</button><button class="btn" type="button" [disabled]="paginaValida() + 1 >= paginas()" (click)="pagina.set(paginaValida() + 1)">Próxima ›</button>
       </footer>
     </section>
   `,
@@ -52,7 +54,7 @@ export interface ItemListaGenerica {
     .lg-itens li{display:flex;align-items:center;gap:5px;border-bottom:1px solid var(--cor-borda);padding:3px 0}.lg-seletor{display:grid;place-items:center;width:42px;min-height:48px;flex:none}
     .lg-item{border:0;background:none;text-align:left;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;flex:1;padding:7px 8px;min-width:0;min-height:48px;border-radius:10px;color:var(--cor-texto)}.lg-item:hover{background:var(--cor-hover)}.lg-item:focus-visible,.lg-seletor input:focus-visible{outline:2px solid var(--cor-acao-forte);outline-offset:2px}.lg-item>strong,.lg-item>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lg-item small{grid-column:1/-1;color:var(--cor-texto-suave);font-size:11px}.lg-item details{grid-column:1/-1}.lg-item details summary{font-size:10px;color:var(--cor-texto-apagado)}.lg-vazio{text-align:center;padding:24px;color:var(--cor-texto-suave)}
     .lg-lote,.lg-paginacao{display:flex;align-items:center;gap:8px;padding:8px 0;flex:none;flex-wrap:wrap;border-top:1px solid var(--cor-borda);background:var(--cor-fundo)}.lg-lote{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.lg-lote span,.lg-paginacao label{margin-right:auto;white-space:nowrap}.lg-paginacao select{padding:5px}.lg-paginacao>span{font-size:11px;color:var(--cor-texto-suave)}
-    @media(max-width:860px){:host{inset:calc(56px + env(safe-area-inset-top)) 0 0;z-index:29;backdrop-filter:none}.lista-generica{height:100%;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border:0}.lg-topo{gap:6px}.lg-topo>.btn{padding:7px 9px;min-height:44px}.lg-topo h1{font-size:1rem}.lg-controles{padding:8px 0 4px}.lg-paginacao{font-size:.8rem}.lg-paginacao>span{order:0;text-align:center}.lg-tamanho{display:none}.lg-paginacao>.btn{flex:1;justify-content:center;min-height:44px}.lg-item{padding:5px 6px}}
+    @media(max-width:860px){:host{inset:calc(56px + env(safe-area-inset-top)) 0 0;z-index:29;backdrop-filter:none}.lista-generica{height:100%;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border:0}.lg-topo{gap:6px}.lg-topo>.btn{padding:7px 9px;min-height:44px}.lg-topo h1{font-size:1rem}.lg-controles{padding:8px 0 4px}.lg-paginacao{font-size:.8rem}.lg-paginacao>span{order:0;text-align:center}.lg-tamanho{font-size:11px}.lg-paginacao>.btn{flex:1;justify-content:center;min-height:44px}.lg-item{padding:5px 6px}}
   `],
 })
 export class ListaGenericaComponent {
@@ -66,16 +68,17 @@ export class ListaGenericaComponent {
   protected readonly busca = signal('');
   protected readonly filtro = signal('Todos');
   protected readonly pagina = signal(0);
-  protected readonly tamanho = signal(4);
+  protected readonly tamanho = signal(10);
   protected readonly selecionados = signal(new Set<string | number>());
   protected readonly filtrados = computed(() => {
     const termo = this.busca().trim().toLocaleLowerCase('pt-BR');
-    return this.itens().filter((i) => (!termo || `${i.titulo} ${i.resumo ?? ''} ${i.detalhe ?? ''} ${i.busca ?? ''}`.toLocaleLowerCase('pt-BR').includes(termo)) && (this.filtro() === 'Todos' || `${i.resumo ?? ''} ${i.detalhe ?? ''} ${i.busca ?? ''}`.toLocaleLowerCase('pt-BR').includes(this.filtro().toLocaleLowerCase('pt-BR'))));
+    return this.itens().filter((i) => (!termo || `${i.titulo} ${i.resumo ?? ''} ${i.detalhe ?? ''} ${i.busca ?? ''}`.toLocaleLowerCase('pt-BR').includes(termo)) && (this.filtro() === 'Todos' || (i.filtros ?? []).includes(this.filtro())));
   });
   protected readonly paginas = computed(() => Math.max(1, Math.ceil(this.filtrados().length / this.tamanho())));
-  protected readonly paginaItens = computed(() => this.filtrados().slice(this.pagina() * this.tamanho(), (this.pagina() + 1) * this.tamanho()));
-  protected readonly inicio = computed(() => this.filtrados().length ? this.pagina() * this.tamanho() + 1 : 0);
-  protected readonly fim = computed(() => Math.min((this.pagina() + 1) * this.tamanho(), this.filtrados().length));
+  protected readonly paginaValida = computed(() => Math.min(this.pagina(), this.paginas() - 1));
+  protected readonly paginaItens = computed(() => this.filtrados().slice(this.paginaValida() * this.tamanho(), (this.paginaValida() + 1) * this.tamanho()));
+  protected readonly inicio = computed(() => this.filtrados().length ? this.paginaValida() * this.tamanho() + 1 : 0);
+  protected readonly fim = computed(() => Math.min((this.paginaValida() + 1) * this.tamanho(), this.filtrados().length));
   protected alternar(id: string | number) { this.selecionados.update((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; }); }
   protected limparSelecao() { this.selecionados.set(new Set<string | number>()); }
 }

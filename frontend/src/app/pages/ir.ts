@@ -9,7 +9,7 @@ import { FolhaComponent } from '../ui/folha.component';
 import { MesComponent, nomeDoMes } from '../ui/mes.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
 import { ItemListaGenerica, ListaGenericaComponent } from '../ui/lista-generica.component';
-import { FORMATOS, sinalClasse } from '../core/formatos';
+import { FORMATOS, fmtBRL, sinalClasse } from '../core/formatos';
 
 @Component({
   selector: 'app-ir',
@@ -106,12 +106,12 @@ export class IrPage {
     { id: 'resumo', rotulo: 'Resumo' }, { id: 'meses', rotulo: 'Meses' },
   ];
   protected readonly visao = signal<'resumo' | 'meses'>('resumo');
-  protected readonly filtrosMeses = ['Todos', 'DARF', 'Isento', 'Sem imposto'];
+  protected readonly filtrosMeses = ['Todos', 'DARF', 'Imposto devido', 'Isento', 'Sem imposto'];
   protected readonly semAcoesLista: string[] = [];
   protected readonly itensMeses = computed<ItemListaGenerica[]>(() => this.meses().map((x) => {
     const vendas = x.vendasAcoes + x.vendasEtfBdr + x.vendasFII + x.vendasDayTrade;
-    const estado = x.darf > 0 ? `DARF de ${x.darf.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}` : x.impostoDevido > 0 ? 'Imposto devido' : x.lucroIsento > 0 ? 'Isento' : 'Sem imposto';
-    return { id: x.mes, titulo: nomeDoMes(x.mes), valor: `${x.lucroAcoes + x.lucroEtfBdr + x.lucroFII + x.lucroDayTrade >= 0 ? '+' : ''}${(x.lucroAcoes + x.lucroEtfBdr + x.lucroFII + x.lucroDayTrade).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`, resumo: estado, detalhe: `Vendas ${vendas.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`, busca: estado };
+    const estado = x.darf > 0 ? `DARF de ${fmtBRL(x.darf)}` : x.impostoDevido > 0 ? 'Imposto devido' : x.lucroIsento > 0 ? 'Isento' : 'Sem imposto';
+    return { id: x.mes, titulo: nomeDoMes(x.mes), valor: fmtBRL(x.lucroAcoes + x.lucroEtfBdr + x.lucroFII + x.lucroDayTrade), resumo: estado, detalhe: `Vendas ${fmtBRL(vendas)}`, busca: estado, filtros: [x.darf > 0 ? 'DARF' : x.impostoDevido > 0 ? 'Imposto devido' : x.lucroIsento > 0 ? 'Isento' : 'Sem imposto'] };
   }));
   protected readonly paginaMeses = signal(0);
   private readonly tamanhoMeses = 4;
