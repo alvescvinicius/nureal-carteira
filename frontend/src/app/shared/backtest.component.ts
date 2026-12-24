@@ -65,14 +65,14 @@ const ESPERA_MS = 800;
   template: `
     <section class="bt-contexto-fixo" aria-label="Contexto do backtest">
       <app-segmentos rotulo="Período" [opcoes]="janelas" [valor]="janela()" (valorChange)="escolherJanela($event)" />
-      <div class="placar" aria-live="polite" [class.velho]="velho()" [hidden]="etapa() === 'busca'">
+      <div class="placar" aria-live="polite" [class.velho]="velho()" [hidden]="etapa() !== 'configuracao'">
         @if (r(); as x) {
           <div><span>Com estratégias</span><strong [class]="cls(x.comEstrategias.metricas?.rentabilidade)">{{ x.comEstrategias.metricas?.rentabilidade | pct: true }}</strong></div>
           <div><span>Sem estratégias</span><strong>{{ x.semEstrategias.metricas?.rentabilidade | pct: true }}</strong></div>
           <div><span>CDI</span><strong>{{ x.comEstrategias.metricas?.cdiPeriodo | pct: true }}</strong></div>
         } @else { <div><span>Resultado</span><strong>{{ rodando() ? 'Simulando…' : '—' }}</strong></div> }
       </div>
-      @if (r(); as x) { @if (etapa() !== 'busca') { <p class="bt-contexto-resumo pequeno suave" [class.velho]="velho()">{{ x.inicio | dataBr }}–{{ x.fim | dataBr }} · {{ x.operacoes.length | plural: 'operação' : 'operações' }} · queda {{ x.comEstrategias.metricas?.drawdownMaximo | pct }}</p> } }
+      @if (r(); as x) { @if (etapa() === 'configuracao') { <p class="bt-contexto-resumo pequeno suave" [class.velho]="velho()">{{ x.inicio | dataBr }}–{{ x.fim | dataBr }} · {{ x.operacoes.length | plural: 'operação' : 'operações' }} · queda {{ x.comEstrategias.metricas?.drawdownMaximo | pct }}</p> } }
     </section>
 
     <nav class="bt-step-nav" aria-label="Etapas do otimizador">
