@@ -2116,6 +2116,19 @@ export async function rentabilidade(serie: IdComparacao) {
 }
 
 /**
+ * Rentabilidade da carteira real no mês atual, a mesma do quadro de Rentabilidade (por cotas), mas só com os ativos que
+ * passaram pela carteira e sem buscar histórico: é o topo do Início e da Carteira, que precisa responder rápido.
+ */
+export async function rentabilidadeDoMes(tickers: string[]): Promise<number | null> {
+  const hoje = hojeISO();
+  const [hist, atuais, cdiObs] = await Promise.all([repo.listarHistoricoCotacoes(tickers), repo.listarCotacoesComData(), listarCdi()]);
+  const precos = new TabelaPrecos(juntarCotacaoAtual(hist, atuais, hoje, false, temFonte('historico')));
+  const cdi100 = criarIndiceCdi(cdiObs, 100);
+  const cotas = await cotasReal({ hoje, precos, cdiObs, cdi100 });
+  return rentabilidadePorJanela(cotas, cdi100, hoje).find((j) => j.id === 'mes')?.rentabilidade ?? null;
+}
+
+/**
  * Métricas da carteira real e dos cenários no período, da maior para a menor rentabilidade. `janela`: mes, 3m, 6m, 12m,
  * ano ou total; com `desde`, a partir dessa data. Mesma regra da rentabilidade por período (parte do último fechamento
  * até a data-base), para o número ser o mesmo em todas as telas.

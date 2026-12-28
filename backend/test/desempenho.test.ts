@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { desempenhoDoDia, desempenhoPeriodo, estadoEm, ultimoPregao } from '../src/domain/desempenho';
+import { desempenhoDoDia, desempenhoPeriodo, estadoEm, resultadoDoMes, ultimoPregao } from '../src/domain/desempenho';
 import { resolverPeriodo } from '../src/domain/periodo';
 import { Movimentacao, PontoHistoricoAtivo } from '../src/domain/types';
 
@@ -93,5 +93,20 @@ describe('desempenho no dia', () => {
   it('sem cotação do pregão não inventa variação zero', () => {
     expect(desempenhoDoDia({ ...base, precos, cotacaoAtual: 21, pregao: '2026-11-16', hoje: '2026-11-16' })).toBeNull();
     expect(desempenhoDoDia({ ...base, precos: [], cotacaoAtual: null, pregao: '2026-11-16', hoje: '2026-11-16' })).toBeNull();
+  });
+});
+
+describe('resultado da carteira no mês', () => {
+  const p = (resultadoPeriodo: number, realizadoPeriodo = 0, resultadoIndisponivel = false) =>
+    ({ resultadoPeriodo, realizadoPeriodo, resultadoIndisponivel, valorInicio: 1000, comprasPeriodo: 0 });
+
+  it('soma a variação e as vendas, e usa a rentabilidade por cotas quando existe', () => {
+    expect(resultadoDoMes([p(100), p(-40, 20)], 0.05)).toEqual({ resultado: 80, variacao: 0.05, semCotacao: 0 });
+    expect(resultadoDoMes([p(100), p(-40, 20)], null)?.variacao).toBeCloseTo(0.04);
+  });
+
+  it('avisa quantos ativos ficaram sem cotação do início do mês e não inventa número sem nenhum', () => {
+    expect(resultadoDoMes([p(100), p(0, 0, true)], null)).toEqual({ resultado: 100, variacao: 0.1, semCotacao: 1 });
+    expect(resultadoDoMes([p(0, 0, true)], null)).toBeNull();
   });
 });

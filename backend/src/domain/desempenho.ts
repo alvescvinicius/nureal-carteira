@@ -165,3 +165,18 @@ export function desempenhoDoDia(a: {
   if (base <= 0) return null;
   return { resultado: round2(d.resultadoPeriodo + a.realizadoNoDia), variacao: d.rentabilidadePeriodo, base: round2(base) };
 }
+
+/**
+ * Resultado da carteira no mês: variação do não realizado + lucro das vendas. Quem não tem cotação do início do mês
+ * fica fora da variação e é contado em `semCotacao`. `cota` é a rentabilidade por cotas; sem ela, resultado ÷ base.
+ */
+export function resultadoDoMes(
+  posicoes: (Pick<DesempenhoPosicao, 'resultadoPeriodo' | 'valorInicio' | 'comprasPeriodo' | 'resultadoIndisponivel'> & { realizadoPeriodo: number })[],
+  cota: number | null,
+): { resultado: number; variacao: number; semCotacao: number } | null {
+  const com = posicoes.filter((p) => !p.resultadoIndisponivel);
+  const base = com.reduce((s, p) => s + p.valorInicio + p.comprasPeriodo, 0);
+  if (base <= 0) return null;
+  const resultado = round2(com.reduce((s, p) => s + p.resultadoPeriodo, 0) + posicoes.reduce((s, p) => s + p.realizadoPeriodo, 0));
+  return { resultado, variacao: cota ?? resultado / base, semCotacao: posicoes.length - com.length };
+}

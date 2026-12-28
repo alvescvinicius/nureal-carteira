@@ -5,12 +5,12 @@ import { anoQuery, HttpError, validar } from './http';
 import { round2 } from '../domain/util';
 import { z } from 'zod';
 import { PERIODOS, resolverPeriodo, somarPorTicker } from '../domain/periodo';
-import { desempenhoDoDia, desempenhoPeriodo, diaAnterior, estadoEm, ultimoPregao } from '../domain/desempenho';
+import { desempenhoDoDia, desempenhoPeriodo, diaAnterior, estadoEm, resultadoDoMes, ultimoPregao } from '../domain/desempenho';
 import { atualizarHistorico } from '../services/cotacoes.service';
 import { Posicao } from '../domain/types';
 import { amostrar } from '../domain/laboratorio';
 import { serieReal } from '../domain/serieReal';
-import { carregarPrecos } from '../services/laboratorio.service';
+import { carregarPrecos, rentabilidadeDoMes } from '../services/laboratorio.service';
 
 export const carteiraRoutes = Router();
 
@@ -71,10 +71,12 @@ carteiraRoutes.get('/carteira', async (req, res) => {
   const proventos = somarPorTicker(
     carteira.proventos.filter((p) => p.categoria !== 'AMORTIZACAO'), periodo, (p) => p.valor,
   );
-  // Em "total" só a variação do dia usa o histórico: bastam os últimos pregões
-  const historicoPrecos = await repo.listarHistoricoCotacoes(
-    [...new Set(ctx.movimentacoes.map((m) => m.ticker))], id === 'total' ? diasAntes(ctx.hoje, 30) : undefined,
-  );
+  const tickers = [...new Set(ctx.movimentacoes.map((m) => m.ticker))];
+  // Em "total" só as variações do dia e do mês usam o histórico: bastam o mês atual e o fechamento anterior a ele
+  const [historicoPrecos, cotaMes] = await Promise.all([
+    repo.listarHistoricoCotacoes(tickers, id === 'total' ? diasAntes(ctx.hoje, 45) : undefined),
+    rentabilidadeDoMes(tickers),
+  ]);
   const movsPorTicker = new Map<string, typeof ctx.movimentacoes>();
   for (const m of ctx.movimentacoes) {
     const l = movsPorTicker.get(m.ticker) ?? [];
@@ -128,6 +130,21 @@ carteiraRoutes.get('/carteira', async (req, res) => {
     };
   };
 
+  const mesAtual = resolverPeriodo('mes', ctx.hoje);
+  const realizadoMes = somarPorTicker(carteira.vendas, mesAtual, (v) => v.lucro);
+  const mes = resultadoDoMes([...carteira.posicoes, ...carteira.encerradas].map((p) => {
+    const realizadoPeriodo = realizadoMes.get(p.ticker) ?? 0;
+    const d = desempenhoPeriodo({
+      tipo: p.tipo,
+      historico: carteira.historicoPorAtivo[p.ticker] ?? [],
+      movimentacoes: movsPorTicker.get(p.ticker) ?? [],
+      precos: historicoPrecos.get(p.ticker) ?? [],
+      cotacaoAtual: p.cotacao,
+      realizadoPeriodo, periodo: mesAtual, hoje: ctx.hoje,
+    });
+    return { ...d, realizadoPeriodo };
+  }), cotaMes);
+
   const todas = [...carteira.posicoes, ...carteira.encerradas].map(comDia).map(comPeriodo);
   // Aberta = tinha posição no FIM do período (em "mês anterior", inclui o que foi vendido todo depois)
   const aberta = (p: (typeof todas)[number]) => p.quantidadePeriodo > 0;
@@ -143,6 +160,8 @@ carteiraRoutes.get('/carteira', async (req, res) => {
       data: pregao, resultado: resultadoDia, variacao: resultadoDia / baseDia,
       semCotacao: todas.filter((p) => p.quantidade > 0 && p.resultadoDia === null).length,
     },
+    /** Mês atual até agora: o mesmo resultado e a mesma rentabilidade do quadro de Rentabilidade. */
+    mes,
     posicoes: abertas.map((p) => ({ ...p, participacaoPeriodo: totalValor > 0 ? p.valorPeriodo / totalValor : 0 })),
     encerradas: todas.filter((p) => !aberta(p)),
     totais: carteira.totais,

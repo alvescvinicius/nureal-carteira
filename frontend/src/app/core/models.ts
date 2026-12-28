@@ -67,6 +67,8 @@ export interface CarteiraResp {
   periodo: { id: PeriodoId; inicio: string | null; fim: string | null; rotulo: string };
   /** Resultado da carteira no último pregão. */
   dia?: { data: string; resultado: number; variacao: number; semCotacao: number } | null;
+  /** Resultado da carteira no mês atual, qualquer que seja o período pedido. */
+  mes?: { resultado: number; variacao: number; semCotacao: number } | null;
   posicoes: PosicaoPeriodo[]; encerradas: PosicaoPeriodo[]; totais: Totais; avisos: string[]; semHistorico: string[];
 }
 
