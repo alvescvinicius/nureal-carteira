@@ -5,7 +5,7 @@ export type NomeIcone =
   | 'voltar' | 'avancar' | 'fechar' | 'mais' | 'atualizar' | 'recarregar' | 'buscar' | 'filtro' | 'ajustes' | 'editar'
   | 'opcoes' | 'menu' | 'carteira' | 'laboratorio' | 'comparar' | 'recibo' | 'ordens'
   | 'inicio' | 'movimentacoes' | 'importar' | 'configuracoes' | 'sair' | 'tendencia' | 'percentual' | 'moeda' | 'etiqueta'
-  | 'patrimonio' | 'relogio' | 'ordenar' | 'acima' | 'abaixo' | 'olho' | 'olho-fechado';
+  | 'patrimonio' | 'relogio' | 'ordenar' | 'acima' | 'abaixo' | 'olho' | 'olho-fechado' | 'sol' | 'lua';
 
 /**
  * Ícone do app, num só lugar. Uso: <svg appIcone="voltar"></svg>
@@ -49,6 +49,8 @@ export type NomeIcone =
       @case ('abaixo') { <svg:path d="m7 10 5 5 5-5" /> }
       @case ('olho') { <svg:path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><svg:circle cx="12" cy="12" r="3" /> }
       @case ('olho-fechado') { <svg:path d="M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.6 3.5M6.6 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6" /><svg:path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /><svg:path d="m3 3 18 18" /> }
+      @case ('sol') { <svg:circle cx="12" cy="12" r="4" /><svg:path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /> }
+      @case ('lua') { <svg:path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z" /> }
       @case ('recibo') { <svg:path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><svg:path d="M9 8h6" /><svg:path d="M9 12h6" /> }
     }
   `,

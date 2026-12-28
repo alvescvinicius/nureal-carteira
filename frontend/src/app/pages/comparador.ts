@@ -12,12 +12,11 @@ import { FolhaComponent } from '../ui/folha.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
 import { PaginacaoComponent } from '../ui/paginacao.component';
 import { fmtBRL, FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
-import { CORES, eixoPct, GraficoComponent } from '../shared/grafico.component';
-import { GRAFICO, PALETA_EXTRA } from '../core/tema';
+import { eixoPct, GraficoComponent } from '../shared/grafico.component';
+import { GRAFICO, paleta, paletaExtra } from '../core/tema';
 
 /** Carteira real sempre escura e mais grossa; demais séries com cores que não se repetem tão cedo. */
-const COR_REAL = GRAFICO.referencia;
-const PALETA = [...CORES.slice(0, 6), ...PALETA_EXTRA];
+const paletaSeries = () => [...paleta().slice(0, 6), ...paletaExtra()];
 const SUGESTOES = ['IBOV', 'BOVA11', 'IVVB11', 'WRLD11', 'NASD11', 'SMAL11', 'DIVO11', 'XFIX11', 'GOLD11', 'HASH11'];
 const CHAVE = 'comparador:v1';
 
@@ -293,9 +292,10 @@ export class ComparadorPage {
 
   protected cor(i: number) {
     const s = this.cmp.value()?.series ?? [];
-    if (s[i]?.id === 'real') return COR_REAL;
+    if (s[i]?.id === 'real') return GRAFICO.referencia;
     const pos = s.slice(0, i).filter((x) => x.id !== 'real').length;
-    return PALETA[pos % PALETA.length];
+    const cores = paletaSeries();
+    return cores[pos % cores.length];
   }
 
   protected comecouDepois(s: SerieComparada): boolean {

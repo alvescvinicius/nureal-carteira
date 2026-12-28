@@ -17,7 +17,8 @@ import { ParametrosComponent } from '../shared/parametros.component';
 import { BacktestComponent } from '../shared/backtest.component';
 import { FatiaComponent, FatiaForm, fatiaDoForm, formDaFatia, SEM_FATIA } from '../shared/fatia.component';
 import { fmtBRL, fmtPct, FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
-import { CORES, eixoPct, GraficoComponent } from '../shared/grafico.component';
+import { eixoPct, GraficoComponent } from '../shared/grafico.component';
+import { paleta } from '../core/tema';
 import { baixarArquivo, Coluna, copiarTexto, dataBr as dataTxt, nomeArquivo, numBr, tabelaCSV, tabelaTSV } from '../shared/exportar';
 import { EvolucaoAtivosComponent, indiceBase, PrecosOperacoesComponent, recortarPeriodo } from '../shared/evolucao-ativos.component';
 import { ItemListaGenerica, ListaGenericaComponent } from '../ui/lista-generica.component';
@@ -525,7 +526,7 @@ export class CenarioPage {
     if (this.listaTipo() === 'operacoes') return 'Operações';
     if (this.listaTipo() === 'estrategias') return 'Estratégias';
     if (this.listaTipo() === 'ativos') return 'Ativos';
-    return this.modulo() === 'inicio' ? 'Cenário de Ondas' : this.tituloModulo();
+    return this.modulo() === 'inicio' ? this.res.value()?.carteira.nome ?? 'Cenário' : this.tituloModulo();
   }
   protected tituloModulo() { return this.abas.find((a) => a.id === this.modulo())?.rotulo ?? 'Cenário de Ondas'; }
   protected resumoEstrategias() { return this.estrategias().filter((e) => e.ativa).map((e) => `E${e.estrategiaId}`).join(', ') || 'Nenhuma estratégia ativa'; }
@@ -1061,7 +1062,7 @@ export class CenarioPage {
       data: {
         labels: s.map((p) => p.data.split('-').reverse().join('/')),
         datasets: [
-          { label: 'Rentabilidade', data: s.map((p) => (p.cota / base - 1) * 100), borderColor: CORES[0], backgroundColor: CORES[0], borderWidth: 2, pointRadius: 0, tension: 0.1, yAxisID: 'y' },
+          { label: 'Rentabilidade', data: s.map((p) => (p.cota / base - 1) * 100), borderColor: paleta()[0], backgroundColor: paleta()[0], borderWidth: 2, pointRadius: 0, tension: 0.1, yAxisID: 'y' },
         ],
       },
       options: {

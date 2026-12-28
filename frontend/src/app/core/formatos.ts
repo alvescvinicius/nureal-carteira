@@ -3,7 +3,7 @@ import { OCULTO, OCULTO_QTD, valoresOcultos } from './privacidade';
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const num = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 8 });
-const pct = new Intl.NumberFormat('pt-BR', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 2 });
+const pct = new Intl.NumberFormat('pt-BR', { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export const fmtBRL = (v: number | null | undefined) => (v === null || v === undefined ? '—' : valoresOcultos() ? OCULTO : brl.format(v));
 export const fmtPct = (v: number | null | undefined) => (v === null || v === undefined ? '—' : pct.format(v));
@@ -23,6 +23,15 @@ export class PctPipe implements PipeTransform {
   transform(v: number | null | undefined, sinal = false): string {
     if (v === null || v === undefined) return '—';
     return (sinal && v > 0 ? '+' : '') + pct.format(v);
+  }
+}
+
+const duas = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Preço sem "R$", para linhas compactas em que o contexto já diz que é dinheiro. */
+@Pipe({ name: 'num2', pure: false })
+export class Num2Pipe implements PipeTransform {
+  transform(v: number | null | undefined, sinal = false): string {
+    return v === null || v === undefined ? '—' : valoresOcultos() ? OCULTO_QTD : (sinal && v > 0 ? '+' : '') + duas.format(v);
   }
 }
 
@@ -71,4 +80,4 @@ export class PluralPipe implements PipeTransform {
   }
 }
 
-export const FORMATOS = [BrlPipe, PctPipe, QtdPipe, DataBrPipe, PluralPipe];
+export const FORMATOS = [BrlPipe, PctPipe, QtdPipe, Num2Pipe, DataBrPipe, PluralPipe];

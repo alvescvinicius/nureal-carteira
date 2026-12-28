@@ -82,7 +82,7 @@ app-segmentos.segmentos-compactos { margin: 0 0 6px; flex: none;
 
 /* Tabela densa: números alinhados, cabeçalho cinza, ordenação com setas */
 table.tabela-densa { font-size: 13px;
-  th { padding: 9px 10px; background: var(--cor-superficie-suave); border-bottom: 1px solid var(--cor-borda); font-size: 10.5px; letter-spacing: 0.07em; }
+  th { padding: 9px 10px; background: var(--cor-superficie-suave); border-bottom: 1px solid var(--cor-borda); font-size: 11px; letter-spacing: 0.07em; }
   th:first-child { border-radius: var(--raio-p) 0 0 0; } th:last-child { border-radius: 0 var(--raio-p) 0 0; }
   td { padding: 9px 10px; font-variant-numeric: tabular-nums; }
   th.ordena span { display: inline-flex; align-items: center; gap: 3px; }
@@ -132,7 +132,7 @@ tfoot.total-escuro td.total-custo { font-weight: 500; color: var(--cor-sobre-esc
 .variacao-pilula:not(.pos):not(.neg) { background: none; color: var(--cor-texto-suave); }
 
 @include celular {
-  .card.painel { padding: 16px; }
+  .card.painel { padding: 14px; }
   .alocacao { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 12px; }
   .rosca { max-width: 180px; }
   .tabela-alocacao { width: 100%; font-size: 14px; }
@@ -141,3 +141,22 @@ tfoot.total-escuro td.total-custo { font-weight: 500; color: var(--cor-sobre-esc
 
 /* Código curto de estratégia (E1, E2…) antes do nome */
 .codigo { display: inline-block; margin-right: 7px; padding: 1px 6px; border-radius: 6px; background: var(--cor-acao-suave); color: var(--cor-acao-forte); font-size: 11px; font-weight: 750; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; vertical-align: 1px; }
+
+/* Alocação compacta: rosca pequena e legenda ao lado, também no celular */
+.alocacao.compacta { grid-template-columns: 98px minmax(0, 1fr); gap: 14px; justify-items: stretch; }
+.legenda-alocacao { list-style: none; margin: 0; padding: 0;
+  button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 3px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; }
+  i { flex: none; width: 9px; height: 9px; border-radius: 3px; } span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  small { color: var(--cor-texto-suave); font-size: 12px; } b { min-width: 48px; text-align: right; font-weight: 650; } }
+
+/* Posições: linhas separadas por um fio, agrupadas por classe com subtotal */
+.lista-posicoes-linhas { list-style: none; margin: 0; padding: 0;
+  > li + li { border-top: 1px solid var(--cor-borda); } }
+@include celular {
+  app-segmentos.segmentos-compactos .segmentos button { flex: 1 1 0; min-height: 40px; padding: 0 2px; }
+  .classes .tabela-alocacao { display: none; } /* a lista de classes logo abaixo já traz os números */
+}
+
+/* Três números do ano no Imposto de renda */
+.ir-metricas-ano { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-variant-numeric: tabular-nums;
+  span { display: block; color: var(--cor-texto-suave); font-size: 12px; } b { font-size: 15px; white-space: nowrap; } }

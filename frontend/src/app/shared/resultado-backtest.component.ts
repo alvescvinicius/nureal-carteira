@@ -5,8 +5,8 @@ import { NOME_PARTIDA, ResultadoBacktest } from '../core/laboratorio';
 import { ContextoRelatorio, gerarRelatorioBacktest, verificarBacktest } from './relatorio-backtest';
 import { fmtBRL, FORMATOS, sinalClasse } from '../core/formatos';
 import { FolhaComponent } from '../ui/folha.component';
-import { CORES, GraficoComponent } from './grafico.component';
-import { GRAFICO } from '../core/tema';
+import { GraficoComponent } from './grafico.component';
+import { GRAFICO, paleta } from '../core/tema';
 import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosComponent } from './evolucao-ativos.component';
 
 /** Resultado de um backtest: indicadores, gráfico, estratégias, operações e conferência dos dados. */
@@ -363,7 +363,7 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
     @media (max-width:600px) {
       .resultado-painel-conteudo .tabela-wrap { width:100%; max-width:100%; margin:0; padding:0; overflow-x:hidden; touch-action:pan-y; }
       .resultado-painel-conteudo .tabela-wrap table { width:100%; max-width:100%; table-layout:fixed; }
-      .resultado-painel-conteudo .tabela-wrap th,.resultado-painel-conteudo .tabela-wrap td { padding:6px 4px; white-space:normal; overflow-wrap:anywhere; font-size:10px; }
+      .resultado-painel-conteudo .tabela-wrap th,.resultado-painel-conteudo .tabela-wrap td { padding:6px 4px; white-space:normal; overflow-wrap:anywhere; font-size:11px; }
       .resultado-painel-conteudo .tabela-wrap th:first-child,.resultado-painel-conteudo .tabela-wrap td:first-child { position:static; max-width:none; box-shadow:none; }
       .resultado-painel-conteudo:has(.painel-operacoes) { display:flex; flex-direction:column; overflow:hidden; }
       .resultado-painel-conteudo:has(.painel-operacoes) > .painel-operacoes { display:flex; flex:1 1 auto; flex-direction:column; min-height:0; overflow:hidden; margin:0!important; }
@@ -384,7 +384,7 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
       .abas .aba { min-height:44px; flex:none; }
       .abas { display:grid; grid-template-columns:repeat(auto-fit,minmax(60px,1fr)); gap:2px; width:100%; max-width:100%; overflow:hidden; touch-action:pan-y; }
       .abas .aba { min-width:0; min-height:42px; padding:4px 2px; font-size:11px; white-space:normal; }
-      .abas .contador { margin-left:2px; padding:1px 4px; font-size:9px; }
+      .abas .contador { margin-left:2px; padding:1px 4px; font-size:11px; }
       .grid.kpis { flex:none; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:6px 0; }
       .grid.kpis .card { padding:8px; margin:0; }
       .grid.kpis .valor { font-size:1.1rem; }
@@ -606,10 +606,10 @@ export class ResultadoBacktestComponent {
         datasets: [
           ...(this.comEstrategias()
             ? [
-                { label: 'Com as estratégias', data: mapa(r.comEstrategias.pontos), borderColor: CORES[0], backgroundColor: CORES[0], borderWidth: 3, pointRadius: 0, tension: 0.1 },
+                { label: 'Com as estratégias', data: mapa(r.comEstrategias.pontos), borderColor: paleta()[0], backgroundColor: paleta()[0], borderWidth: 3, pointRadius: 0, tension: 0.1 },
                 { label: 'Sem estratégias (manter)', data: mapa(r.semEstrategias.pontos), borderColor: GRAFICO.referencia, backgroundColor: GRAFICO.referencia, borderWidth: 2, pointRadius: 0, tension: 0.1, borderDash: [6, 3] },
               ]
-            : [{ label: 'Carteira', data: mapa(r.semEstrategias.pontos), borderColor: CORES[0], backgroundColor: CORES[0], borderWidth: 3, pointRadius: 0, tension: 0.1 }]),
+            : [{ label: 'Carteira', data: mapa(r.semEstrategias.pontos), borderColor: paleta()[0], backgroundColor: paleta()[0], borderWidth: 3, pointRadius: 0, tension: 0.1 }]),
           { label: 'CDI', data: mapa(r.cdi), borderColor: GRAFICO.cdi, backgroundColor: GRAFICO.cdi, borderWidth: 1.5, pointRadius: 0, tension: 0.1, borderDash: [2, 3], spanGaps: true },
         ],
       },

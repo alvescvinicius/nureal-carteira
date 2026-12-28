@@ -50,7 +50,7 @@ details.aviso[open] > summary { margin-bottom: 8px; }
 
 /* Recado rápido */
 .recado { position: fixed; inset: auto auto 28px 50%; margin: 0; border: none; z-index: 60; transform: translateX(-50%); width: max-content; max-width: min(520px, calc(100vw - 28px)); padding: 12px 16px; border-radius: 14px; background: var(--cor-recado); color: var(--cor-sobre-escuro); font-size: 14px; line-height: 1.4; box-shadow: var(--sombra-alta); cursor: pointer; animation: surgir 0.2s ease-out;
-  &.aviso-ok { border-left: 4px solid var(--cor-acao); } &.aviso-alerta { border-left: 4px solid var(--cor-destaque); } &.aviso-erro { background: var(--cor-negativo-texto); } }
+  &.aviso-ok { border-left: 4px solid var(--cor-acao); } &.aviso-alerta { border-left: 4px solid var(--cor-destaque); } &.aviso-erro { background: var(--cor-recado-erro); } }
 @keyframes surgir { from { opacity: 0; transform: translate(-50%, 12px); } }
 
 @include celular {
@@ -63,4 +63,4 @@ details.aviso[open] > summary { margin-bottom: 8px; }
 }
 /* Sigla do ativo (quadradinho com as duas primeiras letras) na cor da classe */
 .sigla.t-ACAO { background: var(--cor-acao-bolsa-fundo); color: var(--cor-acao-bolsa-texto); }
-.sigla { background: var(--cor-neutro-suave); color: var(--cor-neutro-texto); }
+:where(.sigla) { background: var(--cor-neutro-suave); color: var(--cor-neutro-texto); }

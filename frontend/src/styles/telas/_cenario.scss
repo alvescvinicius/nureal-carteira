@@ -10,14 +10,14 @@
 .cenario-operacoes{width:100%;display:flex;justify-content:space-between;align-items:center;padding:13px 4px;color:var(--cor-texto-medio);background:none;border:0;border-top:1px solid var(--cor-borda);text-align:left}
 .bt-etapas{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:4px;border:1px solid var(--cor-borda);border-radius:15px;background:var(--cor-vidro)}
 .bt-etapas button{min-width:0;display:flex;justify-content:center;align-items:center;gap:7px;min-height:38px;padding:7px 10px;border:0;border-radius:11px;color:var(--cor-texto-suave);background:transparent;font:inherit;font-size:12px;font-weight:600;white-space:nowrap}
-.bt-etapas button span{color:var(--cor-texto-apagado);font-size:10px}.bt-etapas button.ativa{color:var(--cor-texto);background:var(--cor-superficie);box-shadow:var(--sombra)}.bt-etapas button.ativa span{color:var(--cor-acao-forte)}.bt-etapas i{color:var(--cor-positivo);font-style:normal;font-size:9px}
+.bt-etapas button span{color:var(--cor-texto-apagado);font-size:11px}.bt-etapas button.ativa{color:var(--cor-texto);background:var(--cor-superficie);box-shadow:var(--sombra)}.bt-etapas button.ativa span{color:var(--cor-acao-forte)}.bt-etapas i{color:var(--cor-positivo);font-style:normal;font-size:11px}
 .bt-etapa-conteudo{display:flex;flex-direction:column;gap:10px;flex:1;min-height:0;overflow:hidden}.bt-etapa-acoes{display:flex;justify-content:space-between;gap:8px;flex:none;padding-top:3px}.bt-etapa-conteudo>.bt-montagem{min-height:0;flex:1}.bt-etapa-conteudo>.card{min-height:0}.resultado-etapa>.card{flex:1;overflow:hidden;display:flex;flex-direction:column}.resultado-etapa app-resultado-backtest{display:flex;flex:1;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
 .bt-montagem{display:flex;flex-direction:column;gap:8px;height:auto;min-height:0;overflow:hidden}.bt-montagem>.placar{flex:none;margin:0}.bt-montagem>.contexto{flex:none;margin:0}.bt-montagem>section.card:first-of-type{display:flex;flex:none;flex-direction:column;min-height:0;overflow:visible}.bt-montagem>section.card:first-of-type>.lista{display:none}.bt-montagem>.card.aplicar{flex:none;max-height:30%;overflow:auto}
 .bt-resumo-estrategias .titulo-lista{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:7px}.bt-resumo-estrategias h2{margin-right:auto}.bt-resumo-estrategias h2 .pequeno{display:block;margin-top:2px;font-weight:400}.bt-selecao-resumo{display:flex;flex-wrap:wrap;gap:6px;min-height:28px;margin-top:9px}.bt-selecao-resumo>span{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 8px;border:1px solid var(--cor-borda);border-radius:999px;background:var(--cor-superficie);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bt-selecao-resumo i{width:6px;height:6px;border-radius:50%;background:var(--cor-acao);flex:none}.bt-lista-controles{display:grid;gap:10px}.bt-lista-controles input{width:100%}.bt-lista-registros{font-size:12px;color:var(--cor-texto-suave)}.bt-lista-estrategias{margin-top:4px}.bt-lista-estrategias .estr{display:flex;gap:10px;align-items:center;margin:6px 0}.bt-lista-estrategias .estr .item{flex:1;min-width:0}.bt-lista-paginacao{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}.bt-lista-paginacao label,.bt-lista-paginacao span{font-size:12px;color:var(--cor-texto-suave)}.bt-lista-paginacao select{width:auto;min-height:38px}
 .bt-etapa-conteudo:has(.busca-principal)> .busca-principal{flex:1;overflow:hidden;display:flex;flex-direction:column;min-height:0}.bt-etapa-conteudo:has(.busca-principal) app-combinador,.bt-etapa-conteudo:has(.busca-principal) app-otimizador{display:flex;flex:1;flex-direction:column;min-height:0;overflow:hidden;gap:7px}.bt-etapa-conteudo:has(.busca-principal) .seletor-estrategias{flex:none;margin:0}.bt-etapa-conteudo:has(.busca-principal) .lista-estrategias{max-height:none;overflow:visible}.bt-etapa-conteudo:has(.busca-principal) .bt-busca-executar{margin-top:auto}
 .backtest-page{display:flex;flex:1;min-height:0;overflow:hidden}.backtest-page[hidden]{display:none!important}.backtest-page app-backtest{display:flex;flex-direction:column;flex:1;width:100%;min-height:0;overflow:hidden}
 .conteudo:has(.backtest-page:not([hidden])){display:flex;flex-direction:column;height:calc(100dvh - var(--topo));overflow:hidden;padding-bottom:12px}.conteudo:has(.backtest-page:not([hidden]))>app-cenario{display:flex;flex:1;flex-direction:column;min-height:0;overflow:hidden}.conteudo:has(.backtest-page:not([hidden])) app-sinais-faixa{flex:none}
-.bt-parametros-rapidos{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:7px;margin-top:8px;align-items:end}.bt-parametros-rapidos .campo{display:grid;gap:4px;min-width:0;margin:0;font-size:11px;color:var(--cor-texto-suave)}.bt-parametros-rapidos input,.bt-parametros-rapidos select{min-height:38px;padding:7px 9px;font-size:12px}.bt-parametros-rapidos .bt-data-rapida{grid-column:1/-1;justify-self:start;min-height:32px;padding:5px 9px}.bt-resumo-estrategias .bt-selecao-resumo{max-height:34px;min-height:0;overflow:hidden;flex-wrap:nowrap;white-space:nowrap}.bt-resumo-estrategias .titulo-lista{flex-wrap:nowrap}.bt-resumo-estrategias .titulo-lista h2{font-size:15px}.bt-resumo-estrategias .titulo-lista h2 .pequeno{font-size:10px}.bt-resumo-estrategias .titulo-lista .btn{flex:none;min-height:34px;padding:5px 9px}.bt-montagem>.card.aplicar{max-height:none;overflow:hidden;padding:8px 10px}.bt-montagem>.card.aplicar .aplicar-cab{display:flex;align-items:center;justify-content:space-between;gap:8px}.bt-montagem>.card.aplicar .btn-link{padding:2px 0}
+.bt-parametros-rapidos{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:7px;margin-top:8px;align-items:end}.bt-parametros-rapidos .campo{display:grid;gap:4px;min-width:0;margin:0;font-size:11px;color:var(--cor-texto-suave)}.bt-parametros-rapidos input,.bt-parametros-rapidos select{min-height:38px;padding:7px 9px;font-size:12px}.bt-parametros-rapidos .bt-data-rapida{grid-column:1/-1;justify-self:start;min-height:32px;padding:5px 9px}.bt-resumo-estrategias .bt-selecao-resumo{max-height:34px;min-height:0;overflow:hidden;flex-wrap:nowrap;white-space:nowrap}.bt-resumo-estrategias .titulo-lista{flex-wrap:nowrap}.bt-resumo-estrategias .titulo-lista h2{font-size:15px}.bt-resumo-estrategias .titulo-lista h2 .pequeno{font-size:11px}.bt-resumo-estrategias .titulo-lista .btn{flex:none;min-height:34px;padding:5px 9px}.bt-montagem>.card.aplicar{max-height:none;overflow:hidden;padding:8px 10px}.bt-montagem>.card.aplicar .aplicar-cab{display:flex;align-items:center;justify-content:space-between;gap:8px}.bt-montagem>.card.aplicar .btn-link{padding:2px 0}
 .cenario-operacao-filtros{display:grid;grid-template-columns:minmax(0,1fr) minmax(130px,.7fr);gap:8px;margin:8px 0}.cenario-operacao-filtros input,.cenario-operacao-filtros select{min-width:0;width:100%;min-height:38px;padding:7px 9px}
 .cenario-subnav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;margin:8px 0;background:var(--cor-vidro);border:1px solid var(--cor-borda);border-radius:13px}
 .cenario-subnav button{min-width:0;min-height:38px;padding:6px 4px;border:0;border-radius:9px;background:transparent;color:var(--cor-texto-suave);font:inherit;font-size:12px;font-weight:600;white-space:nowrap}
@@ -33,33 +33,33 @@
 .cenario-performance::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:var(--faixa-marca)}
 .cenario-performance-top{display:flex;align-items:center;justify-content:space-between;gap:14px;min-width:0}
 .cenario-performance-top>div{display:grid;gap:3px;min-width:0}
-.cenario-kicker{font-size:10px;color:var(--cor-texto-suave);font-weight:700;letter-spacing:.11em;text-transform:uppercase}
+.cenario-kicker{font-size:11px;color:var(--cor-texto-suave);font-weight:700;letter-spacing:.11em;text-transform:uppercase}
 .cenario-performance-top>div>strong{font-size:clamp(26px,3vw,35px);line-height:1.08;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
 app-segmentos.cenario-periodo{width:min(290px,58%);margin:0;flex:none}
 app-segmentos.cenario-periodo .segmentos{border:1px solid var(--cor-borda);background:var(--cor-trilho);border-radius:11px}
 app-segmentos.cenario-periodo .segmentos button{min-height:34px;font-size:11px}
 .cenario-performance-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
-.cenario-performance-stats>div{display:grid;gap:3px;min-width:0;padding:8px 9px;border:1px solid rgba(255,255,255,.055);border-radius:11px;background:rgba(0,0,0,.16)}
-.cenario-performance-stats span{font-size:10px;color:var(--cor-texto-suave)}
+.cenario-performance-stats>div{display:grid;gap:3px;min-width:0;padding:8px 9px;border:1px solid var(--cor-bloco-borda);border-radius:11px;background:var(--cor-bloco)}
+.cenario-performance-stats span{font-size:11px;color:var(--cor-texto-suave)}
 .cenario-performance-stats b{min-width:0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .cenario-performance .cenario-grafico{height:120px;margin:0;padding:0;border:0;background:transparent}
 .cenario-performance .cenario-grafico app-grafico{display:block;height:100%}
-.cenario-performance-foot{display:flex;justify-content:space-between;gap:8px;color:var(--cor-texto-suave);font-size:10px}
+.cenario-performance-foot{display:flex;justify-content:space-between;gap:8px;color:var(--cor-texto-suave);font-size:11px}
 .cenario-modulos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0}
 .modulo-card{position:relative;display:flex;align-items:center;gap:10px;min-width:0;min-height:84px;padding:12px;text-align:left;color:inherit;background:var(--fundo-cartao);border:1px solid var(--cor-borda);border-radius:var(--raio-cartao);transition:border-color .16s ease,background .16s ease,transform .16s ease}
 .modulo-card:hover{border-color:var(--cor-borda-hover);background:var(--cor-vidro-forte)}
 .modulo-card:active{transform:scale(.985)}
 .modulo-icon{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:11px;color:var(--cor-acao-forte);background:var(--cor-acao-suave);border:1px solid rgba(var(--verde-rgb),.2);font-size:16px}
-.modulo-ativos .modulo-icon,.modulo-resultados .modulo-icon{color:var(--nureal-amarelo);background:rgba(var(--amarelo-rgb),.09);border-color:rgba(var(--amarelo-rgb),.18)}
+.modulo-ativos .modulo-icon,.modulo-resultados .modulo-icon{color:var(--cor-alerta);background:rgba(var(--amarelo-rgb),.09);border-color:rgba(var(--amarelo-rgb),.18)}
 .modulo-copy{display:grid;gap:3px;flex:1;min-width:0}
 .modulo-copy strong{font-size:13px;line-height:1.2}
-.modulo-copy small{display:-webkit-box;overflow:hidden;color:var(--cor-texto-suave);font-size:10px;line-height:1.35;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.modulo-copy small{display:-webkit-box;overflow:hidden;color:var(--cor-texto-suave);font-size:11px;line-height:1.35;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .modulo-open{flex:none;color:var(--cor-texto-apagado);font-size:20px;line-height:1}
 .cenario-overview .cenario-operacoes{display:flex;gap:10px;min-height:54px;padding:8px 11px;border:1px solid var(--cor-borda);border-radius:14px;background:var(--cor-superficie);text-align:left}
 .cenario-operacoes-icon{display:grid;place-items:center;flex:none;width:34px;height:34px;border:1px solid var(--cor-borda-forte);border-radius:11px;color:var(--cor-acao-forte);font-size:16px}
 .cenario-operacoes-text{display:grid;gap:2px;flex:1;min-width:0}
 .cenario-operacoes-text b{font-size:12px;color:var(--cor-texto)}
-.cenario-operacoes-text small{font-size:10px;color:var(--cor-texto-suave)}
+.cenario-operacoes-text small{font-size:11px;color:var(--cor-texto-suave)}
 .cenario-operacoes-arrow{align-self:center;color:var(--cor-texto-suave);font-size:20px}
 @media(min-width:1000px){.cenario-overview{grid-template-columns:minmax(0,1.08fr) minmax(360px,.92fr);gap:16px}.cenario-overview-main{gap:12px}.cenario-performance{padding:20px}.cenario-performance .cenario-grafico{height:155px}.modulo-card{min-height:104px;padding:15px}.modulo-copy strong{font-size:14px}.modulo-copy small{font-size:11px}}
 @media(max-width:700px){
@@ -70,24 +70,24 @@ app-segmentos.cenario-periodo .segmentos button{min-height:34px;font-size:11px}
   .cenario-performance-top>div>strong{font-size:27px}
   app-segmentos.cenario-periodo{width:62%;max-width:255px}
   app-segmentos.cenario-periodo .segmentos{padding:2px}
-  app-segmentos.cenario-periodo .segmentos button{min-height:34px;padding:0 2px;font-size:10px}
+  app-segmentos.cenario-periodo .segmentos button{min-height:34px;padding:0 2px;font-size:11px}
   .cenario-performance-stats{gap:5px}
   .cenario-performance-stats>div{padding:7px;border-radius:10px}
-  .cenario-performance-stats span{font-size:9px}
+  .cenario-performance-stats span{font-size:11px}
   .cenario-performance-stats b{font-size:11px}
-  .cenario-performance .cenario-grafico{height:100px}
-  .cenario-performance-foot{font-size:9px}
+  .cenario-performance .cenario-grafico{height:118px}
+  .cenario-performance-foot{font-size:11px}
   .cenario-modulos{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
   .modulo-card{min-height:68px;gap:7px;padding:8px;border-radius:13px}
   .modulo-icon{width:29px;height:29px;border-radius:9px;font-size:14px}
   .modulo-copy strong{font-size:11px}
-  .modulo-copy small{font-size:9px;line-height:1.25}
+  .modulo-copy small{font-size:11px;line-height:1.25}
   .modulo-open{font-size:17px}
   .cenario-overview .cenario-operacoes{min-height:47px;padding:6px 8px}
   .cenario-operacoes-icon{width:30px;height:30px;border-radius:9px}
 }
 
-@media(max-width:600px){.cenario-kpis{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}.cenario-kpis::-webkit-scrollbar{display:none}.cenario-kpis>div{flex:0 0 30%;padding:7px}.cenario-kpis span{font-size:.68rem}.cenario-kpis b{font-size:.88rem}.cenario-modulos{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0}.modulo-card{min-height:76px;padding:9px;gap:4px;border-radius:13px}.modulo-card strong{font-size:.78rem}.modulo-card span{font-size:.68rem;line-height:1.3}.modulo-card b{font-size:.68rem}.cenario-grafico{height:96px;margin:4px 0 6px}.cenario-operacoes{min-height:40px;padding:7px 4px}.cenario-contexto{top:48px}.lab-stage > .cenario-resultado-destaque{display:flex;flex:1 1 auto;flex-direction:column;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}.bt-etapas button{min-height:36px;font-size:10px;gap:4px;padding:6px 4px}.bt-etapas button span{font-size:9px}.bt-etapa-conteudo{overflow:hidden;gap:7px}.bt-etapa-conteudo>.card{flex:none}.bt-etapa-conteudo>.bt-montagem{height:auto;flex:none;overflow:visible;gap:7px;justify-content:flex-start}.bt-etapa-acoes{margin-top:auto;position:sticky;bottom:0;padding:7px 0 max(7px,env(safe-area-inset-bottom));background:var(--cor-fundo)}.bt-etapa-acoes .btn{flex:1;min-height:42px}.bt-montagem>.card.aplicar{max-height:none;padding:7px 9px}.bt-montagem>.card.aplicar .lista-mudancas,.bt-montagem>.card.aplicar>p{display:none}.bt-resumo-estrategias{padding:10px!important}.bt-resumo-estrategias .titulo-lista{justify-content:space-between;gap:5px}.bt-resumo-estrategias .titulo-lista .btn{flex:0 0 auto;min-height:34px;padding:5px 8px}.bt-selecao-resumo{max-height:32px;overflow:hidden;flex-wrap:nowrap}.bt-parametros-rapidos{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:6px}.bt-parametros-rapidos .campo{font-size:10px}.bt-parametros-rapidos .bt-data-rapida{grid-column:1/-1}.conteudo:has(.backtest-page:not([hidden])){height:calc(100dvh - 56px - var(--barra-inferior) - env(safe-area-inset-bottom));padding:7px 12px 3px}}
+@media(max-width:600px){.cenario-kpis{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}.cenario-kpis::-webkit-scrollbar{display:none}.cenario-kpis>div{flex:0 0 30%;padding:7px}.cenario-kpis span{font-size:.68rem}.cenario-kpis b{font-size:.88rem}.cenario-modulos{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0}.modulo-card{min-height:76px;padding:9px;gap:4px;border-radius:13px}.modulo-card strong{font-size:.78rem}.modulo-card span{font-size:.68rem;line-height:1.3}.modulo-card b{font-size:.68rem}.cenario-grafico{height:96px;margin:4px 0 6px}.cenario-operacoes{min-height:40px;padding:7px 4px}.cenario-contexto{top:48px}.lab-stage > .cenario-resultado-destaque{display:flex;flex:1 1 auto;flex-direction:column;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}.bt-etapas button{min-height:36px;font-size:11px;gap:4px;padding:6px 4px}.bt-etapas button span{font-size:11px}.bt-etapa-conteudo{overflow:hidden;gap:7px}.bt-etapa-conteudo>.card{flex:none}.bt-etapa-conteudo>.bt-montagem{height:auto;flex:none;overflow:visible;gap:7px;justify-content:flex-start}.bt-etapa-acoes{margin-top:auto;position:sticky;bottom:0;padding:7px 0 max(7px,env(safe-area-inset-bottom));background:var(--cor-fundo)}.bt-etapa-acoes .btn{flex:1;min-height:42px}.bt-montagem>.card.aplicar{max-height:none;padding:7px 9px}.bt-montagem>.card.aplicar .lista-mudancas,.bt-montagem>.card.aplicar>p{display:none}.bt-resumo-estrategias{padding:10px!important}.bt-resumo-estrategias .titulo-lista{justify-content:space-between;gap:5px}.bt-resumo-estrategias .titulo-lista .btn{flex:0 0 auto;min-height:34px;padding:5px 8px}.bt-selecao-resumo{max-height:32px;overflow:hidden;flex-wrap:nowrap}.bt-parametros-rapidos{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:6px}.bt-parametros-rapidos .campo{font-size:11px}.bt-parametros-rapidos .bt-data-rapida{grid-column:1/-1}.conteudo:has(.backtest-page:not([hidden])){height:calc(100dvh - 56px - var(--barra-inferior) - env(safe-area-inset-bottom));padding:7px 12px 3px}}
 
 /* O backtest reserva a área de navegação do app e mantém controles fora da região paginada. */
 .bt-painel-etapa{display:flex;flex:1 1 auto;min-height:0;overflow:hidden}
@@ -139,9 +139,9 @@ app-segmentos.cenario-periodo .segmentos button{min-height:34px;font-size:11px}
   .bt-contexto-fixo{gap:4px;padding:0 0 6px}
   .bt-contexto-fixo>.placar{position:static;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:7px 9px}
   .bt-contexto-fixo>.placar>div{min-width:0;display:grid;gap:2px}
-  .bt-contexto-fixo>.placar span{font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bt-contexto-fixo>.placar span{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .bt-contexto-fixo>.placar strong{font-size:13px;white-space:nowrap}
-  .bt-contexto-resumo{font-size:10px}
+  .bt-contexto-resumo{font-size:11px}
 }
 
 /* Regras finais do painel do cenário, após os estilos legados da tela. */
@@ -155,18 +155,18 @@ app-segmentos.cenario-periodo .segmentos button{min-height:34px;font-size:11px}
   .cenario-performance-top>div>strong{font-size:27px}
   app-segmentos.cenario-periodo{width:62%;max-width:255px}
   app-segmentos.cenario-periodo .segmentos{padding:2px}
-  app-segmentos.cenario-periodo .segmentos button{min-height:34px;padding:0 2px;font-size:10px}
+  app-segmentos.cenario-periodo .segmentos button{min-height:34px;padding:0 2px;font-size:11px}
   .cenario-performance-stats{gap:5px}
   .cenario-performance-stats>div{padding:7px;border-radius:10px}
-  .cenario-performance-stats span{font-size:9px}
+  .cenario-performance-stats span{font-size:11px}
   .cenario-performance-stats b{font-size:11px}
-  .cenario-performance .cenario-grafico{height:100px}
-  .cenario-performance-foot{font-size:9px}
+  .cenario-performance .cenario-grafico{height:118px}
+  .cenario-performance-foot{font-size:11px}
   .cenario-modulos{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0}
   .modulo-card{min-height:68px;gap:7px;padding:8px;border-radius:13px}
   .modulo-icon{width:29px;height:29px;border-radius:9px;font-size:14px}
   .modulo-copy strong{font-size:11px}
-  .modulo-copy small{font-size:9px;line-height:1.25}
+  .modulo-copy small{font-size:11px;line-height:1.25}
   .modulo-open{font-size:17px}
   .cenario-overview .cenario-operacoes{min-height:47px;padding:6px 8px}
   .cenario-operacoes-icon{width:30px;height:30px;border-radius:9px}
@@ -176,10 +176,10 @@ app-segmentos.cenario-periodo .segmentos button{min-height:34px;font-size:11px}
 /* Otimizador: painel único por etapa para usar a altura do viewport. */
 .bt-step-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;flex:none;padding:4px;border:1px solid var(--cor-borda);border-radius:15px;background:var(--fundo-cartao)}
 .bt-step-nav button{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:46px;padding:6px 8px;border:1px solid transparent;border-radius:11px;background:transparent;color:var(--cor-texto-suave);font:inherit;font-size:12px;font-weight:650;white-space:nowrap;transition:background .18s ease,border-color .18s ease,color .18s ease}
-.bt-step-nav button>span{color:var(--cor-texto-apagado);font-size:10px;font-variant-numeric:tabular-nums}
+.bt-step-nav button>span{color:var(--cor-texto-apagado);font-size:11px;font-variant-numeric:tabular-nums}
 .bt-step-nav button.ativo{color:var(--cor-texto);background:rgba(var(--verde-rgb),.11);border-color:rgba(var(--verde-rgb),.28);box-shadow:inset 0 0 18px rgba(var(--verde-rgb),.045)}
 .bt-step-nav button.ativo>span{color:var(--nureal-verde)}
-.bt-step-nav button.pronto:not(.ativo) i{color:var(--cor-positivo);font-size:9px;font-style:normal}
+.bt-step-nav button.pronto:not(.ativo) i{color:var(--cor-positivo);font-size:11px;font-style:normal}
 .bt-step-nav button:disabled{opacity:.5;cursor:not-allowed}
 .bt-step-nav button:focus-visible{outline:2px solid var(--nureal-amarelo);outline-offset:2px}
 .bt-workspace{position:relative;display:flex;flex:1 1 auto;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
@@ -201,12 +201,12 @@ app-segmentos.cenario-periodo .segmentos button{min-height:34px;font-size:11px}
   .bt-contexto-fixo{gap:5px;padding:0 0 6px}
   .bt-contexto-fixo>.placar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:7px 9px;border-radius:14px;background:var(--fundo-destaque)}
   .bt-contexto-fixo>.placar>div{display:grid;gap:2px;min-width:0}
-  .bt-contexto-fixo>.placar span{font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bt-contexto-fixo>.placar span{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .bt-contexto-fixo>.placar strong{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
-  .bt-contexto-resumo{padding-left:2px;font-size:9px;line-height:1.25}
+  .bt-contexto-resumo{padding-left:2px;font-size:11px;line-height:1.25}
   .bt-step-nav{gap:3px;padding:3px;border-radius:13px}
   .bt-step-nav button{gap:5px;min-height:43px;padding:5px 3px;font-size:11px}
-  .bt-step-nav button>span{font-size:9px}
+  .bt-step-nav button>span{font-size:11px}
   .bt-step-nav button i{display:none}
   .bt-workspace{margin-top:1px}
   .bt-config-panel{padding-bottom:2px}
@@ -214,7 +214,7 @@ app-segmentos.cenario-periodo .segmentos button{min-height:34px;font-size:11px}
   .bt-config-panel .bt-resumo-estrategias{padding:10px!important;border-radius:14px}
   .bt-config-panel .bt-selecao-resumo{max-height:32px;overflow:hidden;flex-wrap:nowrap}
   .bt-config-panel .bt-parametros-rapidos{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-top:6px}
-  .bt-config-panel .bt-parametros-rapidos .campo{gap:3px;font-size:10px}
+  .bt-config-panel .bt-parametros-rapidos .campo{gap:3px;font-size:11px}
   .bt-config-panel .bt-parametros-rapidos input,.bt-config-panel .bt-parametros-rapidos select{min-height:42px;padding:7px 9px;font-size:12px}
   .bt-config-panel .bt-parametros-rapidos .bt-data-rapida{min-height:38px}
   .bt-search-panel>.busca-principal{gap:5px}
@@ -242,18 +242,18 @@ app-segmentos.cenario-periodo .segmentos button{min-height:34px;font-size:11px}
 .cenario-ativo-item{min-height:64px;padding:9px 4px}
 .cenario-ativo-item .t{font-size:13px;font-weight:700}
 .cenario-ativo-item .v{font-size:13px;font-variant-numeric:tabular-nums}
-.cenario-ativo-item .s{font-size:10px}
+.cenario-ativo-item .s{font-size:11px}
 .cenario-ativo-item .x{font-size:11px;font-variant-numeric:tabular-nums}
-.cenario-ativos-legenda{flex:none;font-size:10px;line-height:1.35}
+.cenario-ativos-legenda{flex:none;font-size:11px;line-height:1.35}
 @media(max-width:600px){
   .cenario-ativos-stage{gap:6px;padding:10px!important}
   .cenario-ativos-topo h2{font-size:14px}
-  .cenario-ativos-topo span{font-size:10px}
+  .cenario-ativos-topo span{font-size:11px}
   .cenario-ativos-total{padding:8px 9px}
-  .cenario-ativos-total>span{font-size:10px}
+  .cenario-ativos-total>span{font-size:11px}
   .cenario-ativos-total>strong{font-size:12px}
   .cenario-ativo-item{min-height:60px;padding:8px 3px}
-  .cenario-ativos-legenda{font-size:9px}
+  .cenario-ativos-legenda{font-size:11px}
 }
 
 /* O acompanhamento faz parte da visão geral; permite consultar seu histórico sem esconder os módulos no celular. */

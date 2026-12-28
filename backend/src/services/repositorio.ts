@@ -209,9 +209,9 @@ export async function salvarHistoricoCotacoes(ticker: string, pontos: { data: st
 /**
  * Histórico de fechamentos por ativo. Com `tickers`, só deles (usa a chave primária ticker+data): com a série da B3
  * inteira no banco (todos os ativos da bolsa, milhões de linhas), carregar tudo a cada tela levava segundos e centenas
- * de MB de memória. Sem `tickers`, tudo.
+ * de MB de memória. Sem `tickers`, tudo. Com `desde`, só os fechamentos dessa data em diante.
  */
-export async function listarHistoricoCotacoes(tickers?: string[]): Promise<Map<string, { data: string; preco: number }[]>> {
+export async function listarHistoricoCotacoes(tickers?: string[], desde = '1000-01-01'): Promise<Map<string, { data: string; preco: number }[]>> {
   const mapa = new Map<string, { data: string; preco: number }[]>();
   const juntar = (rows: RowDataPacket[]) => {
     for (const r of rows) {
@@ -229,7 +229,7 @@ export async function listarHistoricoCotacoes(tickers?: string[]): Promise<Map<s
   const LOTE = 200;
   for (let i = 0; i < lista.length; i += LOTE) {
     const [rows] = await pool.query<RowDataPacket[]>(
-      'SELECT ticker, data, preco FROM cotacoes_historico WHERE ticker IN (?) ORDER BY ticker, data', [lista.slice(i, i + LOTE)],
+      'SELECT ticker, data, preco FROM cotacoes_historico WHERE ticker IN (?) AND data >= ? ORDER BY ticker, data', [lista.slice(i, i + LOTE), desde],
     );
     juntar(rows);
   }

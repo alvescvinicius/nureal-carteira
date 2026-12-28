@@ -19,27 +19,26 @@ export const GRUPOS_MENU: GrupoMenu[] = [
   {
     rotulo: 'Patrimônio',
     itens: [
-      { rota: '/dashboard', rotulo: 'Dashboard', icone: 'inicio', atalho: true, busca: 'resumo patrimônio rentabilidade metas indicadores' },
-      { rota: '/carteira', rotulo: 'Carteira', icone: 'carteira', atalho: true, busca: 'posições ativos patrimônio' },
-      { rota: '/movimentacoes', rotulo: 'Movimentações', icone: 'movimentacoes', atalho: true, busca: 'operações compras vendas extrato' },
-      { rota: '/importar', rotulo: 'Importar B3', icone: 'importar', atalho: false, busca: 'planilha xlsx extrato' },
+      { rota: '/dashboard', rotulo: 'Início', icone: 'inicio', atalho: true, busca: 'dashboard resumo patrimônio rentabilidade metas indicadores' },
+      { rota: '/carteira', rotulo: 'Carteira', icone: 'carteira', atalho: true, busca: 'posições ativos patrimônio preço médio lucro' },
+      { rota: '/movimentacoes', rotulo: 'Extrato', icone: 'movimentacoes', atalho: true, busca: 'movimentações operações compras vendas proventos' },
     ],
   },
   {
-    rotulo: 'Laboratório',
+    rotulo: 'Estratégias',
     itens: [
       { rota: '/laboratorio', rotulo: 'Laboratório', icone: 'laboratorio', atalho: true, busca: 'estratégias cenários backtest' },
-      { rota: '/ordens', rotulo: 'Oportunidades', icone: 'ordens', atalho: false, busca: 'ordens próximo pregão fila executadas sinais estratégias' },
-      { rota: '/comparador', rotulo: 'Comparar', icone: 'comparar', atalho: false, busca: 'comparar estratégias comparador cenários' },
+      { rota: '/ordens', rotulo: 'Ordens e sinais', icone: 'ordens', atalho: false, busca: 'oportunidades próximo pregão fila executadas estratégias' },
+      { rota: '/comparador', rotulo: 'Comparar cenários', icone: 'comparar', atalho: false, busca: 'comparar estratégias comparador cenários' },
     ],
   },
   {
-    rotulo: 'Gestão fiscal',
-    itens: [{ rota: '/ir', rotulo: 'Imposto de renda', icone: 'recibo', atalho: false, busca: 'ir darf imposto' }],
-  },
-  {
-    rotulo: 'Sistema',
-    itens: [{ rota: '/conta', rotulo: 'Configurações', icone: 'configuracoes', atalho: false, busca: 'conta senha usuário fontes cotações brapi yahoo token' }],
+    rotulo: 'Impostos e dados',
+    itens: [
+      { rota: '/ir', rotulo: 'Imposto de renda', icone: 'recibo', atalho: false, busca: 'ir darf imposto' },
+      { rota: '/importar', rotulo: 'Importar da B3', icone: 'importar', atalho: false, busca: 'planilha xlsx extrato' },
+      { rota: '/conta', rotulo: 'Ajustes', icone: 'configuracoes', atalho: false, busca: 'configurações tema claro escuro aparência conta senha usuário fontes cotações brapi yahoo token' },
+    ],
   },
 ];
 

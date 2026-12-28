@@ -4,7 +4,7 @@ import { OCULTO_QTD, valoresOcultos } from '../core/privacidade';
 /** Como um número ou texto aparece na tela. "-sinal" põe + nos positivos e pinta de verde ou vermelho. */
 export type Formato = 'texto' | 'brl' | 'brl-sinal' | 'pct' | 'pct-sinal' | 'qtd' | 'data';
 
-const pct = new Intl.NumberFormat('pt-BR', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 2 });
+const pct = new Intl.NumberFormat('pt-BR', { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const qtd = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 8 });
 
 /** Texto pronto para mostrar. Vazio (null/undefined) vira "—". */

@@ -5,7 +5,7 @@ import { anoQuery, HttpError, validar } from './http';
 import { round2 } from '../domain/util';
 import { z } from 'zod';
 import { PERIODOS, resolverPeriodo, somarPorTicker } from '../domain/periodo';
-import { desempenhoPeriodo, diaAnterior, estadoEm } from '../domain/desempenho';
+import { desempenhoDoDia, desempenhoPeriodo, diaAnterior, estadoEm, ultimoPregao } from '../domain/desempenho';
 import { atualizarHistorico } from '../services/cotacoes.service';
 import { Posicao } from '../domain/types';
 import { amostrar } from '../domain/laboratorio';
@@ -13,6 +13,16 @@ import { serieReal } from '../domain/serieReal';
 import { carregarPrecos } from '../services/laboratorio.service';
 
 export const carteiraRoutes = Router();
+
+const diasAntes = (data: string, n: number) => new Date(Date.parse(data) - n * 86_400_000).toISOString().slice(0, 10);
+
+/** O pregão mais recente entre os ativos em carteira. */
+function pregaoDaCarteira(posicoes: Posicao[], precos: Map<string, { data: string; preco: number }[]>, hoje: string): string | null {
+  return posicoes
+    .filter((p) => p.quantidade > 0 && p.cotacao !== null)
+    .map((p) => ultimoPregao(precos.get(p.ticker) ?? [], hoje))
+    .reduce<string | null>((a, b) => (b && (!a || b > a) ? b : a), null);
+}
 
 /**
  * Patrimônio dia a dia calculado na hora (operações ativas × fechamentos do histórico de cotações). Não usa fotografias
@@ -61,13 +71,31 @@ carteiraRoutes.get('/carteira', async (req, res) => {
   const proventos = somarPorTicker(
     carteira.proventos.filter((p) => p.categoria !== 'AMORTIZACAO'), periodo, (p) => p.valor,
   );
-  const historicoPrecos = id === 'total' ? new Map() : await repo.listarHistoricoCotacoes([...new Set(ctx.movimentacoes.map((m) => m.ticker))]);
+  // Em "total" só a variação do dia usa o histórico: bastam os últimos pregões
+  const historicoPrecos = await repo.listarHistoricoCotacoes(
+    [...new Set(ctx.movimentacoes.map((m) => m.ticker))], id === 'total' ? diasAntes(ctx.hoje, 30) : undefined,
+  );
   const movsPorTicker = new Map<string, typeof ctx.movimentacoes>();
   for (const m of ctx.movimentacoes) {
     const l = movsPorTicker.get(m.ticker) ?? [];
     l.push(m);
     movsPorTicker.set(m.ticker, l);
   }
+
+  const pregao = pregaoDaCarteira(carteira.posicoes, historicoPrecos, ctx.hoje);
+  const comDia = <T extends Posicao>(p: T) => {
+    const d = pregao === null ? null : desempenhoDoDia({
+      tipo: p.tipo,
+      historico: carteira.historicoPorAtivo[p.ticker] ?? [],
+      movimentacoes: movsPorTicker.get(p.ticker) ?? [],
+      precos: historicoPrecos.get(p.ticker) ?? [],
+      cotacaoAtual: p.cotacao,
+      realizadoNoDia: carteira.vendas.filter((v) => v.ticker === p.ticker && v.data >= pregao).reduce((s, v) => s + v.lucro, 0),
+      pregao,
+      hoje: ctx.hoje,
+    });
+    return { ...p, resultadoDia: d?.resultado ?? null, variacaoDia: d?.variacao ?? null, baseDia: d?.base ?? 0 };
+  };
 
   const comPeriodo = <T extends Posicao>(p: T) => {
     const base = {
@@ -100,13 +128,21 @@ carteiraRoutes.get('/carteira', async (req, res) => {
     };
   };
 
-  const todas = [...carteira.posicoes, ...carteira.encerradas].map(comPeriodo);
+  const todas = [...carteira.posicoes, ...carteira.encerradas].map(comDia).map(comPeriodo);
   // Aberta = tinha posição no FIM do período (em "mês anterior", inclui o que foi vendido todo depois)
   const aberta = (p: (typeof todas)[number]) => p.quantidadePeriodo > 0;
   const abertas = todas.filter(aberta);
   const totalValor = abertas.reduce((s, p) => s + p.valorPeriodo, 0);
+  const doDia = todas.filter((p) => p.resultadoDia !== null);
+  const baseDia = doDia.reduce((s, p) => s + p.baseDia, 0);
+  const resultadoDia = round2(doDia.reduce((s, p) => s + (p.resultadoDia ?? 0), 0));
   res.json({
     periodo,
+    /** Último pregão com cotação: resultado da carteira nele e quantos ativos ficaram sem preço do dia. */
+    dia: pregao === null || baseDia <= 0 ? null : {
+      data: pregao, resultado: resultadoDia, variacao: resultadoDia / baseDia,
+      semCotacao: todas.filter((p) => p.quantidade > 0 && p.resultadoDia === null).length,
+    },
     posicoes: abertas.map((p) => ({ ...p, participacaoPeriodo: totalValor > 0 ? p.valorPeriodo / totalValor : 0 })),
     encerradas: todas.filter((p) => !aberta(p)),
     totais: carteira.totais,
@@ -142,13 +178,24 @@ carteiraRoutes.get('/carteira/:ticker', async (req, res) => {
   const { carteira, ctx } = await calcularTudo();
   const posicao = [...carteira.posicoes, ...carteira.encerradas].find((p) => p.ticker === ticker);
   if (!posicao) throw new HttpError(404, `Ativo ${ticker} sem movimentações.`);
+  const movimentacoes = ctx.movimentacoes.filter((m) => m.ticker === ticker);
+  const precos = (await repo.listarHistoricoCotacoes([ticker], diasAntes(ctx.hoje, 400))).get(ticker) ?? [];
+  const pregao = posicao.quantidade > 0 ? ultimoPregao(precos, ctx.hoje) : null;
+  const dia = pregao === null ? null : desempenhoDoDia({
+    tipo: posicao.tipo, historico: carteira.historicoPorAtivo[ticker] ?? [], movimentacoes, precos, cotacaoAtual: posicao.cotacao,
+    realizadoNoDia: carteira.vendas.filter((v) => v.ticker === ticker && v.data >= pregao).reduce((s, v) => s + v.lucro, 0),
+    pregao, hoje: ctx.hoje,
+  });
   res.json({
     ativo: ctx.ativos.get(ticker) ?? null,
     posicao,
+    dia: dia && { data: pregao, resultado: dia.resultado, variacao: dia.variacao },
+    /** Fechamentos dos últimos 13 meses, para o gráfico de preço contra o preço médio. */
+    precos,
     historico: carteira.historicoPorAtivo[ticker] ?? [],
     vendas: carteira.vendas.filter((v) => v.ticker === ticker),
     proventos: carteira.proventos.filter((p) => p.ticker === ticker),
-    movimentacoes: ctx.movimentacoes.filter((m) => m.ticker === ticker).reverse(),
+    movimentacoes: [...movimentacoes].reverse(),
     avisos: carteira.avisos.filter((a) => a.includes(` ${ticker}:`)),
   });
 });

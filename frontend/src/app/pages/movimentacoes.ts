@@ -10,9 +10,9 @@ import { EstadoComponent } from '../ui/estado.component';
 import { FolhaComponent } from '../ui/folha.component';
 import { MesComponent } from '../ui/mes.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
-import { PaginacaoComponent } from '../ui/paginacao.component';
 import { FORMATOS, hojeISO, NOME_FORMATO } from '../core/formatos';
 
+const PROVENTOS = ['DIVIDENDO', 'JCP', 'RENDIMENTO'];
 const LANCAMENTO: Categoria[] = ['COMPRA', 'VENDA', 'DIVIDENDO', 'JCP', 'RENDIMENTO', 'DESDOBRO', 'GRUPAMENTO', 'BONIFICACAO', 'AMORTIZACAO'];
 const NOME_CATEGORIA: Record<string, string> = {
   JCP: 'JCP', BONIFICACAO: 'Bonificação', AMORTIZACAO: 'Amortização', FRACAO: 'Fração', LEILAO_FRACAO: 'Leilão de fração',
@@ -31,10 +31,10 @@ const DICAS: Partial<Record<Categoria, string>> = {
 
 @Component({
   selector: 'app-movimentacoes',
-  imports: [EstadoComponent, FolhaComponent, MesComponent, SegmentosComponent, PaginacaoComponent, ...FORMATOS],
+  imports: [EstadoComponent, FolhaComponent, MesComponent, SegmentosComponent, ...FORMATOS],
   template: `
     <header class="page-header so-desktop">
-      <div><h1>Movimentações</h1><p class="suave">Tudo que foi importado ou lançado à mão.</p></div>
+      <div><h1>Extrato</h1><p class="suave">Tudo que foi importado ou lançado à mão.</p></div>
       <div class="acoes"><button class="btn" type="button" (click)="folha.set('filtro')">Filtrar</button><button class="btn btn-primario" type="button" (click)="lancar()">Novo lançamento</button></div>
     </header>
 
@@ -45,21 +45,23 @@ const DICAS: Partial<Record<Categoria, string>> = {
     <section class="card">
       <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
       @if (res.value(); as r) {
-        <app-paginacao [total]="r.itens.length" [pagina]="pagina()" [tamanho]="tamanhoLista" rotulo="carregadas" (paginaChange)="pagina.set($event)" />
+        @if (totais(); as t) {
+          <div class="totais"><div><span>Compras</span><b>{{ t.compras | brl }}</b></div><div><span>Vendas</span><b>{{ t.vendas | brl }}</b></div><div><span>Proventos</span><b [class.pos]="t.proventos > 0">{{ t.proventos | brl }}</b></div></div>
+        }
         @if (r.itens.length) {
           <ul class="lista">
             @for (g of dias(); track g.data) {
               <li class="grupo">{{ g.data | dataBr }}</li>
               @for (m of g.itens; track m.id) {
                 <li [class.inativa]="!m.ativa"><button class="item" type="button" (click)="idAberta.set(m.id)">
-                  <span class="t">{{ m.ticker }}</span><span class="v">{{ m.valor | brl }}</span>
+                  <span class="t">{{ m.ticker }}</span><span class="v" [class.pos]="ehProvento(m.categoria)">{{ valorDe(m) | brl }}</span>
                   <span class="s">{{ nomeCategoria(m.categoria) }}@if (!m.ativa) { · não conta em dobro }</span><span class="x">@if (m.quantidade && m.preco && !ehUnidade(m.preco)) { {{ m.quantidade | qtd }} × {{ m.preco | brl }} }</span>
                 </button></li>
               }
             }
           </ul>
           @if (r.itens.length < r.total && limite() >= 500) { <p class="pequeno suave" style="margin-top: 8px">Ajuste período, ativo ou tipo para consultar registros mais antigos.</p> }
-          @else if (r.itens.length < r.total && pagina() + 1 >= paginasLista()) { <button class="btn btn-mini" style="width:100%;margin-top:8px" type="button" [disabled]="res.isLoading()" (click)="limite.set(limite() + 50)">{{ res.isLoading() ? 'Carregando…' : 'Carregar próxima página' }}</button> }
+          @else if (r.itens.length < r.total) { <button class="btn btn-mini" style="width:100%;margin-top:8px" type="button" [disabled]="res.isLoading()" (click)="limite.set(limite() + 50)">{{ res.isLoading() ? 'Carregando…' : 'Carregar mais' }}</button> }
         } @else {
           <div class="sem-nada">Nenhuma movimentação{{ filtros() ? ' com esse filtro' : ' neste mês' }}.<br /><button class="btn" type="button" (click)="limpar(); modo.set('tudo')">Ver todas</button></div>
         }
@@ -135,7 +137,10 @@ const DICAS: Partial<Record<Categoria, string>> = {
       </app-folha>
     }
   `,
-  styles: `.controles-pagina{display:flex;align-items:center;gap:8px;margin:0 0 6px;padding-bottom:7px;border-bottom:1px solid var(--cor-borda)}.controles-pagina span{margin-right:auto;color:var(--cor-texto-suave);font-size:11px}.controles-pagina b{font-size:11px;font-variant-numeric:tabular-nums}.controles-pagina .btn{min-width:38px;min-height:36px;padding:4px 8px}`,
+  styles: `
+    .totais { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--cor-borda); font-variant-numeric: tabular-nums; }
+    .totais span { display: block; color: var(--cor-texto-suave); font-size: 12px; } .totais b { font-size: 14px; white-space: nowrap; }
+  `,
 })
 export class MovimentacoesPage {
   private readonly api = inject(ApiService);
@@ -163,11 +168,16 @@ export class MovimentacoesPage {
     JSON.stringify([this.modo(), this.modo() === 'mes' && this.mes(), this.modo() === 'ano' && this.ano(), this.ticker().trim().toUpperCase(), this.categoria()]),
   );
   protected readonly limite = linkedSignal({ source: this.consulta, computation: () => 50 });
-  protected readonly pagina = linkedSignal({ source: this.consulta, computation: () => 0 });
-  protected readonly tamanhoLista = 5;
-  protected readonly paginasLista = computed(() => Math.max(1, Math.ceil((this.res.value()?.itens.length ?? 0) / this.tamanhoLista)));
-  protected readonly inicioLista = computed(() => (this.res.value()?.itens.length ? this.pagina() * this.tamanhoLista + 1 : 0));
-  protected readonly fimLista = computed(() => Math.min((this.pagina() + 1) * this.tamanhoLista, this.res.value()?.itens.length ?? 0));
+  /** Somas do que está na tela; só quando tudo do filtro foi carregado, para não mostrar um total pela metade. */
+  protected readonly totais = computed(() => {
+    const r = this.res.value();
+    if (!r?.itens.length || r.itens.length < r.total) return null;
+    const soma = (cs: string[]) => r.itens.filter((m) => m.ativa && cs.includes(m.categoria)).reduce((s, m) => s + (this.valorDe(m) ?? 0), 0);
+    return { compras: soma(['COMPRA']), vendas: soma(['VENDA']), proventos: soma(PROVENTOS) };
+  });
+  /** Alguns extratos trazem só quantidade e preço. */
+  protected valorDe(m: Movimentacao) { return m.valor ?? (m.quantidade && m.preco ? m.quantidade * m.preco : null); }
+  protected ehProvento(c: string) { return PROVENTOS.includes(c); }
 
   protected readonly filtros = computed(() =>
     [this.modo() === 'ano' && `Ano de ${this.ano()}`, this.modo() === 'tudo' && 'Todo o histórico', this.ticker().trim().toUpperCase(), this.categoria() && this.nomeCategoria(this.categoria())].filter(Boolean).join(' · '),
@@ -187,7 +197,7 @@ export class MovimentacoesPage {
   }
   protected readonly dias = computed(() => {
     const g: { data: string; itens: Movimentacao[] }[] = [];
-    for (const m of (this.res.value()?.itens ?? []).slice(this.pagina() * this.tamanhoLista, (this.pagina() + 1) * this.tamanhoLista)) {
+    for (const m of this.res.value()?.itens ?? []) {
       if (g.at(-1)?.data !== m.data) g.push({ data: m.data, itens: [] });
       g.at(-1)!.itens.push(m);
     }

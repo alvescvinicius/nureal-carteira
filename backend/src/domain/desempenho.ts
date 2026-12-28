@@ -120,3 +120,48 @@ export function desempenhoPeriodo(a: {
     precoAproximado: aproximado,
   };
 }
+
+const ehDiaUtil = (data: string) => {
+  const dow = new Date(`${data}T12:00:00Z`).getUTCDay();
+  return dow !== 0 && dow !== 6;
+};
+
+/** Último dia útil (seg–sex) com preço gravado até `hoje`: no fim de semana, a variação mostrada é a de sexta-feira. */
+export function ultimoPregao(precos: PrecoHist[], hoje: string): string | null {
+  let ultimo: string | null = null;
+  for (const p of precos) if (p.data <= hoje && ehDiaUtil(p.data) && (!ultimo || p.data > ultimo)) ultimo = p.data;
+  return ultimo;
+}
+
+export interface DesempenhoDia {
+  /** Ganho ou perda da posição no pregão `data`, já sem o dinheiro que entrou ou saiu nele. */
+  resultado: number;
+  /** resultado ÷ (valor no fechamento anterior + compras do dia). Sem operação no dia é a variação da cotação. */
+  variacao: number;
+  base: number;
+}
+
+/**
+ * Desempenho da posição no pregão `pregao`: cotação atual contra o fechamento anterior.
+ * Devolve null quando não dá para saber (sem cotação do próprio pregão ou sem fechamento anterior).
+ */
+export function desempenhoDoDia(a: {
+  tipo: TipoAtivo;
+  historico: PontoHistoricoAtivo[];
+  movimentacoes: Movimentacao[];
+  precos: PrecoHist[];
+  cotacaoAtual: number | null;
+  realizadoNoDia: number;
+  pregao: string;
+  hoje: string;
+}): DesempenhoDia | null {
+  if (!SEM_COTACAO.includes(a.tipo) && (a.cotacaoAtual === null || ultimoPregao(a.precos, a.hoje) !== a.pregao)) return null;
+  const d = desempenhoPeriodo({
+    tipo: a.tipo, historico: a.historico, movimentacoes: a.movimentacoes, precos: a.precos, cotacaoAtual: a.cotacaoAtual,
+    realizadoPeriodo: a.realizadoNoDia, periodo: { inicio: a.pregao, fim: null } as Periodo, hoje: a.hoje,
+  });
+  if (d.resultadoIndisponivel) return null;
+  const base = d.valorInicio + d.comprasPeriodo;
+  if (base <= 0) return null;
+  return { resultado: round2(d.resultadoPeriodo + a.realizadoNoDia), variacao: d.rentabilidadePeriodo, base: round2(base) };
+}

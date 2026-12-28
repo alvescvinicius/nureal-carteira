@@ -2,26 +2,26 @@
   <router-outlet />
 } @else {
   <div class="app" [class.menu-aberto]="menuAberto()" [class.tem-flutuante]="principal()">
-    <!-- Navegação principal compacta e fixa no celular. -->
+    <!-- Celular: título e ações em cima, navegação embaixo, ao alcance do polegar -->
     <header class="topo-movel">
-      <a class="marca" routerLink="/dashboard" aria-label="Nureal · Carteira"><span class="logo">N<span class="quadrados"><i></i><i></i></span></span></a>
-      <nav class="navegacao-movel" aria-label="Navegação principal">
-        <a routerLink="/dashboard" routerLinkActive="ativo" ariaCurrentWhenActive="page" (click)="aoTopo('/dashboard')"><svg appIcone="inicio"></svg><span>Dashboard</span></a>
-        <a routerLink="/carteira" routerLinkActive="ativo" ariaCurrentWhenActive="page" (click)="aoTopo('/carteira')"><svg appIcone="carteira"></svg><span>Carteira</span></a>
-        <a routerLink="/movimentacoes" routerLinkActive="ativo" ariaCurrentWhenActive="page" (click)="aoTopo('/movimentacoes')"><svg appIcone="movimentacoes"></svg><span>Extrato</span></a>
-        <a routerLink="/laboratorio" routerLinkActive="ativo" ariaCurrentWhenActive="page" (click)="aoTopo('/laboratorio')" [attr.aria-label]="sinais.confirmadasNovas() ? 'Laboratório, ' + sinais.confirmadasNovas() + ' novas ordens' : 'Laboratório'"><span class="com-selo"><svg appIcone="laboratorio"></svg>@if (sinais.confirmadasNovas(); as n) { <b class="selo-contagem">{{ n }}</b> }</span><span>Laboratório</span></a>
-      </nav>
+      @if (voltarDaTela(); as a) {
+        <button class="btn-icone voltar-topo" type="button" [attr.aria-label]="a.rotulo" (click)="executar(a)"><svg appIcone="voltar"></svg></button>
+      } @else if (voltarPara(); as v) {
+        <a class="btn-icone voltar-topo" [routerLink]="v.rota" [attr.aria-label]="'Voltar para ' + v.rotulo"><svg appIcone="voltar"></svg></a>
+      } @else {
+        <span class="logo" aria-hidden="true">N<span class="quadrados"><i></i><i></i></span></span>
+      }
+      <span class="titulo-movel">{{ tituloAtual() }}</span>
       @if (buscas.atual(); as busca) {
         <a class="busca-status" [routerLink]="['/laboratorio', busca.cenarioId, 'otimizador']" [attr.aria-label]="busca.pronta ? 'Busca concluída. Abrir resultado' : 'Busca em segundo plano. Abrir acompanhamento'" [title]="busca.progresso.fase">
           <span class="busca-status-icone" [class.concluida]="busca.pronta">{{ busca.pronta ? (busca.erro ? '!' : '✓') : '↗' }}</span>
         </a>
       }
-      <button class="btn-icone olho-topo" type="button" (click)="alternarValores()" [attr.aria-pressed]="ocultos()" [attr.aria-label]="ocultos() ? 'Mostrar valores' : 'Esconder valores'" [title]="ocultos() ? 'Mostrar valores' : 'Esconder valores'">
+      <button class="btn-icone" type="button" aria-label="Buscar ativo, tela ou operação" (click)="buscando.set(true)"><svg appIcone="buscar"></svg></button>
+      <button class="btn-icone olho-topo" type="button" (click)="alternarValores()" [attr.aria-pressed]="ocultos()" [attr.aria-label]="ocultos() ? 'Mostrar valores' : 'Esconder valores'">
         <svg [appIcone]="ocultos() ? 'olho-fechado' : 'olho'"></svg>
       </button>
-      <button class="btn-icone menu-topo" type="button" aria-label="Mais opções e navegação" aria-haspopup="dialog" (click)="opcoesAbertas.set(true)">
-        <svg appIcone="opcoes" class="pontos"></svg>
-      </button>
+      <button class="btn-icone" type="button" aria-label="Ações desta tela" aria-haspopup="dialog" (click)="opcoesAbertas.set(true)"><svg appIcone="opcoes" class="pontos"></svg></button>
     </header>
     <div class="veu" (click)="menuAberto.set(false)"></div>
 
@@ -79,6 +79,9 @@
         <button class="btn-icone btn-olho" type="button" (click)="alternarValores()" [attr.aria-pressed]="ocultos()" [attr.aria-label]="ocultos() ? 'Mostrar valores' : 'Esconder valores'" [title]="ocultos() ? 'Mostrar valores' : 'Esconder valores (fica só o %)'">
           <svg [appIcone]="ocultos() ? 'olho-fechado' : 'olho'"></svg>
         </button>
+        <button class="btn-icone btn-olho" type="button" (click)="alternarTema()" [attr.aria-label]="temaAtivo() === 'claro' ? 'Usar tema escuro' : 'Usar tema claro'" [title]="temaAtivo() === 'claro' ? 'Tema escuro' : 'Tema claro'">
+          <svg [appIcone]="temaAtivo() === 'claro' ? 'lua' : 'sol'"></svg>
+        </button>
         <a class="avatar" routerLink="/conta" [title]="auth.estado()?.usuario ?? 'Minha conta'">{{ inicial() }}</a>
       </header>
       <main class="conteudo">
@@ -93,36 +96,44 @@
       </button>
     }
 
+    <nav class="barra-inferior" aria-label="Navegação principal">
+      @for (item of atalhosBarra; track item.rota) {
+        <a [routerLink]="item.rota" routerLinkActive="ativo" ariaCurrentWhenActive="page" (click)="aoTopo(item.rota)"><svg [appIcone]="item.icone"></svg><span>{{ item.rotulo }}</span></a>
+      }
+      <button type="button" [class.ativo]="foraDosAtalhos()" aria-haspopup="dialog" [attr.aria-label]="sinais.confirmadasNovas() ? 'Mais, ' + sinais.confirmadasNovas() + ' novas ordens' : 'Mais'" (click)="maisAberto.set(true)">
+        <span class="com-selo"><svg appIcone="menu" class="pontos"></svg>@if (sinais.confirmadasNovas(); as n) { <b class="selo-contagem">{{ n }}</b> }</span><span>Mais</span>
+      </button>
+    </nav>
   </div>
 
   @if (buscando()) { <app-paleta (fechar)="buscando.set(false)" /> }
-  @if (opcoesAbertas()) {
-    <app-folha titulo="Menu e ações" (fechar)="opcoesAbertas.set(false)">
-      <p class="menu-secao">Navegação</p>
-      <ul class="menu-acoes">
-        @if (voltarDaTela(); as a) { <li><button type="button" (click)="opcoesAbertas.set(false); executar(a)">{{ a.rotulo }}</button></li> }
-        @else if (voltarPara(); as v) { <li><a [routerLink]="v.rota" (click)="opcoesAbertas.set(false)">Voltar para {{ v.rotulo }}</a></li> }
-        @for (g of grupos; track g.rotulo) {
+  @if (maisAberto()) {
+    <app-folha titulo="Mais" (fechar)="maisAberto.set(false)">
+      @for (g of gruposMais; track g.rotulo) {
+        <p class="menu-secao">{{ g.rotulo }}</p>
+        <ul class="menu-acoes">
           @for (item of g.itens; track item.rota) {
-            @if (!item.atalho) {
-              <li><a [routerLink]="item.rota" (click)="opcoesAbertas.set(false)">{{ item.rotulo }}</a></li>
-            }
+            <li><a [routerLink]="item.rota" (click)="maisAberto.set(false)"><svg [appIcone]="item.icone"></svg>{{ item.rotulo }}@if (item.rota === '/ordens' && sinais.confirmadasNovas(); as n) { <b class="selo-contagem lateral">{{ n }}</b> }</a></li>
           }
-        }
-      </ul>
-      <p class="menu-secao">Ferramentas</p>
-      <ul class="menu-acoes">
-        <li><button type="button" (click)="opcoesAbertas.set(false); buscando.set(true)">Buscar ativo, tela ou operação</button></li>
-        <li><button type="button" (click)="alternarValores()">{{ ocultos() ? 'Mostrar valores' : 'Esconder valores' }}</button></li>
-        @if (auth.estado()?.usuario) { <li><button type="button" (click)="opcoesAbertas.set(false); sair()">Sair da conta</button></li> }
-      </ul>
-      <p class="menu-secao">{{ tituloAtual() }} · ações</p>
+        </ul>
+      }
+      <p class="menu-secao">Aparência</p>
+      <app-segmentos rotulo="Tema" [opcoes]="temas" [valor]="tema()" (valorChange)="escolherTema($event)" />
+      @if (cotacoesEm(); as c) { <p class="pequeno suave estado-cotacoes" [class.ok]="c.ok"><i></i>{{ c.texto }}</p> }
+      @if (avisoB3()) { <p class="pequeno suave estado-cotacoes"><i></i><a routerLink="/importar" (click)="maisAberto.set(false)">O download automático do histórico da B3 parou</a></p> }
+      @if (auth.estado()?.usuario; as u) {
+        <ul class="menu-acoes"><li><button type="button" (click)="maisAberto.set(false); sair()"><svg appIcone="sair"></svg><span>Sair <small>Conectado como {{ u }}</small></span></button></li></ul>
+      }
+    </app-folha>
+  }
+  @if (opcoesAbertas()) {
+    <app-folha [titulo]="tituloAtual()" (fechar)="opcoesAbertas.set(false)">
       <ul class="menu-acoes">
         @for (a of atalhos(); track a.rotulo) {
           <li><button type="button" [disabled]="a.desabilitada" (click)="executar(a)">{{ a.rotulo }}</button></li>
         }
         @for (a of opcoes(); track a.rotulo) {
-          <li><button type="button" [class.perigo]="a.perigo" [disabled]="a.desabilitada" (click)="executar(a)">{{ a.rotulo }}@if (a.detalhe) { <small>{{ a.detalhe }}</small> }</button></li>
+          <li><button type="button" [class.perigo]="a.perigo" [disabled]="a.desabilitada" (click)="executar(a)"><span>{{ a.rotulo }}@if (a.detalhe) { <small>{{ a.detalhe }}</small> }</span></button></li>
         }
       </ul>
     </app-folha>

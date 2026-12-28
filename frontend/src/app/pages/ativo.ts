@@ -2,6 +2,7 @@ import { PainelRecolhivelComponent } from '../ui/painel-recolhivel.component';
 import { recurso } from '../core/atualizacao';
 import { OCULTO_QTD, valoresOcultos } from '../core/privacidade';
 import { Component, computed, inject, input, signal } from '@angular/core';
+import { ChartConfiguration } from 'chart.js';
 import { Router, RouterLink } from '@angular/router';
 import { API, ApiService, msgErro } from '../core/api.service';
 import { DetalheAtivo, NOME_TIPO, TipoAtivo, TIPOS_ATIVO } from '../core/models';
@@ -10,13 +11,13 @@ import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../ui/estado.component';
 import { FolhaComponent } from '../ui/folha.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
-import { PaginacaoComponent } from '../ui/paginacao.component';
-import { fmtBRL, FORMATOS, sinalClasse } from '../core/formatos';
-import { CORES, GraficoComponent } from '../shared/grafico.component';
+import { fmtBRL, FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
+import { GraficoComponent } from '../shared/grafico.component';
+import { GRAFICO, paleta } from '../core/tema';
 
 @Component({
   selector: 'app-ativo',
-  imports: [PainelRecolhivelComponent, RouterLink, GraficoComponent, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, ...FORMATOS],
+  imports: [PainelRecolhivelComponent, RouterLink, GraficoComponent, EstadoComponent, FolhaComponent, SegmentosComponent, ...FORMATOS],
   template: `
     <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
     @if (res.value(); as d) {
@@ -24,59 +25,65 @@ import { CORES, GraficoComponent } from '../shared/grafico.component';
         <div><p class="pequeno"><a routerLink="/carteira">← Carteira</a></p><h1>{{ d.posicao.ticker }}</h1></div>
         <div class="acoes"><button class="btn" type="button" (click)="folha.set('ajustes')">Cotação e tipo</button><button class="btn btn-perigo" type="button" (click)="remover()">Remover</button></div>
       </header>
-      <p class="pequeno suave">{{ nomeTipo[d.posicao.tipo] }}@if (d.posicao.nome) { · {{ d.posicao.nome }} }</p>
+      <p class="identidade"><span class="badge t-{{ d.posicao.tipo }}">{{ nomeTipo[d.posicao.tipo] }}</span><span class="pequeno suave">{{ d.posicao.nome }}</span></p>
       <section class="destaque">
-        <div class="rotulo">{{ d.posicao.quantidade > 0 ? 'Valor hoje' : 'Posição encerrada' }}</div>
+        <div class="rotulo topo-destaque">{{ d.posicao.quantidade > 0 ? 'Valor hoje' : 'Posição encerrada' }}@if (d.posicao.quantidade > 0) { <span>{{ d.posicao.participacao | pct }} da carteira</span> }</div>
         <div class="valor">{{ d.posicao.valorMercado | brl }}</div>
-        <div class="variacao"><span [class]="cls(d.posicao.lucroNaoRealizado)">{{ d.posicao.lucroNaoRealizado | brl: true }} · {{ d.posicao.rentabilidadeNaoRealizada | pct: true }}</span> <span class="suave">sobre o custo</span></div>
+        @if (d.posicao.quantidade > 0) {
+          <div class="variacao"><span class="variacao-pilula" [class]="cls(d.posicao.lucroNaoRealizado)">{{ d.posicao.lucroNaoRealizado > 0 ? '▲' : d.posicao.lucroNaoRealizado < 0 ? '▼' : '=' }} {{ d.posicao.rentabilidadeNaoRealizada | pct: true }}</span>
+            <span [class]="cls(d.posicao.lucroNaoRealizado)">{{ d.posicao.lucroNaoRealizado | brl: true }}</span> <span class="suave">desde a compra</span></div>
+        }
         <div class="faixa">
-          @if (d.posicao.tipo === 'RENDA_FIXA' || d.posicao.tipo === 'TESOURO') {
-            <div><span>Custo</span><b>{{ d.posicao.custo | brl }}</b></div>
+          @if (fixa()) {
+            <div><span>Aplicado</span><b>{{ d.posicao.custo | brl }}</b></div>
           } @else {
             <div><span>Quantidade</span><b>{{ d.posicao.quantidade | qtd }}</b></div>
             <div><span>Preço médio</span><b>{{ d.posicao.precoMedio | brl }}</b></div>
-            <div><span>Cotação</span><b>{{ d.posicao.cotacao | brl }}</b></div>
+            <div><span>Cotação</span><b>{{ d.posicao.cotacao | brl }}</b>@if (d.dia; as x) { <small [class]="cls(x.variacao)">{{ x.variacao | pct: true }} {{ rotuloDia() }}</small> }</div>
           }
         </div>
       </section>
       @if (d.avisos.length) { <button class="sinal" type="button" (click)="folha.set('avisos')">{{ d.avisos.length | plural: 'aviso' : 'avisos' }} sobre o histórico</button> }
 
-      <app-painel-recolhivel chave="ativo-resultados" titulo="Resultados e proventos" padrao="recolhido"><ng-template>
-        <dl class="pares">
-          <div><dt>Lucro já realizado</dt><dd [class]="cls(d.posicao.lucroRealizado)">{{ d.posicao.lucroRealizado | brl: true }}</dd></div>
-          <div><dt>Proventos recebidos</dt><dd>{{ d.posicao.proventos | brl }}</dd></div>
-          @if (d.posicao.quantidade > 0) { <div><dt>Se vender tudo, após o IR</dt><dd [class]="cls(d.posicao.lucroLiquidoNaoRealizado)">{{ d.posicao.lucroLiquidoNaoRealizado | brl: true }}</dd></div> }
-        </dl>
-      </ng-template></app-painel-recolhivel>
+      <section class="card numeros-ativo" aria-label="Resultado do ativo">
+        <div><span>Investido</span><b>{{ d.posicao.custo | brl }}</b></div>
+        <div><span>Proventos</span><b>{{ d.posicao.proventos | brl }}</b>@if (d.posicao.custo > 0 && d.posicao.proventos > 0) { <small>{{ d.posicao.proventos / d.posicao.custo | pct }} do investido</small> }</div>
+        <div><span>Lucro em vendas</span><b [class]="cls(d.posicao.lucroRealizado)">{{ d.posicao.lucroRealizado | brl: true }}</b></div>
+        <div title="Lucro em aberto + vendas + proventos"><span>Resultado total</span><b [class]="cls(d.posicao.resultadoTotal)">{{ d.posicao.resultadoTotal | brl: true }}</b></div>
+        @if (d.posicao.quantidade > 0 && !fixa()) { <div class="toda"><span>Se vender tudo hoje, depois do IR estimado</span><b [class]="cls(d.posicao.lucroLiquidoNaoRealizado)">{{ d.posicao.lucroLiquidoNaoRealizado | brl: true }}</b></div> }
+      </section>
 
+      @if (graficoPreco(); as cfg) {
+        <app-painel-recolhivel chave="ativo-preco" titulo="Cotação x preço médio"><ng-template><app-grafico [config]="cfg" [altura]="220" /></ng-template></app-painel-recolhivel>
+      }
       @if (grafico(); as cfg) {
         <app-painel-recolhivel chave="ativo-grafico" titulo="Preço médio e quantidade" padrao="recolhido"><ng-template><app-grafico [config]="cfg" [altura]="220" /></ng-template></app-painel-recolhivel>
       }
 
       <section class="card">
         <app-segmentos rotulo="Mostrar" [opcoes]="visoes" [valor]="visao()" (valorChange)="mudarVisao($event)" />
-        <app-paginacao [total]="totalLista()" [pagina]="paginaLista()" [tamanho]="tamanhoLista" rotulo="registros" (paginaChange)="paginaLista.set($event)" />
         <ul class="lista">
           @switch (visao()) {
             @case ('movs') {
-              @for (m of d.movimentacoes.slice(paginaLista() * tamanhoLista, (paginaLista() + 1) * tamanhoLista); track m.id) {
+              @for (m of d.movimentacoes.slice(0, limite()); track m.id) {
                 <li [class.inativa]="!m.ativa"><div class="item"><span class="t">{{ m.categoria.charAt(0) + m.categoria.slice(1).toLowerCase() }}</span><span class="v">{{ m.valor | brl }}</span>
                   <span class="s">{{ m.data | dataBr }}</span><span class="x">@if (m.quantidade && m.preco) { {{ m.quantidade | qtd }} × {{ m.preco | brl }} }</span></div></li>
               } @empty { <li class="sem-nada">Nenhuma movimentação.</li> }
             }
             @case ('vendas') {
-              @for (x of d.vendas.slice(paginaLista() * tamanhoLista, (paginaLista() + 1) * tamanhoLista); track $index) {
+              @for (x of d.vendas.slice(0, limite()); track $index) {
                 <li><div class="item"><span class="t">{{ x.data | dataBr }}@if (x.dayTrade) { <span class="badge badge-aviso">day trade</span> }</span><span class="v" [class]="cls(x.lucro)">{{ x.lucro | brl: true }}</span>
                   <span class="s">{{ x.quantidade | qtd }} × {{ x.precoVenda | brl }}</span><span class="x">preço médio {{ x.precoMedio | brl }}</span></div></li>
               } @empty { <li class="sem-nada">Nenhuma venda.</li> }
             }
             @case ('proventos') {
-              @for (p of d.proventos.slice(paginaLista() * tamanhoLista, (paginaLista() + 1) * tamanhoLista); track $index) {
+              @for (p of d.proventos.slice(0, limite()); track $index) {
                 <li><div class="item"><span class="t">{{ p.categoria === 'JCP' ? 'JCP' : p.categoria.charAt(0) + p.categoria.slice(1).toLowerCase() }}</span><span class="v">{{ p.valor | brl }}</span><span class="s">{{ p.data | dataBr }}</span></div></li>
               } @empty { <li class="sem-nada">Nenhum provento.</li> }
             }
           }
         </ul>
+        @if (totalLista() > limite()) { <button class="btn btn-mini ver-mais" type="button" (click)="limite.set(limite() + 30)">Ver mais ({{ totalLista() - limite() }})</button> }
       </section>
 
       @if (folha() === 'avisos') {
@@ -101,6 +108,20 @@ import { CORES, GraficoComponent } from '../shared/grafico.component';
       }
     }
   `,
+  styles: `
+    .identidade { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
+    .identidade .suave { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .destaque .variacao { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; }
+    .variacao-pilula { min-width: 0; font-size: 13px; }
+    .faixa small { display: block; font-size: 11px; font-weight: 600; }
+    .numeros-ativo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; font-variant-numeric: tabular-nums; }
+    .numeros-ativo span { display: block; color: var(--cor-texto-suave); font-size: 12px; }
+    .numeros-ativo b { white-space: nowrap; font-size: 15px; font-weight: 650; }
+    .numeros-ativo small { display: block; color: var(--cor-texto-suave); font-size: 11px; }
+    .numeros-ativo .toda { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--cor-borda); }
+    .ver-mais { width: 100%; margin-top: 8px; }
+    @media (min-width: 861px) { .numeros-ativo { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  `,
 })
 export class AtivoPage {
   /** Parâmetro de rota :ticker (via withComponentInputBinding). */
@@ -115,21 +136,61 @@ export class AtivoPage {
   protected readonly folha = signal<'avisos' | 'ajustes' | null>(null);
   protected readonly visoes: Opcao<'movs' | 'vendas' | 'proventos'>[] = [{ id: 'movs', rotulo: 'Movimentações' }, { id: 'vendas', rotulo: 'Vendas' }, { id: 'proventos', rotulo: 'Proventos' }];
   protected readonly visao = signal<'movs' | 'vendas' | 'proventos'>('movs');
-  protected readonly paginaLista = signal(0);
-  protected readonly tamanhoLista = 4;
+  protected readonly limite = signal(8);
   protected readonly totalLista = computed(() => {
     const d = this.res.value();
     if (!d) return 0;
     return this.visao() === 'movs' ? d.movimentacoes.length : this.visao() === 'vendas' ? d.vendas.length : d.proventos.length;
   });
-  protected readonly paginasLista = computed(() => Math.max(1, Math.ceil(this.totalLista() / this.tamanhoLista)));
-  protected readonly inicioLista = computed(() => this.totalLista() ? this.paginaLista() * this.tamanhoLista + 1 : 0);
-  protected readonly fimLista = computed(() => Math.min((this.paginaLista() + 1) * this.tamanhoLista, this.totalLista()));
+  protected mudarVisao(visao: 'movs' | 'vendas' | 'proventos') { this.visao.set(visao); this.limite.set(8); }
 
-  protected mudarVisao(visao: 'movs' | 'vendas' | 'proventos') { this.visao.set(visao); this.paginaLista.set(0); }
+  protected readonly fixa = computed(() => ['RENDA_FIXA', 'TESOURO'].includes(this.res.value()?.posicao.tipo ?? ''));
+  protected readonly rotuloDia = computed(() => { const d = this.res.value()?.dia?.data; return !d ? '' : d === hojeISO() ? 'hoje' : `em ${d.slice(8, 10)}/${d.slice(5, 7)}`; });
+
+  /** Fechamentos do último ano contra o preço médio de cada dia, com as compras e as vendas marcadas. */
+  protected readonly graficoPreco = computed<ChartConfiguration<'line', (number | null)[]> | null>(() => {
+    const d = this.res.value();
+    const precos = d?.precos ?? [];
+    if (!d || this.fixa() || precos.length < 2) return null;
+    let i = -1;
+    const medio = precos.map((p) => {
+      while (i + 1 < d.historico.length && d.historico[i + 1].data <= p.data) i++;
+      const h = d.historico[i];
+      return h && h.quantidade > 0 ? h.precoMedio : null;
+    });
+    // cada operação no primeiro pregão a partir da data dela
+    const marcas = (categoria: string) => {
+      const l: (number | null)[] = precos.map(() => null);
+      for (const m of d.movimentacoes) {
+        if (!m.ativa || m.categoria !== categoria || !m.preco || m.data < precos[0].data) continue;
+        const k = precos.findIndex((p) => p.data >= m.data);
+        if (k >= 0) l[k] = m.preco;
+      }
+      return l;
+    };
+    const ponto = { showLine: false, pointStyle: 'triangle' as const, pointRadius: 6, pointHoverRadius: 8 };
+    return {
+      type: 'line',
+      data: {
+        labels: precos.map((p) => `${p.data.slice(8, 10)}/${p.data.slice(5, 7)}/${p.data.slice(2, 4)}`),
+        datasets: [
+          { label: 'Cotação', data: precos.map((p) => p.preco), borderColor: GRAFICO.preco, backgroundColor: GRAFICO.preco, borderWidth: 2, pointRadius: 0 },
+          { label: 'Preço médio', data: medio, borderColor: GRAFICO.atual, backgroundColor: GRAFICO.atual, borderWidth: 2, borderDash: [5, 4], stepped: true, pointRadius: 0 },
+          { label: 'Compra', data: marcas('COMPRA'), ...ponto, borderColor: GRAFICO.compraBorda, backgroundColor: GRAFICO.positivo },
+          { label: 'Venda', data: marcas('VENDA'), ...ponto, rotation: 180, borderColor: GRAFICO.vendaBorda, backgroundColor: GRAFICO.negativo },
+        ],
+      },
+      options: {
+        interaction: { mode: 'index', intersect: false },
+        plugins: { tooltip: { filter: (c) => c.parsed.y !== null, callbacks: { label: (c) => ` ${c.dataset.label}: ${fmtBRL(c.parsed.y)}` } } },
+        scales: { y: { grace: '5%', ticks: { callback: (v) => (valoresOcultos() ? '' : Number(v).toFixed(2).replace('.', ',')) } }, x: { grid: { display: false }, ticks: { maxTicksLimit: 6 } } },
+      },
+    };
+  });
 
   constructor() {
     this.tela.usar({
+      atalhos: () => (this.fixa() ? [] : [{ rotulo: 'Atualizar cotação', desabilitada: this.buscando(), fn: () => this.buscarCotacao() }]),
       menu: () => [
         { rotulo: 'Cotação e tipo do ativo', fn: () => this.folha.set('ajustes') },
         { rotulo: 'Remover da carteira', detalhe: 'Dá para restaurar depois', perigo: true, fn: () => this.remover() },
@@ -158,8 +219,8 @@ export class AtivoPage {
       data: {
         labels: h.map((p) => p.data.split('-').reverse().join('/')),
         datasets: [
-          { label: 'Preço médio (R$)', data: h.map((p) => (p.quantidade > 0 ? p.precoMedio : null)), spanGaps: false, borderColor: CORES[0], backgroundColor: CORES[0], stepped: true, pointRadius: 2, borderWidth: 2, yAxisID: 'y' },
-          { label: 'Quantidade', data: h.map((p) => p.quantidade), borderColor: CORES[2], backgroundColor: CORES[2], stepped: true, pointRadius: 0, borderWidth: 2, borderDash: [5, 4], yAxisID: 'y1' },
+          { label: 'Preço médio (R$)', data: h.map((p) => (p.quantidade > 0 ? p.precoMedio : null)), spanGaps: false, borderColor: paleta()[0], backgroundColor: paleta()[0], stepped: true, pointRadius: 2, borderWidth: 2, yAxisID: 'y' },
+          { label: 'Quantidade', data: h.map((p) => p.quantidade), borderColor: paleta()[2], backgroundColor: paleta()[2], stepped: true, pointRadius: 0, borderWidth: 2, borderDash: [5, 4], yAxisID: 'y1' },
         ],
       },
       options: {

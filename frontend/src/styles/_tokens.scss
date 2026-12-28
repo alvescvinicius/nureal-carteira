@@ -4,7 +4,7 @@
      1. Primitivos: a paleta da marca e as escalas. Só este arquivo usa.
      2. Semânticos (--cor-*): o papel de cada cor. É o que componentes e telas usam.
      3. Escalas de tipo, espaço, raio e elevação.
-   Para mudar o visual do app inteiro (ou criar um tema escuro), mude a camada 2.
+   Para mudar o visual do app inteiro, mude a camada 2. Aqui ela é a do tema escuro; a do claro fica em _tema-claro.scss.
    ========================================================= */
 :root {
   --fonte: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
@@ -173,6 +173,15 @@
   --cor-alerta-anel: rgba(var(--amarelo-rgb), 0.22);
   --cor-aproximado: var(--amarelo-600); /* valor estimado (≈) */
   --cor-recado: #1a1d1b;
+  --cor-recado-erro: #8f2216;
+  --cor-bloco: rgba(0, 0, 0, .16); /* quadros de números dentro de um cartão */
+  --cor-bloco-borda: rgba(255, 255, 255, .055);
+
+  /* O que os estudos dizem de cada estratégia */
+  --evidencia-forte: #6fd884;
+  --evidencia-moderada: #f2d267;
+  --evidencia-fraca: #ffb27a;
+  --evidencia-contra: #ff9287;
 
   /* Selos das classes de ativo */
   --cor-acao-bolsa-fundo: #172238;
@@ -230,7 +239,7 @@
   --grafico-13: #a16207;
   --grafico-referencia: #e2e6e3; /* carteira real, "sem estratégias" */
   --grafico-cdi: #98a2b3; /* CDI e caixa */
-  --grafico-preco: #111311;
+  --grafico-preco: #e2e6e3;
   --grafico-positivo: #169b2b;
   --grafico-negativo: #dc2626;
   --grafico-atual: #e0a800; /* valor em uso hoje */
@@ -275,6 +284,7 @@
   --sombra-elevada: 0 2px 4px rgba(var(--cinza-950-rgb), 0.05), 0 10px 28px rgba(var(--cinza-950-rgb), 0.09);
   --sombra-acao: 0 4px 14px rgba(var(--verde-700-rgb), 0.28);
   --sombra-segmento: 0 1px 3px rgba(var(--cinza-950-rgb), 0.14);
+  --cor-segmento-ativo: rgba(255, 255, 255, 0.13);
   --sombra-flutuante: 0 6px 20px rgba(var(--verde-700-rgb), 0.34);
   --sombra-alta: 0 12px 40px rgba(var(--cinza-950-rgb), 0.14);
 
@@ -286,7 +296,7 @@
   --duracao-3: 440ms; /* entrada de conteúdo */
 
   /* Medidas da moldura */
-  --barra-inferior: 64px;
+  --barra-inferior: 58px;
   --lateral: 248px;
   --topo: 60px;
   color-scheme: dark;

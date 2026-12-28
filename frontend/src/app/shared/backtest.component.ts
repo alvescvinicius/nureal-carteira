@@ -416,7 +416,7 @@ const ESPERA_MS = 800;
     .estado-passo { font-size: 11px; font-weight: 600; color: var(--cor-texto-suave); }
     /* No painel de edição: fica preso no alto enquanto os parâmetros rolam, sempre à vista */
     .placar.placar-folha { position: sticky; top: -4px; z-index: 2; margin: 0 -8px 14px; padding: 8px 14px; box-shadow: var(--sombra-alta); }
-    .placar-folha .calculando { position: absolute; right: 12px; top: 4px; font-size: 10px; color: var(--cor-sobre-escuro-suave); }
+    .placar-folha .calculando { position: absolute; right: 12px; top: 4px; font-size: 11px; color: var(--cor-sobre-escuro-suave); }
     @media (max-width: 860px) {
       .placar { position: sticky; top: calc(106px + env(safe-area-inset-top)); z-index: 15; padding: 8px 14px; margin-bottom: 12px; }
       .placar strong { font-size: 15px; }

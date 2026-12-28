@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { grupoPatrimonial, moverWidget, normalizarWidgets, WIDGETS } from './dashboard';
+import { destaquesDoDia, grupoPatrimonial, moverWidget, normalizarWidgets, WIDGETS } from './dashboard';
 
 describe('preferências do dashboard', () => {
   it('restaura defaults quando não há configuração', () => {
@@ -22,5 +22,12 @@ describe('preferências do dashboard', () => {
     expect(grupoPatrimonial('RENDA_FIXA')).toBe('fixa');
     expect(grupoPatrimonial('ETF')).toBe('variavel');
     expect(grupoPatrimonial('OUTRO')).toBe('outros');
+  });
+  it('destaques do dia: separa altas e baixas e ignora renda fixa e quem não tem preço', () => {
+    const p = (ticker: string, variacaoDia: number | null, tipo = 'ACAO' as const) => ({ ticker, tipo, variacaoDia });
+    const [altas, baixas] = destaquesDoDia([p('A', .01), p('B', .03), p('C', -.02), p('D', null), p('E', 0), { ticker: 'RDB', tipo: 'RENDA_FIXA', variacaoDia: 0 }])!;
+    expect(altas.itens.map((x) => x.ticker)).toEqual(['B', 'A']);
+    expect(baixas.itens.map((x) => x.ticker)).toEqual(['C']);
+    expect(destaquesDoDia([p('D', null)])).toBeNull();
   });
 });

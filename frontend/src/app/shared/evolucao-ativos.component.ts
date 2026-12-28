@@ -3,8 +3,8 @@ import { OCULTO_QTD, valoresOcultos } from '../core/privacidade';
 import { Opcao } from '../core/periodo';
 import { fmtBRL, fmtCompacto, sinalClasse } from '../core/formatos';
 import { SegmentosComponent } from '../ui/segmentos.component';
-import { CORES, GraficoComponent } from './grafico.component';
-import { GRAFICO } from '../core/tema';
+import { GraficoComponent } from './grafico.component';
+import { GRAFICO, paleta } from '../core/tema';
 
 export interface EvolucaoAtivos {
   datas: string[];
@@ -37,9 +37,8 @@ type Modo = 'resultado' | 'valor' | 'peso';
 
 /** Cor estável por ativo (paleta fixa e, depois dela, tons espaçados). */
 export function corAtivo(i: number): string {
-  return i < CORES.length ? CORES[i] : `hsl(${(i * 47) % 360} 55% 45%)`;
+  return i < paleta().length ? paleta()[i] : `hsl(${(i * 47) % 360} 55% 45%)`;
 }
-const COR_CAIXA = GRAFICO.cdi;
 const dataBr = (d: string) => d.split('-').reverse().join('/');
 
 /** Evolução de cada ativo no período: resultado acumulado, valor na carteira (empilhado) ou peso. */
@@ -91,8 +90,8 @@ export class EvolucaoAtivosComponent {
     datasets.push({
       label: modo === 'resultado' ? 'Caixa (CDI)' : 'Caixa',
       data: serie(modo === 'resultado' ? d.rendimentoCaixa : d.caixa),
-      borderColor: COR_CAIXA,
-      backgroundColor: COR_CAIXA,
+      borderColor: GRAFICO.cdi,
+      backgroundColor: GRAFICO.cdi,
       borderWidth: empilhado ? 1 : 2,
       pointRadius: 0,
       tension: 0.1,
@@ -158,7 +157,7 @@ export class ResultadoAtivosComponent {
     if (!d || !d.datas.length) return [];
     const l = d.ativos.map((a, i) => ({ nome: a.ticker, valor: a.resultado.at(-1) ?? 0, cor: corAtivo(i) }));
     const caixa = d.rendimentoCaixa.at(-1) ?? 0;
-    if (Math.abs(caixa) >= 0.01) l.push({ nome: 'Caixa (CDI)', valor: caixa, cor: COR_CAIXA });
+    if (Math.abs(caixa) >= 0.01) l.push({ nome: 'Caixa (CDI)', valor: caixa, cor: GRAFICO.cdi });
     return l.sort((a, b) => b.valor - a.valor);
   });
   protected readonly total = computed(() => this.itens().reduce((s, x) => s + x.valor, 0));

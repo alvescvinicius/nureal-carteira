@@ -85,7 +85,7 @@ button.item, a.item { cursor: pointer; &:active { opacity: 0.6; } }
 .ano-meses { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0 18px;
   > div { padding: 8px 4px; border-radius: 10px; background: var(--cor-fundo); text-align: center; font-variant-numeric: tabular-nums; }
   > div.pos { background: var(--cor-positivo-suave); } > div.neg { background: var(--cor-negativo-suave); } > div.vazia { opacity: 0.45; }
-  span { display: block; font-size: 11px; color: var(--cor-texto-suave); } b { display: block; font-size: 13px; } small { display: block; font-size: 10px; color: var(--cor-texto-suave); } }
+  span { display: block; font-size: 11px; color: var(--cor-texto-suave); } b { display: block; font-size: 13px; } small { display: block; font-size: 11px; color: var(--cor-texto-suave); } }
 .tres-colunas { display: grid; grid-template-columns: minmax(0, 1fr) 88px 76px; font-variant-numeric: tabular-nums;
   > * { padding: 10px 0; border-bottom: 1px solid var(--cor-borda); } > :nth-child(3n + 2), > :nth-child(3n) { text-align: right; } > .cab { padding: 0 0 6px; font-size: 12px; color: var(--cor-texto-suave); } }
 

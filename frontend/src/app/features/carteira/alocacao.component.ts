@@ -12,8 +12,8 @@ const RAIO = 15.915; // circunferência de 100: cada fatia mede o próprio perce
   selector: 'app-alocacao',
   imports: [...FORMATOS],
   template: `
-    <header class="painel-topo"><div><h2>Alocação por classe</h2><p class="pequeno suave">{{ fatias().length | plural: 'classe' : 'classes' }} · valor de mercado</p></div></header>
-    <div class="alocacao" [class.vertical]="vertical()">
+    @if (!compacta()) { <header class="painel-topo"><div><h2>Alocação por classe</h2><p class="pequeno suave">{{ fatias().length | plural: 'classe' : 'classes' }} · valor de mercado</p></div></header> }
+    <div class="alocacao" [class.vertical]="vertical()" [class.compacta]="compacta()">
       <svg class="rosca" viewBox="0 0 42 42" role="img" aria-label="Alocação por classe">
         <circle cx="21" cy="21" [attr.r]="raio" class="trilho" />
         @for (f of fatias(); track f.tipo) {
@@ -24,6 +24,13 @@ const RAIO = 15.915; // circunferência de 100: cada fatia mede o próprio perce
         <text x="21" y="19.6" class="rosca-rotulo">Total</text>
         <text x="21" y="24.4" class="rosca-valor">{{ totalCurto() }}</text>
       </svg>
+      @if (compacta()) {
+        <ul class="legenda-alocacao">
+          @for (f of fatias(); track f.tipo) {
+            <li><button type="button" (click)="escolher.emit(f.tipo)"><i [style.background]="'var(--classe-' + f.tipo + ')'"></i><span>{{ nome[f.tipo] }}</span><small>{{ f.valor | num2 }}</small><b>{{ f.peso | pct }}</b></button></li>
+          }
+        </ul>
+      } @else {
       <table class="tabela-alocacao tabela-grade">
         <thead><tr><th>Classe</th><th class="num">Valor</th><th class="num">%</th></tr></thead>
         <tbody>
@@ -37,6 +44,7 @@ const RAIO = 15.915; // circunferência de 100: cada fatia mede o próprio perce
         </tbody>
         <tfoot><tr><td>Total</td><td class="num">{{ total() | brl }}</td><td class="num">100%</td></tr></tfoot>
       </table>
+      }
     </div>
   `,
 })
@@ -44,6 +52,8 @@ export class AlocacaoComponent {
   readonly classes = input.required<FatiaAlocacao[]>();
   readonly marcada = input<TipoAtivo | null>(null);
   readonly vertical = input(false);
+  /** Rosca pequena com a legenda ao lado, sem título (dentro de um painel). */
+  readonly compacta = input(false);
   readonly escolher = output<TipoAtivo>();
   protected readonly nome = NOME_TIPO;
   protected readonly raio = RAIO;

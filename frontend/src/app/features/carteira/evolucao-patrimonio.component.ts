@@ -59,6 +59,7 @@ const etiquetaFinal: Plugin<'line'> = {
   `,
   imports: [GraficoComponent, ...FORMATOS],
   template: `
+    @if (!soGrafico()) {
     <header class="painel-topo">
       <div>
         <h2>Evolução do patrimônio</h2>
@@ -79,6 +80,7 @@ const etiquetaFinal: Plugin<'line'> = {
         <div><span>Proventos</span><b>{{ r.proventos | brl }}</b><small>em dinheiro</small></div>
       </div>
     }
+    }
     @if (config(); as c) {
       <app-grafico [config]="c" [altura]="altura()" />
     } @else if (res.isLoading()) {
@@ -93,6 +95,8 @@ export class EvolucaoPatrimonioComponent {
   readonly fim = input<string | null>(null);
   readonly rotulo = input('no período');
   readonly altura = input(260);
+  /** Só o gráfico, para quem já mostra os números ao lado. */
+  readonly soGrafico = input(false);
   protected readonly cls = sinalClasse;
   protected readonly res = recurso<EvolucaoResp>(() => `${API}/evolucao`);
 

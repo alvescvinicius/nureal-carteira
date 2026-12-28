@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { desempenhoPeriodo, estadoEm } from '../src/domain/desempenho';
+import { desempenhoDoDia, desempenhoPeriodo, estadoEm, ultimoPregao } from '../src/domain/desempenho';
 import { resolverPeriodo } from '../src/domain/periodo';
 import { Movimentacao, PontoHistoricoAtivo } from '../src/domain/types';
 
@@ -61,5 +61,37 @@ describe('desempenho no período', () => {
       realizadoPeriodo: 0, periodo: resolverPeriodo('ano', hoje), hoje });
     expect(d.resultadoPeriodo).toBe(0);
     expect(d.valorFim).toBe(5000);
+  });
+});
+
+describe('desempenho no dia', () => {
+  // sexta 13/11 e segunda 16/11 de 2026
+  const historico = [pt('2026-01-10', 100, 1000)];
+  const movs = [compra('2026-01-10', 100, 10)];
+  const precos = [{ data: '2026-11-12', preco: 20 }, { data: '2026-11-13', preco: 21 }];
+  const base = { tipo: 'ACAO' as const, historico, movimentacoes: movs, realizadoNoDia: 0 };
+
+  it('compara a cotação com o fechamento anterior', () => {
+    const d = desempenhoDoDia({ ...base, precos: [...precos, { data: '2026-11-16', preco: 22 }], cotacaoAtual: 22, pregao: '2026-11-16', hoje: '2026-11-16' });
+    expect(d?.resultado).toBe(100);
+    expect(d?.variacao).toBeCloseTo(1 / 21);
+  });
+
+  it('no fim de semana mostra a variação de sexta, mesmo com cotação regravada no domingo', () => {
+    const comDomingo = [...precos, { data: '2026-11-15', preco: 21 }];
+    expect(ultimoPregao(comDomingo, '2026-11-15')).toBe('2026-11-13');
+    const d = desempenhoDoDia({ ...base, precos: comDomingo, cotacaoAtual: 21, pregao: '2026-11-13', hoje: '2026-11-15' });
+    expect(d?.variacao).toBeCloseTo(0.05);
+  });
+
+  it('compra do dia só conta o que rendeu depois de comprada', () => {
+    const d = desempenhoDoDia({ ...base, historico: [...historico, pt('2026-11-16', 200, 3200)], movimentacoes: [...movs, compra('2026-11-16', 100, 22)],
+      precos: [...precos, { data: '2026-11-16', preco: 23 }], cotacaoAtual: 23, pregao: '2026-11-16', hoje: '2026-11-16' });
+    expect(d?.resultado).toBe(300); // 100 × (23 − 21) + 100 × (23 − 22)
+  });
+
+  it('sem cotação do pregão não inventa variação zero', () => {
+    expect(desempenhoDoDia({ ...base, precos, cotacaoAtual: 21, pregao: '2026-11-16', hoje: '2026-11-16' })).toBeNull();
+    expect(desempenhoDoDia({ ...base, precos: [], cotacaoAtual: null, pregao: '2026-11-16', hoje: '2026-11-16' })).toBeNull();
   });
 });

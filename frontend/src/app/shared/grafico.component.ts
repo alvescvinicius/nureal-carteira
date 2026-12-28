@@ -1,18 +1,13 @@
 import { Component, DestroyRef, ElementRef, effect, inject, input, viewChild } from '@angular/core';
 import { valoresOcultos } from '../core/privacidade';
 import { Chart, ChartConfiguration, registerables } from 'chart.js';
-import { GRAFICO, PALETA } from '../core/tema';
+import { GRAFICO } from '../core/tema';
 
 Chart.register(...registerables);
 Chart.defaults.font.family = getComputedStyle(document.documentElement).getPropertyValue('--fonte').trim() || 'system-ui';
-Chart.defaults.color = GRAFICO.texto;
-Chart.defaults.borderColor = GRAFICO.grade;
 Chart.defaults.plugins.legend.labels.boxWidth = 12;
 // Curvas suaves que nunca passam dos valores reais (sem "mergulho" abaixo de zero entre dois meses)
 Chart.defaults.elements.line.cubicInterpolationMode = 'monotone';
-
-/** Paleta das séries (mesma ordem em todos os gráficos). */
-export const CORES = PALETA;
 
 /** Rótulo do eixo em %: com variações pequenas usa duas casas (com uma, "-0,1%" aparecia repetido no eixo). */
 export function eixoPct(v: string | number, _i: number, ticks: { value: number }[]): string {
@@ -36,6 +31,8 @@ export class GraficoComponent {
     effect(() => {
       const cfg = this.config();
       valoresOcultos(); // redesenha ao tocar no olho (eixos e dicas em R$)
+      Chart.defaults.color = GRAFICO.texto; // e ao trocar o tema
+      Chart.defaults.borderColor = GRAFICO.grade;
       const el = this.canvas().nativeElement;
       this.chart?.destroy();
       this.chart = new Chart(el, {

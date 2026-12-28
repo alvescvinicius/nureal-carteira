@@ -52,12 +52,12 @@ input.cot { width: 96px; padding: 5px 9px; }
   border: 1px solid var(--cor-borda-forte); background: var(--cor-superficie); border-radius: 999px; padding: 6px 14px; font: inherit; font-weight: 500; cursor: pointer;
   transition: background 0.15s, color 0.15s, border-color 0.15s;
   &:hover { background: var(--cor-hover); }
-  &.ativo { background: var(--gradiente-escuro); border-color: transparent; color: var(--cor-sobre-escuro); }
+  &.ativo { background: var(--gradiente-escuro); border-color: var(--cor-acao); color: var(--cor-sobre-escuro); }
 }
 
 .segmentos { display: flex; padding: 3px; gap: 2px; border: 1px solid var(--cor-borda); border-radius: var(--raio-controle); background: var(--cor-trilho);
   button { flex: 1 1 0; min-width: 0; min-height: 38px; padding: 0 4px; border: none; border-radius: 10px; background: none; font: inherit; font-weight: 600; font-size: 13px; color: var(--cor-texto-suave); cursor: pointer; white-space: nowrap; transition: background 0.15s, color 0.15s; }
-  button.ativo { background: var(--cor-superficie); color: var(--cor-texto); box-shadow: var(--sombra-segmento); }
+  button.ativo { background: var(--cor-segmento-ativo); color: var(--cor-texto); box-shadow: var(--sombra-segmento); }
   button:focus-visible { outline: 2px solid var(--cor-acao); } }
 app-segmentos, app-mes { display: block; margin-bottom: 12px; }
 .form-linha > .inteiro { flex: 1 1 100% !important; margin-bottom: 0; }

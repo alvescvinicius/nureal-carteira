@@ -55,6 +55,8 @@ export interface PosicaoPeriodo extends Posicao {
   precoAproximado: boolean; resultadoIndisponivel: boolean; participacaoPeriodo?: number;
   /** Total: custo. Período: valor no início + compras no período. */
   basePeriodo: number;
+  /** Último pregão com cotação; null quando não há preço do dia ou fechamento anterior. */
+  resultadoDia?: number | null; variacaoDia?: number | null;
 }
 export interface ResultadoHistorico {
   atualizados: { ticker: string; pontos: number; desde: string | null }[];
@@ -63,11 +65,15 @@ export interface ResultadoHistorico {
 }
 export interface CarteiraResp {
   periodo: { id: PeriodoId; inicio: string | null; fim: string | null; rotulo: string };
+  /** Resultado da carteira no último pregão. */
+  dia?: { data: string; resultado: number; variacao: number; semCotacao: number } | null;
   posicoes: PosicaoPeriodo[]; encerradas: PosicaoPeriodo[]; totais: Totais; avisos: string[]; semHistorico: string[];
 }
 
 export interface DetalheAtivo {
   ativo: Ativo | null; posicao: Posicao;
+  dia?: { data: string; resultado: number; variacao: number } | null;
+  precos?: { data: string; preco: number }[];
   historico: { data: string; categoria: Categoria; quantidade: number; precoMedio: number; custo: number }[];
   vendas: VendaRealizada[]; proventos: Provento[]; movimentacoes: Movimentacao[]; avisos: string[];
 }

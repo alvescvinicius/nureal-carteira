@@ -4,7 +4,7 @@ import { logadoGuard } from './core/auth';
 
 const telas: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
-  { path: 'dashboard', title: 'Dashboard', loadComponent: () => import('./pages/dashboard').then((m) => m.DashboardPage) },
+  { path: 'dashboard', title: 'Início', loadComponent: () => import('./pages/dashboard').then((m) => m.DashboardPage) },
   { path: 'importar', title: 'Importar', loadComponent: () => import('./pages/importar').then((m) => m.ImportarPage) },
   { path: 'carteira', title: 'Carteira', loadComponent: () => import('./pages/carteira').then((m) => m.CarteiraPage) },
   { path: 'carteira/:ticker', title: 'Ativo', loadComponent: () => import('./pages/ativo').then((m) => m.AtivoPage) },
@@ -12,10 +12,10 @@ const telas: Routes = [
   { path: 'laboratorio', title: 'Laboratório', loadComponent: () => import('./pages/laboratorio').then((m) => m.LaboratorioPage) },
   { path: 'laboratorio/:id/:secao', title: 'Cenário', loadComponent: () => import('./pages/cenario').then((m) => m.CenarioPage) },
   { path: 'laboratorio/:id', title: 'Cenário', loadComponent: () => import('./pages/cenario').then((m) => m.CenarioPage) },
-  { path: 'ordens', title: 'Ordens', loadComponent: () => import('./pages/ordens').then((m) => m.OrdensPage) },
+  { path: 'ordens', title: 'Ordens e sinais', loadComponent: () => import('./pages/ordens').then((m) => m.OrdensPage) },
   { path: 'comparador', title: 'Comparador', loadComponent: () => import('./pages/comparador').then((m) => m.ComparadorPage) },
-  { path: 'movimentacoes', title: 'Movimentações', loadComponent: () => import('./pages/movimentacoes').then((m) => m.MovimentacoesPage) },
-  { path: 'conta', title: 'Configurações', loadComponent: () => import('./pages/conta').then((m) => m.ContaPage) },
+  { path: 'movimentacoes', title: 'Extrato', loadComponent: () => import('./pages/movimentacoes').then((m) => m.MovimentacoesPage) },
+  { path: 'conta', title: 'Ajustes', loadComponent: () => import('./pages/conta').then((m) => m.ContaPage) },
   // Catálogo de componentes: só em desenvolvimento (ng serve)
   ...(isDevMode() ? [{ path: 'ui', title: 'Componentes', loadComponent: () => import('./ui/catalogo.page').then((m) => m.CatalogoPage) }] : []),
   { path: '**', redirectTo: 'dashboard' },

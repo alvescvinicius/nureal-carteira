@@ -14,12 +14,14 @@ import { GRUPOS_MENU, ITENS_MENU, ondeEstou } from './shell/navegacao';
 import { PaletaComponent } from './shell/paleta.component';
 import { SinaisFaixaComponent } from './shared/sinais-faixa.component';
 import { SinaisService } from './core/sinais';
+import { escolherTema, tema, temaAtivo, TEMAS } from './core/aparencia';
+import { SegmentosComponent } from './ui/segmentos.component';
 import { alternarValoresOcultos, valoresOcultos } from './core/privacidade';
 import { BuscasLaboratorioService } from './core/buscas-laboratorio';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, FolhaComponent, RecadoComponent, IconeComponent, PaletaComponent, SinaisFaixaComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, FolhaComponent, RecadoComponent, IconeComponent, PaletaComponent, SegmentosComponent, SinaisFaixaComponent],
   host: { '(document:keydown)': 'atalhoTeclado($event)' },
   templateUrl: './app.html',
 })
@@ -35,16 +37,26 @@ export class App {
     const config = this.tela.config();
     const menu = config.menu?.() ?? [];
     if ([...menu, ...this.atalhos()].some((a) => /atualizar/i.test(a.rotulo))) return menu;
-    return [{ rotulo: 'Atualizar dados', icone: 'atualizar' as const, detalhe: 'Atualização manual · sem gesto de puxar', fn: () => config.atualizar ? config.atualizar() : this.dados.recarregarTudo() }, ...menu];
+    return [{ rotulo: 'Atualizar dados', icone: 'atualizar' as const, fn: () => config.atualizar ? config.atualizar() : this.dados.recarregarTudo() }, ...menu];
   });
   protected readonly principal = computed(() => this.tela.config().principal?.() ?? null);
   protected readonly voltarDaTela = computed(() => this.tela.config().voltar?.() ?? null);
+  /** Folha "⋯" do topo: só as ações da tela aberta. */
   protected readonly opcoesAbertas = signal(false);
+  /** Folha "Mais" da barra inferior: telas fora da barra, tema e conta. */
+  protected readonly maisAberto = signal(false);
+  protected readonly tema = tema;
+  protected readonly temas = TEMAS;
+  protected readonly temaAtivo = temaAtivo;
+  protected readonly escolherTema = escolherTema;
+  protected alternarTema() { escolherTema(temaAtivo() === 'claro' ? 'escuro' : 'claro'); }
   /** Botão do olho: esconde os valores em R$ e deixa só os percentuais. */
   protected readonly ocultos = valoresOcultos;
   protected readonly alternarValores = alternarValoresOcultos;
   protected readonly grupos = GRUPOS_MENU;
   private readonly menu = ITENS_MENU;
+  protected readonly atalhosBarra = ITENS_MENU.filter((i) => i.atalho);
+  protected readonly gruposMais = GRUPOS_MENU.map((g) => ({ ...g, itens: g.itens.filter((i) => !i.atalho) })).filter((g) => g.itens.length);
   /** Busca rápida (Ctrl+K). */
   protected readonly buscando = signal(false);
   protected readonly ehMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -59,6 +71,7 @@ export class App {
         sessionStorage.removeItem(MARCA_RECARGA); // a tela abriu: a próxima versão nova pode recarregar de novo
         this.menuAberto.set(false);
         this.opcoesAbertas.set(false);
+        this.maisAberto.set(false);
         if (e.url.split('?')[0] !== this.caminho) window.scrollTo(0, 0);
         this.caminho = e.url.split('?')[0];
         return e.urlAfterRedirects;
@@ -105,7 +118,7 @@ export class App {
     const daTela = this.tela.config().titulo?.();
     if (daTela) return daTela;
     const u = this.url().split('?')[0];
-    if (u.startsWith('/conta')) return 'Minha conta';
+    if (u.startsWith('/conta')) return 'Ajustes';
     if (/^\/laboratorio\/\d+/.test(u)) return 'Cenário';
     if (/^\/carteira\/./.test(u)) return u.split('/')[2]?.toUpperCase() ?? 'Ativo';
     return this.menu.find((m) => u.startsWith(m.rota))?.rotulo ?? 'Nureal';

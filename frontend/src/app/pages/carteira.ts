@@ -10,9 +10,9 @@ import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../ui/estado.component';
 import { FolhaComponent } from '../ui/folha.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
-import { PaginacaoComponent } from '../ui/paginacao.component';
+import { LinhaPosicaoComponent } from '../features/carteira/linha-posicao.component';
+import { ResumoPatrimonioComponent } from '../features/carteira/resumo-patrimonio.component';
 import { RentabilidadeComponent } from '../shared/rentabilidade.component';
-import { pregao } from '../core/pregao';
 import { FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
 import { IconeComponent } from '../ui/icone.component';
 import { AlocacaoComponent, FatiaAlocacao } from '../features/carteira/alocacao.component';
@@ -22,26 +22,26 @@ import { fotoDaCarteira, metricasDoPeriodo, noPeriodo } from '../core/contratos.
 type Coluna = keyof PosicaoPeriodo;
 
 const CHAVE_PERIODO = 'carteira-periodo';
-type AbaCarteira = 'carteira' | 'ativos' | 'classes' | 'rentabilidade';
+type AbaCarteira = 'ativos' | 'classes' | 'rentabilidade';
 function abaInicial(): AbaCarteira {
   const a = new URLSearchParams(location.search).get('aba');
-  return a === 'rentabilidade' || a === 'classes' || a === 'carteira' ? a : 'ativos';
+  return a === 'rentabilidade' || a === 'carteira' ? 'rentabilidade' : a === 'classes' ? a : 'ativos'; // 'carteira' era a aba Resumo
 }
 const IDS_PERIODO: PeriodoId[] = ['mes', 'mes_anterior', '3m', '6m', '12m', 'ano', 'total'];
-const LEGENDA_PERIODO: Record<PeriodoId, string> = { mes: 'no mês', mes_anterior: 'no mês anterior', '3m': 'em 3 meses', '6m': 'em 6 meses', '12m': 'em 12 meses', ano: 'no ano', total: 'desde o início' };
+const LEGENDA_PERIODO: Record<PeriodoId, string> = { mes: 'no mês', mes_anterior: 'no mês anterior', '3m': 'em 3 meses', '6m': 'em 6 meses', '12m': 'em 12 meses', ano: 'no ano', total: 'desde a compra' };
 function periodoInicial(): PeriodoId {
   const daUrl = new URLSearchParams(location.search).get('periodo');
   const salvo = localStorage.getItem(CHAVE_PERIODO);
-  return ([daUrl, salvo].find((x) => IDS_PERIODO.includes(x as PeriodoId)) as PeriodoId | undefined) ?? 'mes';
+  return ([daUrl, salvo].find((x) => IDS_PERIODO.includes(x as PeriodoId)) as PeriodoId | undefined) ?? 'total';
 }
 
 @Component({
   selector: 'app-carteira',
-  imports: [PainelRecolhivelComponent, RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, RentabilidadeComponent, IconeComponent, AlocacaoComponent, EvolucaoPatrimonioComponent, ...FORMATOS],
+  imports: [PainelRecolhivelComponent, RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, LinhaPosicaoComponent, ResumoPatrimonioComponent, RentabilidadeComponent, IconeComponent, AlocacaoComponent, EvolucaoPatrimonioComponent, ...FORMATOS],
   host: { '(document:click)': 'popAberto.set(null)', '(document:keydown.escape)': 'popAberto.set(null)' },
   template: `
     <header class="page-header cabecalho-tela so-desktop">
-      <div><h1>Carteira</h1><p class="suave">O que você tem hoje e o que já aconteceu@if (precosDe(); as h) { · <span title="Hora da cotação mais antiga entre os ativos abertos (o servidor busca a cada 30 min no pregão)">preços das {{ h }}</span> }</p></div>
+      <div><h1>Carteira</h1><p class="suave">@if (precosDe(); as h) { <span title="Hora da cotação mais antiga entre os ativos abertos (o servidor busca a cada 30 min no pregão)">Preços das {{ h }}</span> }</p></div>
       <div class="acoes so-desktop">
         <button class="btn btn-primario" type="button" (click)="atualizarCotacoes()" [disabled]="atualizando()">
           <svg appIcone="atualizar" class="ico" [class.girando]="atualizando()"></svg>{{ atualizando() ? 'Atualizando…' : 'Atualizar cotações' }}
@@ -73,24 +73,6 @@ function periodoInicial(): PeriodoId {
       </div>
 
       @if (aba() === 'rentabilidade') {
-        <!-- Rentabilidade: por período, mês a mês e ano a ano, por ativo -->
-        <app-rentabilidade serie="real" />
-      } @else {
-      @if (aba() === 'carteira') {
-      <div class="topo-carteira">
-        <!-- 1. Patrimônio: foto de hoje, não muda com o período -->
-        @if (foto(); as f) {
-          <section class="destaque patrimonio" aria-label="Patrimônio hoje">
-            <div class="rotulo topo-destaque">Patrimônio hoje<button type="button" class="selo-pregao" [class.aberto]="pregao().aberto" (click)="detalhePregao.set(!detalhePregao())" [attr.aria-expanded]="detalhePregao()">{{ pregao().rotulo }}</button></div>
-            @if (detalhePregao()) { <p class="detalhe-pregao">{{ pregao().detalhe }}</p> }
-            <div class="valor">{{ f.marketValue | brl }}</div>
-            <div class="faixa">
-              <div><span>Custo</span><b>{{ f.costBasis | brl }}</b></div>
-              <div><span>Resultado não realizado</span><b>{{ f.unrealizedPnl | brl: true }}@if (f.unrealizedReturn !== null) { <small>· {{ f.unrealizedReturn | pct: true }}</small> }</b></div>
-            </div>
-          </section>
-        }
-
         <!-- 2. Desempenho: o único bloco que responde ao período -->
         <app-painel-recolhivel chave="carteira-desempenho" titulo="Desempenho"><ng-template><section class="desempenho">
           <header class="desempenho-topo">
@@ -123,54 +105,65 @@ function periodoInicial(): PeriodoId {
             }
           </details>
         </section></ng-template></app-painel-recolhivel>
-      </div>
-
+        <!-- Por período, mês a mês e por ativo -->
+        <app-rentabilidade serie="real" />
       }
 
-      <!-- 3. Alocação e ativos: foto de hoje (só a coluna Resultado segue o período) -->
       @if (aba() === 'ativos') {
-      <app-segmentos rotulo="Período do resultado" [opcoes]="periodosCurtos" [valor]="periodo()" (valorChange)="trocarPeriodo($event)" />
-      <section class="card painel posicoes">
-        <div class="posicoes-cabecalho so-movel">
-          <div><span class="secao-etiqueta">SUA CARTEIRA</span><h2>Posições hoje</h2></div>
-          <span class="posicoes-contagem">{{ linhas().length | plural: 'ativo' : 'ativos' }}</span>
+      <app-resumo-patrimonio [dados]="r" />
+      <!-- Celular: busca, classes e o que a lista mostra -->
+      <div class="so-movel filtros-movel">
+        <div class="busca-movel">
+          <label class="busca-tabela"><svg appIcone="buscar"></svg><input type="search" aria-label="Buscar ativo" placeholder="Código ou nome" [value]="filtro()" #buscaMovel (input)="buscarAtivo(buscaMovel.value)" /></label>
+          <button class="btn btn-quadrado" type="button" aria-label="Ordenar e filtrar" [class.marcado]="encerradas() || ordem().col !== 'valorMercado' || !agrupar()" (click)="folha.set('filtro')"><svg appIcone="ajustes" class="ico"></svg></button>
         </div>
-        <div class="busca-movel so-movel">
-          <label for="busca-ativo-movel">Buscar ativo</label>
-          <div class="busca-movel-controles">
-            <input id="busca-ativo-movel" type="search" placeholder="Código ou nome" [value]="filtro()" #buscaMovel (input)="buscarAtivo(buscaMovel.value)" />
-            <button class="btn" type="button" (click)="folha.set('filtro')">Filtros</button>
-          </div>
+        <div class="chips">
+          <button class="chip" type="button" [class.ativo]="tipo() === 'TODOS'" (click)="selecionarTipo('TODOS')">Todas</button>
+          @for (t of tiposPresentes(); track t) { <button class="chip" type="button" [class.ativo]="tipo() === t" (click)="selecionarTipo(t)">{{ nomeTipo[t] }}</button> }
         </div>
+        <div class="linha-dupla rotulos-lista"><span>{{ linhas().length | plural: 'ativo' : 'ativos' }}</span>
+          <label>Lucro <select aria-label="Período do lucro mostrado" #per (change)="trocarPeriodo($any(per.value))">@for (x of periodosLista; track x.id) { <option [value]="x.id" [selected]="x.id === periodo()">{{ x.rotulo }}</option> }</select></label></div>
+      </div>
+      <div class="so-movel">
+        @for (g of grupos(); track g.tipo) {
+          <section class="card grupo-classe">
+            @if (g.tipo !== 'TODOS') {
+              <button class="grupo-topo" type="button" [attr.aria-expanded]="!recolhidos().has(g.tipo)" (click)="alternarGrupo(g.tipo)">
+                <i [style.background]="'var(--classe-' + g.tipo + ')'"></i>
+                <span class="esq"><b>{{ nomeTipo[g.tipo] }}</b><small>{{ g.linhas.length | plural: 'ativo' : 'ativos' }} · {{ g.peso | pct }}</small></span>
+                <span class="dir"><b>{{ g.mercado | brl }}</b><small [class]="cls(g.resultado)">@if (g.resultado) { {{ g.resultado | brl: true }} · {{ g.rent | pct: true }} } @else { — }</small></span>
+                <svg [appIcone]="recolhidos().has(g.tipo) ? 'abaixo' : 'acima'"></svg>
+              </button>
+            }
+            @if (g.tipo === 'TODOS' || !recolhidos().has(g.tipo)) {
+              <ul class="lista-posicoes-linhas">@for (p of g.linhas; track p.ticker) { <li><app-linha-posicao [posicao]="p" /></li> }</ul>
+            }
+          </section>
+        } @empty {
+          <section class="card sem-nada">{{ filtrando() ? 'Nenhum ativo com esse filtro.' : 'Nenhum ativo na carteira.' }}<br />
+            @if (filtrando()) { <button class="btn" type="button" (click)="limparFiltro()">Limpar filtro</button> } @else { <a class="btn btn-primario" routerLink="/importar">Importar da B3</a> }</section>
+        }
+      </div>
+      <section class="card painel posicoes so-desktop">
         <header class="painel-topo so-desktop">
-          <div><h2>Posições hoje <span class="contagem">{{ linhas().length | plural: 'ativo' : 'ativos' }}</span></h2>
-            <p class="pequeno suave">Quantidade, valor e peso são de hoje. Resultado, %, Realizado e Proventos: {{ legendaPeriodo() }}.</p>
+          <div><h2>Posições <span class="contagem">{{ linhas().length | plural: 'ativo' : 'ativos' }}</span></h2>
+            <p class="pequeno suave">Resultado, %, vendas e proventos {{ legendaPeriodo() }}. O resto é de hoje.</p>
             @if (classeMarcada(); as cm) { <p class="pequeno suave">Só {{ nomeTipo[cm] }} · <button class="btn-link" type="button" (click)="tipo.set('TODOS')">ver todas as classes</button></p> }</div>
           <div class="ferramentas">
             <div class="chips chips-compactos">
               <button class="chip" [class.ativo]="tipo() === 'TODOS'" (click)="selecionarTipo('TODOS')">Todos</button>
               @for (t of tiposPresentes(); track t) { <button class="chip" [class.ativo]="tipo() === t" (click)="selecionarTipo(t)">{{ nomeTipo[t] }}</button> }
             </div>
+            <app-segmentos class="segmentos-compactos" rotulo="Período do resultado" [opcoes]="periodosCurtos" [valor]="periodo()" (valorChange)="trocarPeriodo($event)" />
             <label class="busca-tabela"><svg appIcone="buscar"></svg><input type="search" placeholder="Buscar ativo…" #busca [value]="filtro()" (input)="buscarAtivo(busca.value)" /></label>
             <label class="check interruptor" title="Mostrar posições encerradas"><input type="checkbox" [checked]="encerradas()" #chk (change)="alternarEncerradas(chk.checked)" /> Encerradas</label>
           </div>
         </header>
         @if (filtrando()) {
-          <div class="titulo-lista so-movel-flex"><span class="pequeno suave">{{ resumoFiltro() }}</span><button class="btn-link pequeno" type="button" (click)="limparFiltro()">Limpar</button></div>
+          <div class="titulo-lista"><span class="pequeno suave">{{ resumoFiltro() }}</span><button class="btn-link pequeno" type="button" (click)="limparFiltro()">Limpar</button></div>
         }
 
         @if (linhas().length) {
-          <app-paginacao class="so-movel" [total]="linhas().length" [pagina]="paginaPosicao()" [tamanho]="tamanhoPosicao" rotulo="ativos" (paginaChange)="paginaPosicao.set($event)" />
-          <p class="legenda-lista so-movel">Valor e peso de hoje · resultado {{ legendaPeriodo() }}</p>
-          <ul class="lista so-movel">
-            @for (p of linhasPagina(); track p.ticker) {
-              <li [class.inativa]="p.quantidade <= 0"><a class="item" [routerLink]="['/carteira', p.ticker]">
-                <span class="t">{{ p.ticker }}</span><span class="v">{{ p.valorMercado | brl }}</span>
-                <span class="s">{{ nomeTipo[p.tipo] }}@if (p.quantidade > 0) { · {{ p.participacao | pct }} }@if (p.quantidade > 0 && horaCotacao(p.ticker); as h) { · {{ h }} }</span>
-                <span class="x" [class]="cls(p.resultadoPeriodo)">@if (p.resultadoIndisponivel) { sem histórico } @else { {{ p.resultadoPeriodo | brl: true }}@if ((p.quantidadePeriodo > 0 || p.valorInicio > 0) && !ehRendaFixa(p)) { · {{ p.rentabilidadePeriodo | pct: true }} } }</span>
-              </a></li>
-            }
-          </ul>
           <div class="tabela-wrap so-desktop">
             <table class="tabela-densa">
               <thead>
@@ -192,7 +185,6 @@ function periodoInicial(): PeriodoId {
                         <span class="ativo-texto"><b>{{ p.ticker }}</b>@if (p.nome) { <small class="nome" [title]="p.nome">{{ p.nome }}</small> }</span>
                       </a>
                     </td>
-                    <td><span class="badge t-{{ p.tipo }}">{{ nomeTipo[p.tipo] }}</span></td>
                     <td class="num">{{ ehRendaFixa(p) || !p.quantidade ? '—' : (p.quantidade | qtd) }}</td>
                     <td class="num">{{ ehRendaFixa(p) ? '—' : (p.precoMedio | brl) }}</td>
                     <td class="num">
@@ -202,6 +194,7 @@ function periodoInicial(): PeriodoId {
                         @if (cotacoes().get(p.ticker); as q) { <small class="hora-cot" [title]="'Fonte: ' + q.fonte">{{ q.hora }}</small> }
                       } @else { — }
                     </td>
+                    <td class="num" [class]="cls(p.variacaoDia)">{{ ehRendaFixa(p) ? '—' : (p.variacaoDia | pct: true) }}</td>
                     <td class="num forte">{{ p.valorMercado | brl }}@if (p.precoAproximado) { <span class="aprox" title="Sem histórico de cotação para este período: usado o último preço de negociação. Clique em Atualizar cotações.">≈</span> }</td>
                     <td class="num" [class]="cls(p.resultadoPeriodo)">@if (p.resultadoIndisponivel) { <span class="suave" title="Sem cotação do início do período. Clique em Atualizar cotações (brapi) para buscar o histórico.">sem histórico</span> } @else { {{ p.resultadoPeriodo | brl: true }} }</td>
                     <td class="num">
@@ -231,7 +224,7 @@ function periodoInicial(): PeriodoId {
               </tbody>
               <tfoot class="total-escuro">
                 <tr>
-                  <td colspan="2">Total · {{ linhas().length | plural: 'ativo' : 'ativos' }}</td><td></td><td class="num total-custo" title="Custo">custo {{ totais().custo | brl }}</td><td></td>
+                  <td>Total · {{ linhas().length | plural: 'ativo' : 'ativos' }}</td><td></td><td class="num total-custo" title="Custo">custo {{ totais().custo | brl }}</td><td></td><td class="num" [class]="cls(r.dia?.variacao)">{{ filtrando() ? '' : (r.dia?.variacao | pct: true) }}</td>
                   <td class="num">{{ totais().mercado | brl }}</td>
                   <td class="num" [class]="cls(totais().resultado)">{{ totais().resultado | brl: true }}</td>
                   <td class="num" [class]="cls(totais().rent)">{{ totais().rent === null ? '—' : (totais().rent | pct: true) }}</td>
@@ -273,7 +266,7 @@ function periodoInicial(): PeriodoId {
                   <span class="pequeno suave">{{ c.ativos | plural: 'ativo' : 'ativos' }}</span>
                   <span class="num">{{ c.mercado | brl }}</span>
                 </button>
-                <div class="barra"><span [style.width.%]="(c.peso ?? 0) * 100"></span></div>
+                <div class="barra"><span [style.width.%]="(c.peso ?? 0) * 100" [style.background]="'var(--classe-' + c.tipo + ')'"></span></div>
                 <div class="pequeno linha-dupla"><span class="suave">{{ c.peso | pct }} da carteira</span>
                   <span [class]="cls(c.resultado)">{{ c.resultado | brl: true }} · {{ c.rent === null ? '—' : (c.rent | pct: true) }}</span></div>
               </li>
@@ -313,8 +306,7 @@ function periodoInicial(): PeriodoId {
         <section class="card sem-nada">{{ tipo() !== 'TODOS' ? 'Uma classe está selecionada.' : 'Nenhuma classe disponível.' }}<br />@if (tipo() !== 'TODOS') { <button class="btn" type="button" (click)="limparFiltro()">Ver todas as classes</button> }</section>
       }
 
-      <!-- Meta anual fica depois das informações do dia e da carteira. -->
-      @if (aba() === 'carteira') {
+      @if (aba() === 'rentabilidade') {
       <app-painel-recolhivel chave="carteira-meta-anual" [titulo]="'Meta operacional · ' + anoAtual" padrao="recolhido"><ng-template><section class="meta-anual">
         <div class="meta-cabecalho"><span class="meta-alvo">Meta líquida: 24%</span></div>
         <p class="suave pequeno">Resultado de preço de ações, FIIs, ETFs e BDRs. Proventos e rendimento de CDI ficam fora.</p>
@@ -340,19 +332,14 @@ function periodoInicial(): PeriodoId {
         }
       </section></ng-template></app-painel-recolhivel>
       }
-      }
 
       @if (folha() === 'filtro') {
-        <app-folha titulo="Filtrar ativos" (fechar)="folha.set(null)">
-          <div class="campo"><label for="fm-busca">Buscar</label><input id="fm-busca" type="search" placeholder="Código ou nome" autocomplete="off" #bm [value]="filtro()" (input)="buscarAtivo(bm.value)" /></div>
-          <div class="campo"><label>Classe</label><div class="chips">
-            <button class="chip" type="button" [class.ativo]="tipo() === 'TODOS'" (click)="selecionarTipo('TODOS')">Todas</button>
-            @for (t of tiposPresentes(); track t) { <button class="chip" type="button" [class.ativo]="tipo() === t" (click)="selecionarTipo(t)">{{ nomeTipo[t] }}</button> }
-          </div></div>
+        <app-folha titulo="Organizar a lista" (fechar)="folha.set(null)">
           <div class="campo"><label>Ordenar por</label><div class="chips">
             @for (c of ordensMovel; track c.k) { <button class="chip" type="button" [class.ativo]="ordem().col === c.k" (click)="ordem.set({ col: c.k, dir: c.k === 'ticker' ? 1 : -1 })">{{ c.t }}</button> }
           </div></div>
-          <label class="check" style="margin-top: 14px"><input type="checkbox" [checked]="encerradas()" (change)="alternarEncerradas(!encerradas())" /> Mostrar posições encerradas</label>
+          <label class="check" style="margin-top: 14px"><input type="checkbox" [checked]="agrupar()" (change)="alternarAgrupar()" /> Agrupar por classe</label>
+          <label class="check"><input type="checkbox" [checked]="encerradas()" (change)="alternarEncerradas(!encerradas())" /> Mostrar posições encerradas</label>
           <div rodape class="acoes"><button class="btn" type="button" (click)="limparFiltro()">Limpar</button><button class="btn btn-primario" type="button" (click)="folha.set(null); trocarAba('ativos')">Ver {{ linhas().length | plural: 'ativo' : 'ativos' }}</button></div>
         </app-folha>
       }
@@ -388,7 +375,6 @@ function periodoInicial(): PeriodoId {
     .meta-anual { border-top: 3px solid var(--cor-acao); }
     .meta-cabecalho { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; }
     .meta-cabecalho h2 { margin: 3px 0 0; font-size: 19px; }
-    .meta-etiqueta { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--cor-acao-forte); }
     .meta-alvo { font-size: 13px; font-weight: 600; }
     .meta-base { max-width: 320px; margin: 12px 0 4px; }
     .meta-base input { width: 100%; min-height: 44px; }
@@ -400,24 +386,29 @@ function periodoInicial(): PeriodoId {
     .leitura-financeira { margin-top: 12px; font-size: 13px; line-height: 1.5; color: var(--cor-texto-medio); }
     .leitura-financeira summary { cursor: pointer; color: var(--cor-acao-forte); font-weight: 600; padding: 6px 0; }
     .leitura-financeira p { margin: 6px 0; }
-    .secao-etiqueta { display: block; color: var(--cor-texto-suave); font-size: 10px; font-weight: 700; letter-spacing: .08em; }
-    .posicoes-cabecalho { margin-bottom: 16px; }
-    .posicoes-cabecalho h2 { margin: 3px 0 0; font-size: 18px; }
-    .posicoes-contagem { color: var(--cor-texto-suave); font-size: 12px; }
-    .busca-movel { margin-bottom: 14px; }
-    .busca-movel label { display: block; font-size: 13px; margin-bottom: 6px; }
-    .busca-movel-controles { display: flex; gap: 8px; }
-    .busca-movel input { flex: 1; min-width: 0; min-height: 44px; }
-    .busca-movel .btn { flex: none; min-height: 44px; }
+    .filtros-movel { margin-bottom: 8px; }
+    .busca-movel { display: flex; gap: 8px; margin-bottom: 8px; }
+    .busca-movel .busca-tabela { flex: 1; height: 44px; border-radius: var(--raio-controle); }
+    .busca-movel input { width: 100%; font-size: 16px; }
+    .busca-movel .btn { width: 44px; height: 44px; border-radius: var(--raio-controle); }
+    .busca-movel .marcado { border-color: var(--cor-acao); color: var(--cor-acao-forte); }
+    .filtros-movel .chips { margin: 0 -14px; padding: 0 14px 2px; }
+    .filtros-movel .chip { min-height: 36px; padding: 5px 13px; font-size: 13px; }
+    .rotulos-lista { align-items: center; margin-top: 6px; color: var(--cor-texto-suave); font-size: 12px; }
+    .rotulos-lista select { min-height: 36px; padding: 4px 24px 4px 2px; border: 0; background-color: transparent; background-position: right 6px center; color: var(--cor-texto); font-size: 13px; font-weight: 600; }
+    .grupo-classe { padding-top: 4px !important; padding-bottom: 4px !important; }
+    .grupo-topo { display: grid; grid-template-columns: 4px minmax(0, 1fr) auto 18px; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; font-variant-numeric: tabular-nums; cursor: pointer; }
+    .grupo-topo i { width: 4px; height: 30px; border-radius: 4px; }
+    .grupo-topo b { display: block; font-size: 14px; } .grupo-topo small { font-size: 11px; color: var(--cor-texto-suave); }
+    .grupo-topo small.pos { color: var(--cor-positivo); } .grupo-topo small.neg { color: var(--cor-negativo); }
+    .grupo-topo .dir { text-align: right; }
+    .grupo-topo svg { width: 18px; height: 18px; fill: none; stroke: var(--cor-texto-suave); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .grupo-topo + ul { border-top: 1px solid var(--cor-borda); }
+    .posicoes .tabela-densa th, .posicoes .tabela-densa td { padding-left: 6px; padding-right: 6px; }
+    .posicoes input.cot { width: 72px; padding: 4px 4px; }
     .aviso-historico { color: var(--cor-alerta); line-height: 1.4; }
     .ordenar-coluna { display: inline-flex; align-items: center; gap: 4px; border: 0; padding: 4px 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
     .ordenar-coluna:focus-visible, .leitura-financeira summary:focus-visible { outline: 2px solid var(--cor-acao-forte); outline-offset: 3px; }
-    /* Resumo → ordens → posições e alocação → meta anual. */
-    .topo-carteira { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; margin-bottom: 16px; align-items: stretch; }
-    .patrimonio { margin: 0; }
-    .patrimonio .valor { font-size: 32px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-    .patrimonio .faixa span, .faixa-clara span { white-space: normal; overflow: visible; line-height: 1.3; }
-    .patrimonio .faixa small, .resultado small { margin-left: 4px; font-weight: 500; opacity: 0.8; }
     .desempenho { margin: 0; }
     .desempenho-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
     .desempenho-topo h2 { margin: 3px 0 0; font-size: 17px; font-weight: 600; }
@@ -428,19 +419,15 @@ function periodoInicial(): PeriodoId {
     .graficos { margin-top: 12px; }
     .graficos summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--cor-acao-forte); padding: 4px 0; }
     .graficos[open] summary { margin-bottom: 8px; }
-    .legenda-lista { margin: 0 0 4px; font-size: 12px; color: var(--cor-texto-suave); }
     .classes app-alocacao { display: block; margin-bottom: 16px; }
-    .execucao-carteira { margin: 0 0 20px; }
-    .execucao-carteira:empty { display: none; }
     .meta-anual { margin-top: 24px; }
     @media (max-width: 860px) {
+      .desempenho-topo app-segmentos { width: 100%; }
       .barra-carteira { top: calc(56px + env(safe-area-inset-top)); margin: -12px -14px 12px; padding: 0 14px; }
       .barra-carteira .abas-linha { width: 100%; }
       .barra-carteira .abas-linha button { flex: 1; min-width: 0; min-height: 44px; padding: 8px 4px; font-size: 12px; }
-      .topo-carteira { grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 16px; }
       .so-desktop-bloco { display: none; }
       .desempenho-topo { flex-direction: column; align-items: stretch; }
-      .execucao-carteira { margin: 0 0 16px; }
       .meta-anual { margin-top: 20px; }
     }
   `,
@@ -478,30 +465,33 @@ export class CarteiraPage {
       return [c.ticker, { hora: dia === hoje ? hm : `${dia.slice(8, 10)}/${dia.slice(5, 7)} ${hm}`, em: `${dia} ${hm}`, fonte: c.fonte }];
     }));
   });
-  protected horaCotacao(t: string) {
-    return this.cotacoes().get(t)?.hora ?? null;
-  }
   /** A cotação mais antiga entre os ativos de renda variável em carteira: os preços da tela são "pelo menos" dessa hora. */
   protected readonly precosDe = computed(() => {
     const abertas = (this.res.value()?.posicoes ?? []).filter((p) => p.quantidade > 0 && !this.ehRendaFixa(p));
     const qs = abertas.map((p) => this.cotacoes().get(p.ticker)).filter((q) => !!q).sort((a, b) => a!.em.localeCompare(b!.em));
     return qs[0]?.hora ?? null;
   });
-  /** B3 aberta ou fechada (fim de semana, feriado, fora do horário): avisa quando os preços estão parados. */
-  protected readonly pregao = pregao;
-  protected readonly detalhePregao = signal(false);
   protected readonly nomeTipo = NOME_TIPO;
   protected readonly cls = sinalClasse;
 
   protected readonly tipo = signal<TipoAtivo | 'TODOS'>(TIPOS_ATIVO.find(t => t === new URLSearchParams(location.search).get('tipo')) ?? 'TODOS');
-  protected readonly paginaPosicao = signal(0);
-  protected readonly tamanhoPosicao = 4;
-  protected readonly paginasPosicoes = computed(() => Math.max(1, Math.ceil(this.linhas().length / this.tamanhoPosicao)));
-  protected readonly linhasPagina = computed(() => this.linhas().slice(this.paginaPosicao() * this.tamanhoPosicao, (this.paginaPosicao() + 1) * this.tamanhoPosicao));
-  protected readonly inicioPosicao = computed(() => this.linhas().length ? this.paginaPosicao() * this.tamanhoPosicao + 1 : 0);
-  protected readonly fimPosicao = computed(() => Math.min((this.paginaPosicao() + 1) * this.tamanhoPosicao, this.linhas().length));
+  /** Celular: posições agrupadas por classe, com subtotal; a escolha fica guardada neste navegador. */
+  protected readonly agrupar = signal(localStorage.getItem('carteira-agrupar') !== '0');
+  protected alternarAgrupar() { const v = !this.agrupar(); this.agrupar.set(v); localStorage.setItem('carteira-agrupar', v ? '1' : '0'); }
+  protected readonly recolhidos = signal<ReadonlySet<TipoAtivo>>(new Set());
+  protected alternarGrupo(t: TipoAtivo) { this.recolhidos.update((s) => { const n = new Set(s); if (!n.delete(t)) n.add(t); return n; }); }
+  protected readonly grupos = computed(() => {
+    const l = this.linhas();
+    if (!l.length) return [];
+    if (!this.agrupar()) return [{ tipo: 'TODOS' as const, linhas: l, ...this.agregar(l) }];
+    return TIPOS_ATIVO.map((tipo) => ({ tipo, linhas: l.filter((p) => p.tipo === tipo) })).filter((g) => g.linhas.length)
+      .map((g) => ({ ...g, ...this.agregar(g.linhas) })).sort((a, b) => b.mercado - a.mercado);
+  });
+  protected readonly periodosLista: Opcao<PeriodoId>[] = [
+    { id: 'total', rotulo: 'desde a compra' }, { id: 'mes', rotulo: 'no mês' }, { id: 'mes_anterior', rotulo: 'no mês anterior' }, { id: '3m', rotulo: 'em 3 meses' }, { id: '6m', rotulo: 'em 6 meses' }, { id: '12m', rotulo: 'em 12 meses' }, { id: 'ano', rotulo: 'no ano' },
+  ];
   /** Aba da Carteira: vem da URL (/carteira?aba=rentabilidade) ou da última escolha. */
-  protected readonly abas: Opcao<AbaCarteira>[] = [{ id: 'ativos', rotulo: 'Ativos' }, { id: 'carteira', rotulo: 'Resumo' }, { id: 'classes', rotulo: 'Classes' }, { id: 'rentabilidade', rotulo: 'Rentabilidade' }];
+  protected readonly abas: Opcao<AbaCarteira>[] = [{ id: 'ativos', rotulo: 'Posições' }, { id: 'classes', rotulo: 'Alocação' }, { id: 'rentabilidade', rotulo: 'Rentabilidade' }];
   protected readonly aba = signal<AbaCarteira>(abaInicial());
   protected trocarAba(a: AbaCarteira) {
     this.aba.set(a);
@@ -511,10 +501,9 @@ export class CarteiraPage {
   /** Período do card Desempenho: vem da URL (/carteira?periodo=3m) ou da última escolha. */
   protected readonly periodo = signal<PeriodoId>(periodoInicial());
   protected trocarPeriodo(p: PeriodoId) {
-    this.paginaPosicao.set(0);
     this.periodo.set(p);
     localStorage.setItem(CHAVE_PERIODO, p);
-    void this.router.navigate([], { queryParams: { periodo: p === 'mes' ? null : p }, queryParamsHandling: 'merge', replaceUrl: true });
+    void this.router.navigate([], { queryParams: { periodo: p === 'total' ? null : p }, queryParamsHandling: 'merge', replaceUrl: true });
   }
   /** "no mês", "em 3 meses"… para os rótulos do que depende do período. */
   protected readonly legendaPeriodo = computed(() => LEGENDA_PERIODO[this.periodo()]);
@@ -530,7 +519,7 @@ export class CarteiraPage {
   /** Gráficos recolhidos de saída: a primeira dobra fica com os números. */
   protected readonly graficosAbertos = signal(false);
   protected readonly periodosCurtos: Opcao<PeriodoId>[] = [
-    { id: 'mes', rotulo: 'Mês' }, { id: 'mes_anterior', rotulo: 'Anterior' }, { id: '3m', rotulo: '3M' }, { id: '6m', rotulo: '6M' }, { id: '12m', rotulo: '12M' }, { id: 'ano', rotulo: 'Ano' }, { id: 'total', rotulo: 'Tudo' },
+    { id: 'mes', rotulo: 'Mês' }, { id: 'mes_anterior', rotulo: 'Ant.' }, { id: '3m', rotulo: '3M' }, { id: '6m', rotulo: '6M' }, { id: '12m', rotulo: '12M' }, { id: 'ano', rotulo: 'Ano' }, { id: 'total', rotulo: 'Tudo' },
   ];
   /** Menu suspenso aberto: 'topo' ou o código do ativo da linha. */
   protected readonly popAberto = signal<string | null>(null);
@@ -544,11 +533,10 @@ export class CarteiraPage {
     this.selecionarTipo('TODOS');
     this.filtro.set('');
     this.encerradas.set(false);
-    this.paginaPosicao.set(0);
   }
-  protected buscarAtivo(texto: string) { this.filtro.set(texto); this.paginaPosicao.set(0); }
-  protected selecionarTipo(tipo: TipoAtivo | 'TODOS') { this.tipo.set(tipo); this.paginaPosicao.set(0); void this.router.navigate([], { queryParams: { tipo: tipo === 'TODOS' ? null : tipo }, queryParamsHandling: 'merge', replaceUrl: true }); }
-  protected alternarEncerradas(valor: boolean) { this.encerradas.set(valor); this.paginaPosicao.set(0); }
+  protected buscarAtivo(texto: string) { this.filtro.set(texto); }
+  protected selecionarTipo(tipo: TipoAtivo | 'TODOS') { this.tipo.set(tipo); void this.router.navigate([], { queryParams: { tipo: tipo === 'TODOS' ? null : tipo }, queryParamsHandling: 'merge', replaceUrl: true }); }
+  protected alternarEncerradas(valor: boolean) { this.encerradas.set(valor); }
   private readonly ativosRes = recurso<Ativo[]>(() => `${API}/ativos`);
   protected readonly removidos = computed(() => (this.ativosRes.value() ?? []).filter((a) => a.ignorado));
   protected readonly filtro = signal('');
@@ -558,22 +546,23 @@ export class CarteiraPage {
 
   protected readonly ordensMovel: { k: Coluna; t: string }[] = [
     { k: 'valorMercado', t: 'Valor' },
-    { k: 'resultadoPeriodo', t: 'Resultado' },
-    { k: 'rentabilidadePeriodo', t: 'Rentabilidade' },
+    { k: 'resultadoPeriodo', t: 'Lucro em R$' },
+    { k: 'rentabilidadePeriodo', t: 'Lucro em %' },
+    { k: 'variacaoDia', t: 'Variação do dia' },
     { k: 'proventosPeriodo', t: 'Proventos' },
     { k: 'ticker', t: 'Código' },
   ];
 
   protected readonly colunas: { k: Coluna; t: string; num: boolean }[] = [
     { k: 'ticker', t: 'Ativo', num: false },
-    { k: 'tipo', t: 'Classe', num: false },
     { k: 'quantidade', t: 'Qtd', num: true },
-    { k: 'precoMedio', t: 'Preço médio', num: true },
+    { k: 'precoMedio', t: 'P. médio', num: true },
     { k: 'cotacao', t: 'Cotação', num: true },
+    { k: 'variacaoDia', t: 'Dia', num: true },
     { k: 'valorMercado', t: 'Valor hoje', num: true },
     { k: 'resultadoPeriodo', t: 'Resultado', num: true },
     { k: 'rentabilidadePeriodo', t: '%', num: true },
-    { k: 'realizadoPeriodo', t: 'Realizado', num: true },
+    { k: 'realizadoPeriodo', t: 'Vendas', num: true },
     { k: 'proventosPeriodo', t: 'Proventos', num: true },
     { k: 'participacao', t: '% cart.', num: true },
   ];
@@ -656,7 +645,6 @@ export class CarteiraPage {
   /** Clicar numa classe (rosca ou tabela): filtra e mostra as posições dela; clicar de novo desfaz. */
   protected filtrarClasse(t: TipoAtivo) {
     this.tipo.set(this.tipo() === t ? 'TODOS' : t);
-    this.paginaPosicao.set(0);
     this.trocarAba('ativos');
   }
 

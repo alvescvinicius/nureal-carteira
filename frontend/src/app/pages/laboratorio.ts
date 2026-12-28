@@ -321,7 +321,7 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
 
       .cenario .faixa { gap:6px; margin:8px 0 0; font-size:11px; }
       .cenario .atalhos-cenario { display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;overflow:visible;margin:6px -2px 0;padding:0; }
-      .cenario .atalho-cenario { display:grid;place-items:center;min-width:0;min-height:40px;padding:5px 2px;font-size:9px;text-align:center; }
+      .cenario .atalho-cenario { display:grid;place-items:center;min-width:0;min-height:40px;padding:5px 2px;font-size:11px;text-align:center; }
       .cenario .bt { margin-top:7px;padding-top:7px; }
     }
     `,
