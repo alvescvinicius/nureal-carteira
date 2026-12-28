@@ -15,6 +15,8 @@ export interface ContextoDecisao {
   data: string;
   caixa: number;
   patrimonio: number;
+  /** Mínimo financeiro para uma operação parcial. */
+  valorMinimoOperacao?: number;
   quantidade(t: string): number;
   precoMedio(t: string): number;
   tickersEmCarteira(): string[];

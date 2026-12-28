@@ -4,6 +4,7 @@
  * usa o mesmo formato.
  */
 import { z } from 'zod';
+import { minimoOperacional, MINIMO_OPERACAO_PADRAO } from './ordens';
 
 const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'data no formato AAAA-MM-DD');
 const tickerB3 = z.string().trim().toUpperCase().min(2).max(20);
@@ -35,7 +36,7 @@ export const PADRAO_BACKTEST = {
   /** Dias corridos que o dinheiro de uma venda fica preso depois do D+2. */
   carenciaVendaDias: 0,
   /** Compras e vendas das estratégias menores que isto (R$) são descartadas. */
-  valorMinimoOperacao: 0,
+  valorMinimoOperacao: MINIMO_OPERACAO_PADRAO,
   /** Janela usada no backtest do cartão do cenário quando ele não tem configuração salva. */
   periodo: '1a' as PeriodoBacktest,
 };
@@ -91,7 +92,7 @@ export function ajustesDaSimulacao(c: AjustesCenario, cenario?: Required<Ajustes
     caixaPct: c.caixaPctCdi ?? base.caixaPctCdi,
     custoPct: c.custoOperacaoPct ?? base.custoOperacaoPct,
     carencia: c.carenciaVendaDias ?? base.carenciaVendaDias,
-    valorMinimo: c.valorMinimoOperacao ?? base.valorMinimoOperacao,
+    valorMinimo: minimoOperacional(c.valorMinimoOperacao ?? base.valorMinimoOperacao),
   };
 }
 
@@ -141,7 +142,7 @@ export const BUSCA = {
   /** Otimizador: de quantos pontos de partida (o padrão e os melhores da grade) sai o ajuste um a um de cada tipo. */
   partidasUmAUm: 3,
   /** Combinador com "ajustar o cenário": R$ mínimos por operação testados. */
-  valoresMinimos: [0, 100, 250, 500, 1000, 2000],
+  valoresMinimos: [MINIMO_OPERACAO_PADRAO, 250, 500, 1000, 2000],
   /** Combinador com "ajustar o cenário": dias de carência das vendas testados. */
   carencias: [0, 7, 15, 30],
   /** Combinador com "ajustar o cenário": quantas das melhores combinações rentáveis têm a configuração variada. */

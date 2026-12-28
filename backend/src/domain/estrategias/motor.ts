@@ -13,6 +13,7 @@ import { round2, roundQ } from '../util';
 import { CarteiraFatiada, Fatia } from '../fatias';
 import { liberacaoDaVenda } from './calendario';
 import { n } from './textos';
+import { ordemTemValor } from '../ordens';
 import { ContextoDecisao, DefinicaoEstrategia, Memoria, Ordem } from './tipos';
 
 /** Ordem de execução no pregão: o dinheiro novo entra primeiro, depois as vendas, por último as compras. */
@@ -339,6 +340,7 @@ export function executarEstrategias(a: {
         data: d,
         caixa: caixaLivre(d, e.id) + valorEstacionado(d, e.id),
         patrimonio: livro.patrimonio((t) => a.precos.em(t, d)),
+        valorMinimoOperacao: minimo,
         quantidade: (t) => livro.quantidade(t),
         precoMedio: (t) => livro.precoMedio(t),
         tickersEmCarteira: () => [...livro.posicoes.keys()].filter((t) => !escondidos.has(t)),
@@ -352,7 +354,8 @@ export function executarEstrategias(a: {
       };
       const decididas = decidirComVendas(e.definicao, ctx, params, e.mem.estado);
       e.mem.pendentes.push(...decididas.filter((o) =>
-        o.tipo !== 'COMPRA' || e.ativosCompra === null || e.ativosCompra.has(o.ticker.toUpperCase()),
+        (o.tipo !== 'COMPRA' || e.ativosCompra === null || e.ativosCompra.has(o.ticker.toUpperCase())) &&
+        (minimo <= 0 || ordemTemValor(o.tipo, o.quantidade, ctx.preco(o.ticker), ctx.quantidade(o.ticker), minimo)),
       ));
     }
     processadoAte = d;

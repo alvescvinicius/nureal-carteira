@@ -77,7 +77,7 @@ export const vendaEscalonada: DefinicaoEstrategia<ParamsEscalonada> = {
         `Preço médio ${reais(100)} → vende a ${degraus.map((d) => reais(100 + d)).join(', ')}…`,
         `Depois de 4 degraus sobra ~${n(resta4 * 100, 0)}% da posição.`,
       ],
-      atencao: ['Os degraus são medidos sobre o preço médio: num cenário clonado é o preço médio real da sua carteira.'],
+      atencao: ['Os degraus usam o preço médio do cenário (que pode divergir da carteira real após operações simuladas). A quantidade é arredondada para baixo; ordens parciais menores que o mínimo não avançam o degrau.'],
     };
   },
   decidir(ctx, p, mem) {
@@ -103,7 +103,7 @@ export const vendaEscalonada: DefinicaoEstrategia<ParamsEscalonada> = {
 
       if (p.recompraQueda > 0 && m.ultimaVenda && m.caixaVendas > 0 && preco <= m.ultimaVenda * (1 - p.recompraQueda / 100)) {
         const q = qtdPorValor(Math.min(m.caixaVendas, ctx.caixa), preco);
-        if (q > 0) {
+        if (q > 0 && q * preco >= (ctx.valorMinimoOperacao ?? 0)) {
           ordens.push({ tipo: 'COMPRA', ticker: t, quantidade: q, motivo: `Recompra: ${p.recompraQueda}% abaixo da última venda (${m.ultimaVenda.toFixed(2)})` });
           m.caixaVendas = 0;
           m.ultimaVenda = null;
@@ -116,7 +116,8 @@ export const vendaEscalonada: DefinicaoEstrategia<ParamsEscalonada> = {
       if (alta < p.reinicio) m.nivel = 0;
       const gatilho = p.gatilhoInicial + m.nivel * p.incremento;
       if (alta >= gatilho) {
-        const q = Math.max(1, Math.floor((qtd * p.percentualVenda) / 100));
+        const q = Math.floor((qtd * p.percentualVenda) / 100);
+        if (q <= 0 || (q < qtd && q * preco < (ctx.valorMinimoOperacao ?? 0))) continue;
         ordens.push({ tipo: 'VENDA', ticker: t, quantidade: Math.min(q, qtd), motivo: `Degrau ${m.nivel + 1}: alta de ${alta.toFixed(1)}% (gatilho ${gatilho}%)` });
         m.nivel++;
         m.ultimaVenda = preco;

@@ -22,6 +22,8 @@ export interface SinalEstrategia {
   valorPosicaoAtual?: number;
   percentualPosicao?: number | null;
   percentualCarteira?: number | null;
+  taxasEstimadas?: number;
+  estimativaVenda?: { custo: number; lucro: number; ir: number; lucroLiquido: number; liquido: number; rentabilidade: number | null; rentabilidadeLiquida: number | null; aliquota: number };
 }
 export interface Sinais {
   pregaoAberto: boolean;
@@ -33,6 +35,7 @@ export interface Sinais {
   previa: SinalEstrategia[];
   /** Há pelo menos um cenário promovido (que manda ordens para a carteira real). Ausente em servidores antigos. */
   temCenarioPromovido?: boolean;
+  sinaisBloqueados?: number;
 }
 
 const CHAVE_VISTOS = 'sinais-vistos';

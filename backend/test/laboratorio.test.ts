@@ -700,3 +700,25 @@ describe('otimizador: combinações', () => {
     expect(gerarCombinacoes(d, { ...(d.padrao as object), ativos: ['X'] }, 50)).toEqual(amostra); // determinística
   });
 });
+
+describe('proteção da venda escalonada', () => {
+  for (const tipo of ['VENDA_ESCALONADA', 'VENDA_ESCALONADA_PURA']) {
+    it(`${tipo}: não força uma cota nem consome o degrau bloqueado`, () => {
+      const d = definicao(tipo);
+      const parametros = { ...d.padrao as object, ativos: ['NASD11'], gatilhoInicial: 4, percentualVenda: 25 };
+      const tab = precos({ NASD11: [['2026-01-02', 21.94], ['2026-01-05', 21.94]] });
+      const rodar = (q: number, minimo: number) => executarEstrategias({
+        estrategias: [{ id: 1, definicao: d, parametros, memoria: null, desde: '2026-01-02' }],
+        operacoes: [aporte('2026-01-02', 10000), compra('2026-01-02', 'NASD11', q, 17.48)],
+        cdi: semCdi, precos: tab, inicio: '2026-01-02', processadoAte: null, ate: '2026-01-02',
+        custoOperacaoPct: 0, valorMinimoOperacao: minimo,
+      });
+      for (const [q, minimo] of [[3, 0], [7, 100]]) {
+        const resultado = rodar(q, minimo).memorias.get(1)!;
+        expect(resultado.pendentes).toEqual([]);
+        expect((resultado.estado.NASD11 as { nivel?: number }).nivel ?? 0).toBe(0);
+      }
+      expect(rodar(337, 100).memorias.get(1)!.pendentes[0]).toMatchObject({ tipo: 'VENDA', quantidade: 84 });
+    });
+  }
+});

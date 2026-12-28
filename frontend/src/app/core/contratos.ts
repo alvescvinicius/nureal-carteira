@@ -85,6 +85,7 @@ export interface OrderItem {
   positionValue?: BRL;
   positionPercent?: Ratio | null;
   portfolioPercent?: Ratio | null;
+  saleEstimate?: { custo: BRL; lucro: BRL; ir: BRL; lucroLiquido: BRL; liquido: BRL; rentabilidade: Ratio | null; rentabilidadeLiquida: Ratio | null; aliquota: Ratio };
 }
 
 /** Cenário antes de salvar (vira uma linha de carteiras_virtuais). */

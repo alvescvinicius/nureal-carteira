@@ -121,6 +121,16 @@ describe('ordens', () => {
     expect(new Set(f.map((o) => o.id)).size).toBe(3);
   });
 
+  it('preserva a estimativa financeira recebida para a venda', () => {
+    const estimativaVenda = { custo: 1468.32, lucro: 373.64, ir: 56.05, lucroLiquido: 317.59,
+      liquido: 1785.91, rentabilidade: 373.64 / 1468.32, rentabilidadeLiquida: 317.59 / 1468.32, aliquota: 0.15 };
+    const [o] = filaDeOrdens({ ...sinais, confirmados: [], previa: [
+      { ...sinais.previa[0], quantidade: 84, quantidadeAtual: 337, precoMedioAtual: 17.48, precoReferencia: 21.94,
+        valorEstimado: 1842.96, taxasEstimadas: 1, estimativaVenda, percentualPosicao: 84 / 337 },
+    ] });
+    expect(o).toMatchObject({ fees: 1, saleEstimate: estimativaVenda, averagePrice: 17.48, quantity: 84, positionPercent: 84 / 337 });
+  });
+
   it('histórico deixa de fora retiradas e proventos e marca canceladas', () => {
     const base: OrdemExecutada = { id: 1, cenarioId: 1, cenario: 'Plano', estrategia: 'E1', data: '2026-12-18', tipo: 'COMPRA', ticker: 'WRLD11', quantidade: 2, preco: 110, valor: 220, taxas: 0.1, motivo: null };
     const h = historicoDeOrdens([

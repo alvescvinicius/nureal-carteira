@@ -3,6 +3,28 @@
  * valendo neles. Funções puras, testadas em test/ordens.test.ts.
  */
 import type { ConfigFatia } from './fatias';
+import { round2 } from './util';
+
+export const MINIMO_OPERACAO_PADRAO = 100;
+export const minimoOperacional = (configurado = 0) => Math.max(MINIMO_OPERACAO_PADRAO, configurado);
+
+/** O sinal real não pode liquidar uma posição virtual como se fosse a posição real. */
+export function ordemTemValor(tipo: 'COMPRA' | 'VENDA' | 'APORTE', quantidade: number, preco: number | null, quantidadeAtual: number, minimo: number): boolean {
+  if (tipo === 'APORTE') return true;
+  if (!(quantidade > 0) || preco === null || !(preco > 0)) return false;
+  if (tipo === 'VENDA' && quantidade > quantidadeAtual + 1e-6) return false;
+  return round2(quantidade * preco) >= minimo || (tipo === 'VENDA' && Math.abs(quantidade - quantidadeAtual) < 1e-6);
+}
+
+/** Venda indicativa com custo médio real e tributo isolado, sem compensações ou isenções. */
+export function estimarVenda(quantidade: number, preco: number, precoMedio: number, taxas: number, aliquota: number) {
+  const bruto = round2(quantidade * preco);
+  const custo = round2(quantidade * precoMedio);
+  const lucro = round2(bruto - custo - taxas);
+  const ir = round2(Math.max(0, lucro) * aliquota);
+  const lucroLiquido = round2(lucro - ir);
+  return { custo, lucro, ir, lucroLiquido, liquido: round2(bruto - taxas - ir), rentabilidade: custo > 0 ? lucro / custo : null, rentabilidadeLiquida: custo > 0 ? lucroLiquido / custo : null, aliquota };
+}
 
 export interface EstrategiaDaRegra {
   id: number;

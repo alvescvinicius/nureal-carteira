@@ -87,6 +87,7 @@ const diasAtras = (n: number) => {
     <section class="card">
       @if (aba() === 'proximo') {
         <p class="pequeno suave topo-lista">Decididas no último fechamento, valem para o próximo pregão. Valores financeiros e percentuais são estimativas pela última cotação disponível@if (previaHora(); as h) { (prévia consultada às {{ h }}) }; o preço real depende da execução na corretora.</p>
+        @if (sinaisBloqueados() > 0) { <p class="pequeno suave">{{ sinaisBloqueados() }} sinal(is) bloqueado(s) por valor mínimo, cotação indisponível ou posição real insuficiente.</p> }
       }
       @if (aba() === 'executadas' && executadas.isLoading() && !executadas.value()) {
         <p class="pequeno suave">Carregando o histórico…</p>
@@ -107,25 +108,46 @@ const diasAtras = (n: number) => {
                 <span class="t"><span class="badge" [class]="'t-' + o.side">{{ nomeLado[o.side] }}</span> {{ o.ticker ?? '' }}@if (o.status === 'cancelled') { <span class="badge">Cancelada</span> }</span>
                 <span class="v">
                   @if (o.side === 'contribution') { {{ o.amount | brl }} }
-                  @else { {{ o.quantity | qtd }} cotas@if (aba() === 'executadas' && o.price !== null) { <small class="suave"> × {{ o.price | brl }}</small> } }
+                  @else { {{ o.quantity | qtd }} {{ o.quantity === 1 ? 'cota' : 'cotas' }}@if (aba() === 'executadas' && o.price !== null) { <small class="suave"> × {{ o.price | brl }}</small> } }
                 </span>
                 <span class="s">{{ o.scenarioName }} · {{ o.strategyLabel }}</span>
                 <span class="x">@if (o.status === 'executed' && o.side !== 'contribution') { {{ o.amount | brl }} }</span>
                 @if (aba() === 'proximo' && o.side !== 'contribution') {
-                  <span class="linha-toda detalhe-financeiro">
-                    @if (o.price !== null) { Preço de referência: {{ o.price | brl }} · valor bruto estimado: {{ o.amount | brl }}. }
-                    @else { Sem cotação disponível para estimar o valor financeiro. }
-                    @if ((o.quantityHeld ?? 0) > 0) {
-                      <br />Na carteira: {{ o.quantityHeld | qtd }} cotas · preço médio atual {{ o.averagePrice | brl }} · posição {{ o.positionValue | brl }}.
-                      @if (o.positionPercent !== null && o.positionPercent !== undefined) { Ordem ≈ {{ o.positionPercent | pct }} da posição. }
-                    } @else { <br />Na carteira: nenhuma posição atual importada. }
-                    @if (o.portfolioPercent !== null && o.portfolioPercent !== undefined) { Ordem ≈ {{ o.portfolioPercent | pct }} da carteira investida. }
-                    @if (o.side === 'sell' && o.quantity !== null && o.quantity > (o.quantityHeld ?? 0)) {
-                      <br /><strong class="neg">Atenção: a ordem é maior que a posição importada.</strong>
-                    }
-                  </span>
+                  <div class="linha-toda detalhe-financeiro">
+                    <div class="dados-ordem">
+                      <span>Valor bruto <strong>{{ o.amount | brl }}</strong></span>
+                      <span>Preço de referência <strong>{{ o.price | brl }}</strong></span>
+                      @if (o.saleEstimate; as v) {
+                        <span>Preço médio <strong>{{ o.averagePrice | brl }}</strong></span>
+                        <span>Custo da posição vendida <strong>{{ v.custo | brl }}</strong></span>
+                        <span>P/L antes do IR <strong [class.pos]="v.lucro > 0" [class.neg]="v.lucro < 0">{{ v.lucro | brl:true }} · {{ v.rentabilidade | pct:true }}</strong></span>
+                        <span>IR estimado ({{ v.aliquota | pct }}) <strong>{{ v.ir | brl }}</strong></span>
+                        <span>Taxas estimadas <strong>{{ o.fees | brl }}</strong></span>
+                        <span>Valor líquido estimado <strong>{{ v.liquido | brl }}</strong></span>
+                        <span class="resultado-ordem">P/L líquido estimado <strong [class.pos]="v.lucroLiquido > 0" [class.neg]="v.lucroLiquido < 0">{{ v.lucroLiquido | brl:true }} · {{ v.rentabilidadeLiquida | pct:true }}</strong></span>
+                      } @else if (o.side === 'sell') {
+                        <span class="resultado-ordem">Sem custo médio ou alíquota suficiente para estimar P/L e IR.</span>
+                      } @else {
+                        <span>Taxas estimadas <strong>{{ o.fees | brl }}</strong></span>
+                        <span>Total com taxas <strong>{{ o.amount === null ? null : o.amount + o.fees | brl }}</strong></span>
+                      }
+                      @if ((o.quantityHeld ?? 0) > 0) {
+                        <span>Posição atual <strong>{{ o.quantityHeld | qtd }} cotas · {{ o.positionValue | brl }}</strong></span>
+                        <span>Ordem / posição <strong>{{ o.positionPercent | pct }}</strong></span>
+                      }
+                      <span>Ordem / carteira investida <strong>{{ o.portfolioPercent | pct }}</strong></span>
+                    </div>
+                    @if (o.saleEstimate) { <small class="suave">IR indicativo, sem isenções, compensação de prejuízos ou apuração mensal.</small> }
+                  </div>
                 }
-                @if (o.reason) { <span class="linha-toda" [title]="o.reason">{{ o.reason }}</span> }
+                @if (o.status === 'executed' && o.side !== 'contribution') {
+                  <div class="linha-toda detalhe-financeiro"><div class="dados-ordem">
+                    <span>Valor bruto <strong>{{ o.amount | brl }}</strong></span>
+                    <span>Taxas da simulação <strong>{{ o.fees | brl }}</strong></span>
+                    @if (o.side === 'sell') { <span>Valor após taxas (antes do IR) <strong>{{ o.amount === null ? null : o.amount - o.fees | brl }}</strong></span> }
+                  </div></div>
+                }
+                @if (o.reason) { <span class="linha-toda motivo-ordem" [title]="o.reason">{{ o.reason }}</span> }
               </a>
             </li>
           }
@@ -178,6 +200,14 @@ const diasAtras = (n: number) => {
     .ordens .item .t .badge + .badge { margin-left: 6px; }
     .ordens .linha-toda { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .ordens .detalhe-financeiro { white-space: normal; line-height: 1.5; }
+    .dados-ordem { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; padding: 10px 0; border-top: 1px solid var(--cor-borda); }
+    .dados-ordem > span { display: flex; flex-direction: column; font-size: .83rem; gap: 2px; min-width: 0; }
+    .dados-ordem strong { color: var(--cor-texto); font-size: .96rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .dados-ordem .resultado-ordem { grid-column: 1 / -1; padding: 8px 0; border-top: 1px solid var(--cor-borda); }
+    .dados-ordem strong.pos { color: var(--cor-positivo); }
+    .dados-ordem strong.neg { color: var(--cor-negativo); }
+    .dados-ordem .resultado-ordem strong { font-size: 1.12rem; }
+    .ordens .motivo-ordem { white-space: normal; overflow: visible; }
     .ordens li.cancelada .item { opacity: 0.6; }
     .t-buy { background: var(--cor-positivo-suave); color: var(--cor-positivo-texto); }
     .t-sell { background: var(--cor-negativo-suave); color: var(--cor-negativo-texto); }
@@ -185,6 +215,7 @@ const diasAtras = (n: number) => {
 })
 export class OrdensPage {
   private readonly sinais = inject(SinaisService);
+  protected readonly sinaisBloqueados = computed(() => this.sinais.dados()?.sinaisBloqueados ?? 0);
   private readonly router = inject(Router);
   private readonly rota = inject(ActivatedRoute);
   protected readonly abas = ABAS;

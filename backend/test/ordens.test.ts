@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CenarioComPendentes, CenarioDaRegra, EstrategiaDaRegra, geraOrdens, ordensQueCaem, regrasAtivas, statusDaRegra } from '../src/domain/ordens';
+import { CenarioComPendentes, CenarioDaRegra, EstrategiaDaRegra, geraOrdens, ordensQueCaem, regrasAtivas, statusDaRegra, ordemTemValor, minimoOperacional, estimarVenda } from '../src/domain/ordens';
 
 const est = (o: Partial<EstrategiaDaRegra>): EstrategiaDaRegra => ({
   id: 1, estrategiaId: 1, nome: 'Rebalanceio', tipo: 'rebalanceamento', parametros: { alvo: 1 }, desde: '2026-01-02',
@@ -72,5 +72,29 @@ describe('ordens canceladas', () => {
     expect(ordensQueCaem(cv({ arquivada: true }), '2026-12-18')).toEqual([]);
     expect(ordensQueCaem(cv({ processadoAte: '2026-12-17' }), '2026-12-18')).toEqual([]);
     expect(ordensQueCaem(cv({ processadoAte: null }), '2026-12-18')).toEqual([]);
+  });
+});
+
+describe('proteção financeira das ordens reais', () => {
+  it('bloqueia a venda irrelevante do NASD11 mesmo com cenário em liquidação', () => {
+    const minimo = minimoOperacional(0);
+    expect(minimo).toBe(100);
+    expect(minimoOperacional(500)).toBe(500);
+    expect(ordemTemValor('VENDA', 1, 21.94, 337, minimo)).toBe(false);
+    expect(ordemTemValor('VENDA', 5, 21.94, 337, minimo)).toBe(true);
+    expect(ordemTemValor('VENDA', 1, 21.94, 1, minimo)).toBe(true);
+    expect(ordemTemValor('VENDA', 338, 21.94, 337, minimo)).toBe(false);
+    expect(ordemTemValor('VENDA', 1, null, 1, minimo)).toBe(false);
+    expect(ordemTemValor('COMPRA', 1, 21.94, 337, minimo)).toBe(false);
+    expect(ordemTemValor('APORTE', 0, null, 0, minimo)).toBe(true);
+  });
+
+  it('calcula lucro, IR indicativo, taxas e líquido usando preço médio real', () => {
+    expect(estimarVenda(84, 21.94, 17.48, 1, 0.15)).toEqual({
+      custo: 1468.32, lucro: 373.64, ir: 56.05, lucroLiquido: 317.59,
+      liquido: 1785.91, rentabilidade: 373.64 / 1468.32,
+      rentabilidadeLiquida: 317.59 / 1468.32, aliquota: 0.15,
+    });
+    expect(estimarVenda(10, 10, 12, 1, 0.2)).toMatchObject({ lucro: -21, ir: 0, lucroLiquido: -21, liquido: 99 });
   });
 });

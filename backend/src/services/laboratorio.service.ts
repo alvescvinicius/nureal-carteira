@@ -14,7 +14,7 @@ import {
 } from '../domain/laboratorio';
 import { RegistroRF, TituloRF } from '../domain/rendaFixa';
 import { movimentosReaisDepois, planoClone, prepararRendaFixa, RendaFixaManual, serieReal } from '../domain/serieReal';
-import { geraOrdens, ordensQueCaem, regrasAtivas } from '../domain/ordens';
+import { geraOrdens, ordensQueCaem, regrasAtivas, minimoOperacional, ordemTemValor, estimarVenda } from '../domain/ordens';
 import { hojeISO, round2 } from '../domain/util';
 import type { ConfigBacktest } from '../domain/backtest';
 import { carregarContexto } from './carteira.service';
@@ -86,7 +86,7 @@ const mapCarteira = (r: RowDataPacket, estrategias: EstrategiaDoCenario[]): Cart
   caixaPctCdi: Number(r.caixa_pct_cdi),
   custoOperacaoPct: Number(r.custo_operacao_pct),
   carenciaVendaDias: Number(r.carencia_venda_dias ?? 0),
-  valorMinimoOperacao: Number(r.valor_minimo_operacao ?? 0),
+  valorMinimoOperacao: minimoOperacional(Number(r.valor_minimo_operacao ?? 0)),
   processadoAte: dataStr(r.processado_ate),
   arquivada: !!r.arquivada,
   promovido: !!r.promovido,
@@ -722,7 +722,7 @@ async function gravarNovaCarteira(
     const [r] = await c.query<ResultSetHeader>(
       `INSERT INTO carteiras_virtuais (nome, descricao, origem, data_inicio, caixa_pct_cdi, custo_operacao_pct, carencia_venda_dias, valor_minimo_operacao)
        VALUES (?,?,?,?,?,?,?,?)`,
-      [d.nome, d.descricao ?? null, d.origem, d.dataInicio, d.caixaPctCdi ?? 100, d.custoOperacaoPct ?? 0, d.carenciaVendaDias ?? 0, d.valorMinimoOperacao ?? 0],
+      [d.nome, d.descricao ?? null, d.origem, d.dataInicio, d.caixaPctCdi ?? 100, d.custoOperacaoPct ?? 0, d.carenciaVendaDias ?? 0, minimoOperacional(d.valorMinimoOperacao)],
     );
     await inserirOps(c, r.insertId, ops);
     for (const [ordem, v] of versoes.entries()) {
@@ -805,7 +805,7 @@ export async function atualizarCarteira(id: number, d: EdicaoCarteira) {
        carencia_venda_dias = COALESCE(?, carencia_venda_dias),
        valor_minimo_operacao = COALESCE(?, valor_minimo_operacao) WHERE id = ?`,
     [d.nome ?? null, d.descricao !== undefined, d.descricao ?? null, d.arquivada === undefined ? null : d.arquivada ? 1 : 0,
-      d.caixaPctCdi ?? null, d.custoOperacaoPct ?? null, d.carenciaVendaDias ?? null, d.valorMinimoOperacao ?? null, id],
+      d.caixaPctCdi ?? null, d.custoOperacaoPct ?? null, d.carenciaVendaDias ?? null, d.valorMinimoOperacao === undefined ? null : minimoOperacional(d.valorMinimoOperacao), id],
   );
   return d.reprocessar ? reprocessar(id) : null;
 }
@@ -1075,6 +1075,8 @@ export interface SinalEstrategia {
   valorPosicaoAtual: number;
   percentualPosicao: number | null;
   percentualCarteira: number | null;
+  taxasEstimadas?: number;
+  estimativaVenda?: ReturnType<typeof estimarVenda>;
 }
 
 /**
@@ -1193,6 +1195,8 @@ export async function previaSinais(agora = new Date()) {
   const carteiraReal = ctx ? calcularCarteira(ctx.movimentacoes, ctx.ativos, ctx.cotacoes) : null;
   const posicoesReais = new Map([...(carteiraReal?.posicoes ?? []), ...(carteiraReal?.encerradas ?? [])].map((p) => [p.ticker, p]));
   const valorCarteiraInvestida = carteiraReal?.totais.valorMercado ?? 0;
+  const minimoPorCenario = new Map(promovidos.map((cv) => [cv.id, cv.valorMinimoOperacao]));
+  const custoPorCenario = new Map(promovidos.map((cv) => [cv.id, cv.custoOperacaoPct]));
   const enriquecer = (s: SinalEstrategia): SinalEstrategia => {
     if (!s.ticker || s.tipo === 'APORTE') return { ...s, precoReferencia: null, valorEstimado: null, quantidadeAtual: 0, precoMedioAtual: null, valorPosicaoAtual: 0, percentualPosicao: null, percentualCarteira: null };
     const p = posicoesReais.get(s.ticker);
@@ -1200,15 +1204,20 @@ export async function previaSinais(agora = new Date()) {
     const valorEstimado = precoReferencia === null ? null : round2(s.quantidade * precoReferencia);
     const quantidadeAtual = p?.quantidade ?? 0;
     const valorPosicaoAtual = p?.valorMercado ?? 0;
+    const taxasEstimadas = round2((valorEstimado ?? 0) * (custoPorCenario.get(s.cenarioId) ?? 0) / 100);
+    const estimativaVenda = s.tipo === 'VENDA' && p && p.precoMedio > 0 && p.aliquotaIr > 0 && precoReferencia !== null && s.quantidade <= quantidadeAtual
+      ? estimarVenda(s.quantidade, precoReferencia, p.precoMedio, taxasEstimadas, p.aliquotaIr) : undefined;
     return {
-      ...s, precoReferencia, valorEstimado, quantidadeAtual,
+      ...s, precoReferencia, valorEstimado, quantidadeAtual, taxasEstimadas, estimativaVenda,
       precoMedioAtual: quantidadeAtual > 0 ? p!.precoMedio : null,
       valorPosicaoAtual,
-      percentualPosicao: valorEstimado !== null && valorPosicaoAtual > 0 ? valorEstimado / valorPosicaoAtual : null,
+      percentualPosicao: quantidadeAtual > 0 ? s.quantidade / quantidadeAtual : null,
       percentualCarteira: valorEstimado !== null && valorCarteiraInvestida > 0 ? valorEstimado / valorCarteiraInvestida : null,
     };
   };
-  return { pregaoAberto, cotacoesDe: horas[0] ?? null, confirmados: (await arbitrar(confirmados)).map(enriquecer), previa: (await arbitrar(previa)).map(enriquecer), temCenarioPromovido: promovidos.length > 0 };
+  const validos = (sinais: SinalEstrategia[]) => sinais.map(enriquecer).filter((s) => ordemTemValor(s.tipo, s.quantidade, s.precoReferencia, s.quantidadeAtual, minimoPorCenario.get(s.cenarioId) ?? minimoOperacional()));
+  const confirmadosValidos = validos(confirmados), previaValida = validos(previa);
+  return { pregaoAberto, cotacoesDe: horas[0] ?? null, confirmados: await arbitrar(confirmadosValidos), previa: await arbitrar(previaValida), temCenarioPromovido: promovidos.length > 0, sinaisBloqueados: confirmados.length + previa.length - confirmadosValidos.length - previaValida.length };
 }
 
 /** Regras (estratégias) que valem nos cenários promovidos: aba Regras ativas da tela Ordens. */

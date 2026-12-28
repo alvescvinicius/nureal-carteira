@@ -17,7 +17,7 @@ export const vendaEscalonadaPura: DefinicaoEstrategia<Params> = {
   otimizacao: { rotulo: 'Venda escalonada (somente venda)', marcada: false },
   evidencia: { nivel: 'CONTRA', resumo: 'Realizar ganhos cedo pode interromper tendências; o resultado depende de custos, impostos e do comportamento do ativo.', fontes: ['Odean (1998), Are Investors Reluctant to Realize Their Losses?'] },
   tickers: p => p.ativos,
-  explicar: p => ({ regras: [`Primeira venda com alta de ${p.gatilhoInicial}% sobre o preço médio; demais degraus a cada ${p.incremento} p.p.`, `Vende ${p.percentualVenda}% da posição por degrau, no máximo uma vez por pregão.`, `Reinicia quando a alta cai abaixo de ${p.reinicio}%.`], exemplo: ['Uma posição de 100 cotas com venda de 20% gera uma ordem inicial de 20 cotas.'], atencao: ['Arredondamento para baixo; se o percentual for menor que uma cota, não há ordem.', 'Não recompra automaticamente.'] }),
+  explicar: p => ({ regras: [`Primeira venda com alta de ${p.gatilhoInicial}% sobre o preço médio; demais degraus a cada ${p.incremento} p.p.`, `Vende ${p.percentualVenda}% da posição por degrau, no máximo uma vez por pregão.`, `Reinicia quando a alta cai abaixo de ${p.reinicio}%.`], exemplo: ['Uma posição de 100 cotas com venda de 20% gera uma ordem inicial de 20 cotas.'], atencao: ['Arredondamento para baixo; se o percentual for menor que uma cota ou a venda parcial ficar abaixo do mínimo, não há ordem nem avanço do degrau.', 'Não recompra automaticamente.'] }),
   decidir(ctx, p, mem) {
     const ordens: Ordem[] = [];
     for (const ticker of p.ativos.length ? p.ativos : ctx.tickersEmCarteira()) {
@@ -31,7 +31,7 @@ export const vendaEscalonadaPura: DefinicaoEstrategia<Params> = {
       const gatilho = p.gatilhoInicial + nivel * p.incremento;
       if (alta + 1e-10 < gatilho) continue;
       const quantidade = Math.floor(qtd * p.percentualVenda / 100);
-      if (quantidade <= 0) continue;
+      if (quantidade <= 0 || (quantidade < qtd && quantidade * preco < (ctx.valorMinimoOperacao ?? 0))) continue;
       ordens.push({ tipo: 'VENDA', ticker, quantidade, motivo: `Degrau ${nivel + 1}: alta de ${alta.toFixed(1)}% (gatilho ${gatilho}%)` });
       estado.nivel = nivel + 1;
     }

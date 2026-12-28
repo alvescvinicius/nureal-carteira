@@ -185,7 +185,7 @@ export interface CenarioResumo {
   custoOperacaoPct: number;
   /** Dias corridos (após D+2) que o dinheiro de uma venda fica no caixa antes de as estratégias voltarem a comprar com ele. */
   carenciaVendaDias?: number;
-  /** Valor mínimo (R$) de cada compra ou venda das estratégias; 0 = sem mínimo. */
+  /** Valor mínimo (R$) de cada compra ou venda parcial das estratégias do cenário. */
   valorMinimoOperacao?: number;
   processadoAte: string | null;
   arquivada: boolean;

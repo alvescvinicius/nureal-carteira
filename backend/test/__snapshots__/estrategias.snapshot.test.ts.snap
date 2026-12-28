@@ -1008,8 +1008,8 @@ exports[`snapshot das estratégias > VENDA_ESCALONADA: padrão e valores sugerid
     "operacoes": 11,
   },
   "gatilhoInicial=2": {
-    "hash": "0cfd7e57a395eb96",
-    "operacoes": 32,
+    "hash": "ad0ec89e927724a5",
+    "operacoes": 31,
   },
   "gatilhoInicial=20": {
     "hash": "1f222d9e88bef197",
@@ -1024,8 +1024,8 @@ exports[`snapshot das estratégias > VENDA_ESCALONADA: padrão e valores sugerid
     "operacoes": 24,
   },
   "incremento=1": {
-    "hash": "b8b2b640761db7be",
-    "operacoes": 48,
+    "hash": "a05022f437434d55",
+    "operacoes": 43,
   },
   "incremento=10": {
     "hash": "02a47c86f5b0e015",
@@ -1064,12 +1064,12 @@ exports[`snapshot das estratégias > VENDA_ESCALONADA: padrão e valores sugerid
     "operacoes": 28,
   },
   "percentualVenda=33": {
-    "hash": "7a0d42189a0a604d",
-    "operacoes": 28,
+    "hash": "c86f6da72a2442b3",
+    "operacoes": 26,
   },
   "percentualVenda=50": {
-    "hash": "780f6b4416f08418",
-    "operacoes": 24,
+    "hash": "54fe0e0e8599ba68",
+    "operacoes": 22,
   },
   "recompraQueda=0": {
     "hash": "c3deec87d8fa7f64",

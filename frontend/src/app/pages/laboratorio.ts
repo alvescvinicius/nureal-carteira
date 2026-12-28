@@ -143,8 +143,8 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
             <div class="campo"><label for="c-custo">Custo por operação (%)</label><input id="c-custo" type="number" inputmode="decimal" min="0" step="0.01" [value]="nc().custo" #t (input)="setNc('custo', t.value)" /></div>
             <div class="campo" style="flex: 1 1 100%"><label for="c-car">Dinheiro de vendas volta a comprar após (dias)</label><input id="c-car" type="number" inputmode="numeric" min="0" max="365" step="1" [value]="nc().carencia" #ca (input)="setNc('carencia', ca.value)" />
               <small class="suave">0 = na hora. Ex.: 30 = liquida em D+2 e fica 30 dias rendendo CDI (como num RDB, sem IOF) antes de as estratégias comprarem com ele.</small></div>
-            <div class="campo" style="flex: 1 1 100%"><label for="c-min">Valor mínimo por operação (R$)</label><input id="c-min" type="number" inputmode="decimal" min="0" step="50" [value]="nc().minimo" #mi (input)="setNc('minimo', mi.value)" />
-              <small class="suave">0 = sem mínimo. Compras e vendas das estratégias abaixo desse valor não acontecem (evita operações pequenas, que só fazem ruído). Vender tudo de um ativo sempre passa.</small></div>
+            <div class="campo" style="flex: 1 1 100%"><label for="c-min">Valor mínimo por operação (R$)</label><input id="c-min" type="number" inputmode="decimal" min="100" step="50" [value]="nc().minimo" #mi (input)="setNc('minimo', mi.value)" />
+              <small class="suave">Mínimo de R$ 100, ajustável para cima. Compras e vendas parciais abaixo do limite são bloqueadas. Saída integral da posição é permitida.</small></div>
           </div></details>
         <p class="pequeno suave" style="margin-top: 10px">Com uma data no passado, as estratégias são aplicadas desde aquele dia e o cenário segue sendo acompanhado a cada pregão.</p>
         @if (erroNc(); as e) { <div class="aviso aviso-erro" style="margin: 12px 0 0">{{ e }}</div> }
@@ -329,7 +329,7 @@ export class LaboratorioPage {
   });
 
   /* ---- novo cenário ---- */
-  protected readonly nc = signal({ nome: '', origem: 'ZERADA', dataInicio: hojeISO(), capital: '250000', extra: '0', rf: true, real: true, cdi: '100', custo: '0', carencia: '0', minimo: '0' });
+  protected readonly nc = signal({ nome: '', origem: 'ZERADA', dataInicio: hojeISO(), capital: '250000', extra: '0', rf: true, real: true, cdi: '100', custo: '0', carencia: '0', minimo: '100' });
   protected readonly estrategiasNc = signal<number[]>([]);
   protected alternarEstrategiaNc(versaoId: number) {
     this.estrategiasNc.update((l) => (l.includes(versaoId) ? l.filter((x) => x !== versaoId) : [...l, versaoId]));
