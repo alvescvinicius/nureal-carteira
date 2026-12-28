@@ -100,7 +100,7 @@ describe('IR', () => {
     expect(abr.baseComum).toBe(5000);
     expect(abr.impostoComum).toBe(750);
     expect(abr.irrf).toBeCloseTo(1.25);
-    expect(abr.darf).toBeCloseTo(750 - (0.875 + 1.25 + 1.25), 2); // IRRF de meses anteriores do ano é dedutível
+    expect(abr.darf).toBeCloseTo(750 - (1.25 + 1.25), 2); // IRRF de março ainda abate; em fevereiro (17.500) a retenção foi dispensada
   });
 
   it('FII 20% sem isenção e DARF abaixo de R$10 acumula', () => {
@@ -111,8 +111,8 @@ describe('IR', () => {
     ], ativos, new Map());
     const ir = calcularIR(c.vendas, c.proventos, CONFIG_IR_PADRAO);
     expect(ir.meses[0].darf).toBe(0);
-    expect(ir.meses[0].saldoAcumuladoAbaixoMinimo).toBeCloseTo(3.99, 1);
-    expect(ir.meses[1].darf).toBeCloseTo(15.98, 1);
+    expect(ir.meses[0].saldoAcumuladoAbaixoMinimo).toBe(4);
+    expect(ir.meses[1].darf).toBe(16);
   });
 });
 

@@ -160,3 +160,5 @@ tfoot.total-escuro td.total-custo { font-weight: 500; color: var(--cor-sobre-esc
 /* Três números do ano no Imposto de renda */
 .ir-metricas-ano { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-variant-numeric: tabular-nums;
   span { display: block; color: var(--cor-texto-suave); font-size: 12px; } b { font-size: 15px; white-space: nowrap; } }
+.ir-acoes { flex-wrap: wrap; margin-top: 10px; }
+.ir-ver-darf { width: 100%; margin-block: 2px 12px; }

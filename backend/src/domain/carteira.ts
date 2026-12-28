@@ -10,8 +10,10 @@ import { mesDe, mesesEntre, normalizar, round2, roundQ } from './util';
  *
  * Regras principais (padrão da Receita Federal para pessoa física):
  *  - Preço médio ponderado: compras somam custo (incluindo taxas); vendas baixam custo pelo preço médio.
- *  - Day trade: no mesmo dia e mesmo ativo, a quantidade comprada e vendida (o mínimo das duas) é
- *    apurada como day trade, pelos preços médios do dia; o restante segue como operação comum.
+ *  - Day trade: no mesmo dia, mesmo ativo e mesma corretora (IN RFB 1.585/2015, art. 65, § 1º), a quantidade
+ *    comprada e vendida (o mínimo das duas) é apurada como day trade, pelos preços médios do dia; o restante segue
+ *    como operação comum. A norma casa o 1º negócio de compra com o 1º de venda, mas os extratos não trazem o horário:
+ *    a média só difere quando as quantidades são diferentes e houve mais de um preço no dia.
  *  - Desdobro/grupamento alteram a quantidade sem alterar o custo total.
  *  - Bonificação soma quantidade e soma ao custo o valor atribuído (quando informado).
  *  - Amortização/restituição de capital reduz o custo.
@@ -234,32 +236,59 @@ export function calcularCarteira(
       const qC = compras.reduce((s, m) => s + Math.abs(m.quantidade), 0);
       const vC = compras.reduce((s, m) => s + (valorDe(m) ?? 0) + (m.taxas || 0), 0);
       const qV = vendasDia.reduce((s, m) => s + Math.abs(m.quantidade), 0);
-      const vV = vendasDia.reduce((s, m) => s + (valorDe(m) ?? 0) - (m.taxas || 0), 0);
-      const pmC = qC > 0 ? vC / qC : 0;
-      const pmV = qV > 0 ? vV / qV : 0;
       const rv = TIPOS_RENDA_VARIAVEL.includes(tipoDe(ticker));
-      const dt = rv ? Math.min(qC, qV) : 0;
+      // Comprar numa corretora e vender em outra no mesmo dia não é day trade. Sem a corretora em alguma linha
+      // (lançamento manual, simulação), não dá para separar: o dia inteiro é tratado como uma só.
+      const corretora = (m: Movimentacao) => normalizar(m.instituicao ?? '');
+      const separa = lista.every((m) => corretora(m) !== '');
+      const grupos = new Map<string, { qC: number; vC: number; qV: number; vV: number; bV: number }>();
+      for (const m of lista) {
+        const k = separa ? corretora(m) : '';
+        const g = grupos.get(k) ?? { qC: 0, vC: 0, qV: 0, vV: 0, bV: 0 };
+        const q = Math.abs(m.quantidade);
+        const v = valorDe(m) ?? 0;
+        if (m.categoria === 'COMPRA') {
+          g.qC += q;
+          g.vC += v + (m.taxas || 0);
+        } else {
+          g.qV += q;
+          g.vV += v - (m.taxas || 0);
+          g.bV += v;
+        }
+        grupos.set(k, g);
+      }
 
       if (qC > 0) resumo(mesDe(data)).aportes += vC;
 
-      if (dt > EPS) {
-        registrarVenda({
-          data, ticker, quantidade: dt, precoVenda: pmV, precoMedio: pmC, valorVenda: pmV * dt,
-          custo: pmC * dt, lucro: (pmV - pmC) * dt, dayTrade: true, simulada,
-        });
+      let restC = 0, custoC = 0, restV = 0, valorV = 0, brutoV = 0;
+      for (const g of grupos.values()) {
+        const dt = rv ? Math.min(g.qC, g.qV) : 0;
+        const pmC = g.qC > 0 ? g.vC / g.qC : 0;
+        const pmVenda = g.qV > 0 ? g.vV / g.qV : 0;
+        const pmBruto = g.qV > 0 ? g.bV / g.qV : 0;
+        if (dt > EPS) {
+          registrarVenda({
+            data, ticker, quantidade: dt, precoVenda: pmVenda, precoMedio: pmC, valorVenda: pmVenda * dt, valorBruto: pmBruto * dt,
+            custo: pmC * dt, lucro: (pmVenda - pmC) * dt, dayTrade: true, simulada,
+          });
+        }
+        restC += g.qC - dt;
+        custoC += pmC * (g.qC - dt);
+        restV += g.qV - dt;
+        valorV += pmVenda * (g.qV - dt);
+        brutoV += pmBruto * (g.qV - dt);
       }
-      const restC = qC - dt;
       if (restC > EPS) {
         e.qtd = roundQ(e.qtd + restC);
-        e.custo += pmC * restC;
+        e.custo += custoC;
       }
-      const restV = qV - dt;
       if (restV > EPS) {
+        const pmV = valorV / restV;
         const semPosicao = Math.max(0, restV - e.qtd);
         const { custo, pm } = baixar(ticker, restV, data, pmV);
         registrarVenda({
-          data, ticker, quantidade: restV, precoVenda: pmV, precoMedio: pm, valorVenda: pmV * restV,
-          custo, lucro: pmV * restV - custo, dayTrade: false, simulada, semPosicao: semPosicao > EPS ? semPosicao : undefined,
+          data, ticker, quantidade: restV, precoVenda: pmV, precoMedio: pm, valorVenda: valorV, valorBruto: brutoV,
+          custo, lucro: valorV - custo, dayTrade: false, simulada, semPosicao: semPosicao > EPS ? semPosicao : undefined,
         });
       }
       registrarPonto(ticker, data, qV > 0 && qC > 0 ? (restV > EPS ? 'VENDA' : 'COMPRA') : qV > 0 ? 'VENDA' : 'COMPRA');

@@ -92,7 +92,19 @@ export interface ApuracaoMensal {
 
 export interface ConfigIR { prejuizoInicialComum: number; prejuizoInicialFII: number; prejuizoInicialDT: number; limiteIsencaoAcoes: number; }
 
+export interface DarfIR {
+  mes: string; codigo: string; periodoApuracao: string; vencimento: string; valor: number;
+  impostoComum: number; impostoFII: number; impostoDayTrade: number; irrfUtilizado: number; saldoAnterior: number;
+  situacao: 'EM_APURACAO' | 'A_VENCER' | 'PRAZO_ENCERRADO';
+}
+
+export interface VendaIR {
+  data: string; mes: string; ticker: string; tipo: TipoAtivo; quantidade: number; dayTrade: boolean;
+  valorBruto: number; valorVenda: number; custo: number; lucro: number;
+}
+
 export interface RelatorioIR {
+  darfs: DarfIR[]; vendas: VendaIR[]; avisos: { mes: string; ticker: string; texto: string }[];
   ano: number; config: ConfigIR; meses: ApuracaoMensal[];
   resumo: { vendasAcoes: number; lucroIsento: number; impostoDevido: number; irRendaFixa: number; impostoTotal: number; darfs: number; irrf: number };
   alertasDividendos: { mes: string; ticker: string; valor: number; retencaoEstimada: number }[];

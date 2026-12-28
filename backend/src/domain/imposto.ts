@@ -8,9 +8,12 @@ import { mesesEntre, round2 } from './util';
  *  - ETF de renda variável e BDR: 15%, sem isenção. Compartilham o "balde" de prejuízo das operações comuns.
  *  - FII/Fiagro: 20%, sem isenção, prejuízo compensável apenas com FII.
  *  - Day trade: 20%, sem isenção, prejuízo compensável apenas com day trade.
- *  - IRRF ("dedo-duro"): 0,005% sobre vendas comuns e 1% sobre o resultado positivo de day trade; abate do imposto.
+ *  - O limite de R$ 20 mil olha o valor bruto das alienações de ações (IN 1.585, art. 59, I), sem descontar taxas.
+ *  - IRRF ("dedo-duro"): 0,005% sobre vendas comuns, dispensado quando a soma do mês é de até R$ 1,00 (IN 1.585, art. 63,
+ *    §§ 4º e 5º; ou seja, até R$ 20 mil vendidos), e 1% sobre o resultado positivo de day trade; abate do imposto.
  *  - DARF abaixo de R$ 10,00 é acumulado para os meses seguintes.
  *  - Dividendos (Lei 15.270/2025): retenção de 10% na fonte quando uma mesma empresa paga > R$ 50 mil no mês.
+ * Fontes: IN RFB 1.585/2015 (arts. 37, 56 a 65) e Perguntas e Respostas IRPF 2026 (perguntas 704 a 731).
  * É uma estimativa para planejamento — confira sempre com seu informe/contador.
  */
 
@@ -28,7 +31,8 @@ export const CONFIG_IR_PADRAO: ConfigIR = {
   limiteIsencaoAcoes: 20000,
 };
 
-export const ALIQUOTAS = { comum: 0.15, fii: 0.2, dayTrade: 0.2, irrfComum: 0.00005, irrfDayTrade: 0.01, darfMinimo: 10 };
+export const ALIQUOTAS = { comum: 0.15, fii: 0.2, dayTrade: 0.2, irrfComum: 0.00005, irrfDayTrade: 0.01, irrfDispensa: 1, darfMinimo: 10 };
+
 /**
  * Alíquota de IR (fração) aplicável a um ativo.
  *  - Ação/ETF/BDR: 15%; FII: 20% (day trade 20% é tratado na apuração mensal).
@@ -168,7 +172,7 @@ export function calcularIR(
       const lucroRF = listaRF.reduce((s, v) => s + v.lucro, 0);
       const irRF = listaRF.reduce((s, v) => s + Math.max(0, v.lucro) * aliquotaDoAtivo(v.tipo, v.aliquotaIr), 0);
       const sum = (f: (v: VendaRealizada) => boolean, k: 'valorVenda' | 'lucro') =>
-        lista.filter(f).reduce((s, v) => s + v[k], 0);
+        lista.filter(f).reduce((s, v) => s + (k === 'lucro' ? v.lucro : (v.valorBruto ?? v.valorVenda)), 0);
 
       const swingAcao = (v: VendaRealizada) => !v.dayTrade && v.tipo === 'ACAO';
       const swingEtfBdr = (v: VendaRealizada) => !v.dayTrade && (v.tipo === 'ETF' || v.tipo === 'BDR');
@@ -177,7 +181,7 @@ export function calcularIR(
 
       const vendasAcoes = sum(swingAcao, 'valorVenda');
       const lucroAcoes = sum(swingAcao, 'lucro');
-      const isento = vendasAcoes <= config.limiteIsencaoAcoes;
+      const isento = round2(vendasAcoes) <= config.limiteIsencaoAcoes;
       const lucroIsento = isento && lucroAcoes > 0 ? lucroAcoes : 0;
       const vendasEtfBdr = sum(swingEtfBdr, 'valorVenda');
       const lucroEtfBdr = sum(swingEtfBdr, 'lucro');
@@ -209,8 +213,9 @@ export function calcularIR(
       // IRRF: 0,005% das vendas comuns (todas as classes) + 1% dos resultados diários positivos de day trade
       const lucroDTPorDia = new Map<string, number>();
       for (const v of lista.filter((x) => x.dayTrade)) lucroDTPorDia.set(v.data, (lucroDTPorDia.get(v.data) ?? 0) + v.lucro);
+      const irrfComum = sum((v) => !v.dayTrade, 'valorVenda') * ALIQUOTAS.irrfComum;
       const irrf =
-        lista.filter((v) => !v.dayTrade).reduce((s, v) => s + v.valorVenda, 0) * ALIQUOTAS.irrfComum +
+        (irrfComum > ALIQUOTAS.irrfDispensa + 1e-9 ? irrfComum : 0) +
         [...lucroDTPorDia.values()].filter((x) => x > 0).reduce((s, x) => s + x, 0) * ALIQUOTAS.irrfDayTrade;
       irrfSaldo += irrf;
 
@@ -220,7 +225,7 @@ export function calcularIR(
       const devido = bruto - irrfUtilizado;
       const totalComSaldo = devido + saldoMin;
       let darf = 0;
-      if (totalComSaldo >= ALIQUOTAS.darfMinimo) {
+      if (round2(totalComSaldo) >= ALIQUOTAS.darfMinimo) {
         darf = totalComSaldo;
         saldoMin = 0;
       } else {

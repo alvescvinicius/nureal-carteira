@@ -62,6 +62,8 @@ export interface VendaRealizada {
   precoVenda: number;
   precoMedio: number;
   valorVenda: number;
+  /** Valor da alienação sem descontar taxas: é ele que conta no limite de R$ 20 mil e na retenção. Ausente = valorVenda. */
+  valorBruto?: number;
   custo: number;
   lucro: number;
   dayTrade: boolean;
