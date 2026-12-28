@@ -27,6 +27,12 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
       </div>
     </header>
 
+    <section class="card" aria-label="Acompanhamento operacional">
+      <header class="linha-dupla"><h2>Oportunidades</h2><a class="btn" routerLink="/ordens">Ver ordens e sinais</a></header>
+      <p class="pequeno suave">Sinais e operações simuladas dos cenários. A carteira real só muda com suas movimentações.</p>
+      <app-execucao-card />
+      <a routerLink="/comparador">Comparar cenários e estratégias</a>
+    </section>
     <div class="lab-navegacao">
       <app-segmentos rotulo="Mostrar" [opcoes]="visoes" [(valor)]="visao" />
       <button class="btn btn-primario lab-criar so-movel" type="button" (click)="visao() === 'cenarios' ? abrirCenario() : novaEstrategia()" [attr.aria-label]="visao() === 'cenarios' ? 'Criar cenário' : 'Criar estratégia'">＋ Criar</button>
@@ -69,7 +75,6 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
             } @empty { <div class="sem-nada">Nenhum cenário disponível.</div> }
             <details class="lab-informacoes"><summary>Sobre os resultados</summary><p>Cenários são virtuais e não alteram a carteira real. As rentabilidades consideram variação de preço, não incluem proventos e são brutas de imposto. Backtests usam dados históricos e não garantem resultados futuros.</p></details>
           </section>
-          <app-execucao-card class="execucao-lab" />
         } @else {
           <section class="card sem-nada">Crie uma carteira virtual para testar estratégias sem mexer na sua.<br /><button class="btn btn-primario" type="button" (click)="abrirCenario()">Criar cenário</button></section>
         }

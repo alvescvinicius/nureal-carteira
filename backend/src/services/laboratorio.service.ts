@@ -10,7 +10,7 @@ import {
   amostrar, caixaParaCompra, diasBase, evolucaoAtivos, calcularCotas, calcularMetricas, comPontoDePartida, criarIndiceCdi, diasUteis,
   diaUtilAnterior, Livro, Metricas, OperacaoVirtual, ordenarOps, PontoCota, INDICES, janelasRentabilidade, rebasear, rentabilidadeMensal,
   rentabilidadePorJanela, reproduzir, serieIndiceCdi, seriePreco, serieVirtual, juntarCotacaoAtual, TabelaPrecos, TipoOpVirtual,
-  variacaoAtivoPorJanela,
+  variacaoAtivoPorJanela, detalhesRentabilidadePorJanela, resultadoFinanceiroMensal,
 } from '../domain/laboratorio';
 import { RegistroRF, TituloRF } from '../domain/rendaFixa';
 import { movimentosReaisDepois, planoClone, prepararRendaFixa, RendaFixaManual, serieReal } from '../domain/serieReal';
@@ -1969,6 +1969,8 @@ export async function rentabilidade(serie: IdComparacao) {
     cdiDisponivelAte: base.cdi100.ultimaData,
     janelas: rentabilidadePorJanela(cotas, base.cdi100, base.hoje),
     mensal: rentabilidadeMensal(cotas, base.cdi100),
+    detalhes: detalhesRentabilidadePorJanela(cotas, base.cdi100, base.hoje),
+    financeiroMensal: resultadoFinanceiroMensal(cotas, base.cdi100),
     ativos: tickers.sort().map((t) => ({ ticker: t, nome: ativos.get(t)?.nome ?? '', variacoes: variacaoAtivoPorJanela(base.precos, t, base.hoje) })),
     avisos: r.avisos,
   };

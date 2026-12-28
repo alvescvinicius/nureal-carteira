@@ -140,6 +140,11 @@ dialog.paleta { width: min(620px, calc(100vw - 32px)); margin: 12vh auto auto; p
   .navegacao-movel a svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .navegacao-movel a.ativo { color: var(--cor-acao-forte); border-bottom-color: var(--cor-acao); }
   .navegacao-movel a:focus-visible, .menu-topo:focus-visible { outline: 2px solid var(--cor-acao-forte); outline-offset: -3px; border-radius: 8px; }
+  @media (max-width: 430px) {
+    .topo-movel { gap: 2px; padding-left: 6px; padding-right: 6px; }
+    .topo-movel .menu-topo, .topo-movel .olho-topo { width: 32px; }
+    .topo-movel .navegacao-movel a { min-width: 36px; padding-inline: 2px; font-size: 9px; }
+  }
   .navegacao-movel .selo-contagem { min-width: 16px; height: 16px; padding: 0 3px; }
   .topo-movel .menu-topo, .topo-movel .olho-topo { display: grid; place-items: center; flex: none; width: 44px; height: 44px; }
   .topo-movel .olho-topo[aria-pressed='true'] { color: var(--cor-acao-forte); }

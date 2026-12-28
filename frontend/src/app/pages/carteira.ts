@@ -16,20 +16,18 @@ import { FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
 import { IconeComponent } from '../ui/icone.component';
 import { AlocacaoComponent, FatiaAlocacao } from '../features/carteira/alocacao.component';
 import { EvolucaoPatrimonioComponent } from '../features/carteira/evolucao-patrimonio.component';
-import { ExecucaoCardComponent } from '../features/carteira/execucao-card.component';
 import { fotoDaCarteira, metricasDoPeriodo, noPeriodo } from '../core/contratos.adaptadores';
 
 type Coluna = keyof PosicaoPeriodo;
 
 const CHAVE_PERIODO = 'carteira-periodo';
-const CHAVE_ABA = 'carteira-aba';
 type AbaCarteira = 'carteira' | 'ativos' | 'classes' | 'rentabilidade';
 function abaInicial(): AbaCarteira {
-  const a = new URLSearchParams(location.search).get('aba') ?? localStorage.getItem(CHAVE_ABA);
-  return a === 'rentabilidade' || a === 'classes' || a === 'ativos' ? a : 'carteira';
+  const a = new URLSearchParams(location.search).get('aba');
+  return a === 'rentabilidade' || a === 'classes' || a === 'carteira' ? a : 'ativos';
 }
-const IDS_PERIODO: PeriodoId[] = ['mes', 'mes_anterior', '3m', 'ano', 'total'];
-const LEGENDA_PERIODO: Record<PeriodoId, string> = { mes: 'no mês', mes_anterior: 'no mês anterior', '3m': 'em 3 meses', ano: 'no ano', total: 'desde o início' };
+const IDS_PERIODO: PeriodoId[] = ['mes', 'mes_anterior', '3m', '6m', '12m', 'ano', 'total'];
+const LEGENDA_PERIODO: Record<PeriodoId, string> = { mes: 'no mês', mes_anterior: 'no mês anterior', '3m': 'em 3 meses', '6m': 'em 6 meses', '12m': 'em 12 meses', ano: 'no ano', total: 'desde o início' };
 function periodoInicial(): PeriodoId {
   const daUrl = new URLSearchParams(location.search).get('periodo');
   const salvo = localStorage.getItem(CHAVE_PERIODO);
@@ -38,7 +36,7 @@ function periodoInicial(): PeriodoId {
 
 @Component({
   selector: 'app-carteira',
-  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, RentabilidadeComponent, IconeComponent, AlocacaoComponent, EvolucaoPatrimonioComponent, ExecucaoCardComponent, ...FORMATOS],
+  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, RentabilidadeComponent, IconeComponent, AlocacaoComponent, EvolucaoPatrimonioComponent, ...FORMATOS],
   host: { '(document:click)': 'popAberto.set(null)', '(document:keydown.escape)': 'popAberto.set(null)' },
   template: `
     <header class="page-header cabecalho-tela so-desktop">
@@ -126,12 +124,11 @@ function periodoInicial(): PeriodoId {
         </section>
       </div>
 
-      <!-- Ordens pendentes ficam próximas do resumo, antes das posições. -->
-      <app-execucao-card class="execucao-carteira" />
       }
 
       <!-- 3. Alocação e ativos: foto de hoje (só a coluna Resultado segue o período) -->
       @if (aba() === 'ativos') {
+      <app-segmentos rotulo="Período do resultado" [opcoes]="periodosCurtos" [valor]="periodo()" (valorChange)="trocarPeriodo($event)" />
       <section class="card painel posicoes">
         <div class="posicoes-cabecalho so-movel">
           <div><span class="secao-etiqueta">SUA CARTEIRA</span><h2>Posições hoje</h2></div>
@@ -495,7 +492,7 @@ export class CarteiraPage {
   protected readonly nomeTipo = NOME_TIPO;
   protected readonly cls = sinalClasse;
 
-  protected readonly tipo = signal<TipoAtivo | 'TODOS'>('TODOS');
+  protected readonly tipo = signal<TipoAtivo | 'TODOS'>(TIPOS_ATIVO.find(t => t === new URLSearchParams(location.search).get('tipo')) ?? 'TODOS');
   protected readonly paginaPosicao = signal(0);
   protected readonly tamanhoPosicao = 4;
   protected readonly paginasPosicoes = computed(() => Math.max(1, Math.ceil(this.linhas().length / this.tamanhoPosicao)));
@@ -503,12 +500,11 @@ export class CarteiraPage {
   protected readonly inicioPosicao = computed(() => this.linhas().length ? this.paginaPosicao() * this.tamanhoPosicao + 1 : 0);
   protected readonly fimPosicao = computed(() => Math.min((this.paginaPosicao() + 1) * this.tamanhoPosicao, this.linhas().length));
   /** Aba da Carteira: vem da URL (/carteira?aba=rentabilidade) ou da última escolha. */
-  protected readonly abas: Opcao<AbaCarteira>[] = [{ id: 'carteira', rotulo: 'Carteira' }, { id: 'ativos', rotulo: 'Ativos' }, { id: 'classes', rotulo: 'Classes' }, { id: 'rentabilidade', rotulo: 'Rentabilidade' }];
+  protected readonly abas: Opcao<AbaCarteira>[] = [{ id: 'ativos', rotulo: 'Ativos' }, { id: 'carteira', rotulo: 'Resumo' }, { id: 'classes', rotulo: 'Classes' }, { id: 'rentabilidade', rotulo: 'Rentabilidade' }];
   protected readonly aba = signal<AbaCarteira>(abaInicial());
   protected trocarAba(a: AbaCarteira) {
     this.aba.set(a);
-    localStorage.setItem(CHAVE_ABA, a);
-    void this.router.navigate([], { queryParams: { aba: a === 'carteira' ? null : a }, queryParamsHandling: 'merge', replaceUrl: true });
+    void this.router.navigate([], { queryParams: { aba: a === 'ativos' ? null : a, tipo: this.tipo() === 'TODOS' ? null : this.tipo() }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
   /** Período do card Desempenho: vem da URL (/carteira?periodo=3m) ou da última escolha. */
@@ -533,7 +529,7 @@ export class CarteiraPage {
   /** Gráficos recolhidos de saída: a primeira dobra fica com os números. */
   protected readonly graficosAbertos = signal(false);
   protected readonly periodosCurtos: Opcao<PeriodoId>[] = [
-    { id: 'mes', rotulo: 'Mês' }, { id: 'mes_anterior', rotulo: 'Anterior' }, { id: '3m', rotulo: '3M' }, { id: 'ano', rotulo: 'Ano' }, { id: 'total', rotulo: 'Tudo' },
+    { id: 'mes', rotulo: 'Mês' }, { id: 'mes_anterior', rotulo: 'Anterior' }, { id: '3m', rotulo: '3M' }, { id: '6m', rotulo: '6M' }, { id: '12m', rotulo: '12M' }, { id: 'ano', rotulo: 'Ano' }, { id: 'total', rotulo: 'Tudo' },
   ];
   /** Menu suspenso aberto: 'topo' ou o código do ativo da linha. */
   protected readonly popAberto = signal<string | null>(null);
@@ -544,13 +540,13 @@ export class CarteiraPage {
     [this.tipo() === 'TODOS' ? '' : NOME_TIPO[this.tipo() as TipoAtivo], this.filtro().trim() && `"${this.filtro().trim()}"`, this.encerradas() && 'com encerradas'].filter(Boolean).join(' · '),
   );
   protected limparFiltro() {
-    this.tipo.set('TODOS');
+    this.selecionarTipo('TODOS');
     this.filtro.set('');
     this.encerradas.set(false);
     this.paginaPosicao.set(0);
   }
   protected buscarAtivo(texto: string) { this.filtro.set(texto); this.paginaPosicao.set(0); }
-  protected selecionarTipo(tipo: TipoAtivo | 'TODOS') { this.tipo.set(tipo); this.paginaPosicao.set(0); }
+  protected selecionarTipo(tipo: TipoAtivo | 'TODOS') { this.tipo.set(tipo); this.paginaPosicao.set(0); void this.router.navigate([], { queryParams: { tipo: tipo === 'TODOS' ? null : tipo }, queryParamsHandling: 'merge', replaceUrl: true }); }
   protected alternarEncerradas(valor: boolean) { this.encerradas.set(valor); this.paginaPosicao.set(0); }
   private readonly ativosRes = recurso<Ativo[]>(() => `${API}/ativos`);
   protected readonly removidos = computed(() => (this.ativosRes.value() ?? []).filter((a) => a.ignorado));

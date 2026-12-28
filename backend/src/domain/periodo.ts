@@ -1,6 +1,6 @@
 import { round2 } from './util';
 
-export const PERIODOS = ['mes', 'mes_anterior', '3m', 'ano', 'total'] as const;
+export const PERIODOS = ['mes', 'mes_anterior', '3m', '6m', '12m', 'ano', 'total'] as const;
 export type PeriodoId = (typeof PERIODOS)[number];
 
 export interface Periodo {
@@ -23,7 +23,12 @@ export function resolverPeriodo(id: PeriodoId, hoje: string): Periodo {
   switch (id) {
     case 'mes': return { id, inicio: iso(y, m, 1), fim: null, rotulo: 'Mês atual' };
     case 'mes_anterior': return { id, inicio: iso(y, m - 1, 1), fim: iso(y, m, 0), rotulo: 'Mês anterior' };
-    case '3m': return { id, inicio: iso(y, m - 3, Number(hoje.slice(8, 10)) + 1), fim: null, rotulo: 'Últimos 3 meses' };
+    case '3m':
+    case '6m':
+    case '12m': {
+      const meses = Number(id.slice(0, -1));
+      return { id, inicio: iso(y, m - meses, Number(hoje.slice(8, 10)) + 1), fim: null, rotulo: `Últimos ${meses} meses` };
+    }
     case 'ano': return { id, inicio: iso(y, 0, 1), fim: null, rotulo: `Ano ${y}` };
     default: return { id: 'total', inicio: null, fim: null, rotulo: 'Total' };
   }

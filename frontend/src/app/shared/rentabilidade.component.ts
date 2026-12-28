@@ -18,8 +18,8 @@ const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'O
     .grupo td { background: var(--cor-grupo-fundo); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--cor-texto-suave); font-weight: 600; }
   `,
   template: `
-    <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
-    @if (res.value(); as r) {
+    <app-estado [carregando]="res.isLoading() && !resposta()" [erro]="res.error()" />
+    @if (resposta(); as r) {
       <section class="card">
         <h2>Rentabilidade por período @if (res.isLoading()) { <span class="pequeno suave">atualizando…</span> }</h2>
         <div class="tres-colunas so-movel-grade">
@@ -117,17 +117,19 @@ const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'O
 export class RentabilidadeComponent {
   /** 'real' ou id do cenário. */
   readonly serie = input.required<string | number>();
-  protected readonly res = recurso<Rentabilidade>(() => `${LAB}/rentabilidade/${this.serie()}`);
+  readonly dados = input<Rentabilidade>();
+  protected readonly res = recurso<Rentabilidade>(() => this.dados() ? undefined : `${LAB}/rentabilidade/${this.serie()}`);
+  protected readonly resposta = computed(() => this.dados() ?? this.res.value());
   protected readonly cls = sinalClasse;
   protected readonly meses = MESES;
   protected readonly janelasCurtas: Opcao[] = [{ id: 'mes', rotulo: 'Mês' }, { id: '3m', rotulo: '3M' }, { id: '6m', rotulo: '6M' }, { id: '12m', rotulo: '12M' }, { id: 'ano', rotulo: 'Ano' }];
   protected readonly janelaAtivos = signal('mes');
   protected readonly ativosNaJanela = computed(() => {
-    const r = this.res.value();
+    const r = this.resposta();
     const i = r?.janelas.findIndex((j) => j.id === this.janelaAtivos()) ?? -1;
     return (r?.ativos ?? []).map((a) => ({ ticker: a.ticker, variacao: a.variacoes[i] ?? null })).sort((a, b) => (b.variacao ?? -Infinity) - (a.variacao ?? -Infinity));
   });
-  protected readonly anosRecentes = computed(() => [...(this.res.value()?.mensal ?? [])].sort((a, b) => b.ano - a.ano));
+  protected readonly anosRecentes = computed(() => [...(this.resposta()?.mensal ?? [])].sort((a, b) => b.ano - a.ano));
   protected readonly rotuloSerie = computed(() => (this.serie() === 'real' ? 'Carteira' : 'Cenário'));
 
   protected pctCdi(r: number | null, cdi: number | null): string {

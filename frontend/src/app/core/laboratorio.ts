@@ -443,6 +443,8 @@ export interface Rentabilidade {
   semHistorico: string[];
   cdiDisponivelAte: string | null;
   janelas: { id: string; rotulo: string; rentabilidade: number | null; cdi: number | null; parcial: boolean }[];
+  detalhes?: { id: string; pontos: { data: string; carteira: number; cdi: number }[]; metricas: Metricas | null }[];
+  financeiroMensal?: { mes: string; resultado: number | null; parcial: boolean }[];
   mensal: { ano: number; meses: (number | null)[]; cdiMeses: (number | null)[]; noAno: number | null; cdiNoAno: number | null; acumulado: number | null }[];
   ativos: { ticker: string; nome: string; variacoes: (number | null)[] }[];
   avisos: string[];

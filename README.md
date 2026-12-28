@@ -158,3 +158,5 @@ backend/src/services/backtest.service.ts   backtest, cartão dos cenários, otim
   `estrategias.definicoes.test.ts` confere toda estratégia do catálogo (padrão válido, campos, limites, otimizador) e
   `estrategias.snapshot.test.ts` trava o resultado de cada uma com cada valor sugerido. Mudou uma regra de propósito?
   Aceite o novo resultado com `npx vitest run -u test/estrategias.snapshot.test.ts`.
+
+- [Dashboard patrimonial](docs/dashboard.md): organização, personalização e limites dos cálculos.

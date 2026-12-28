@@ -11,7 +11,7 @@ export type BRL = number;
 export type Ratio = number; // 0.0512 = 5,12 %
 
 export type AssetClass = 'ACAO' | 'FII' | 'ETF' | 'BDR' | 'TESOURO' | 'RENDA_FIXA' | 'OUTRO';
-export type PeriodId = 'mes' | 'mes_anterior' | '3m' | 'ano' | 'total';
+export type PeriodId = 'mes' | 'mes_anterior' | '3m' | '6m' | '12m' | 'ano' | 'total';
 
 /** Foto de hoje: não depende do período escolhido. */
 export interface PortfolioSnapshot {

@@ -913,6 +913,40 @@ export function rentabilidadePorJanela(cotas: PontoCota[], cdi100: IndiceCdi, ho
   });
 }
 
+/** Curvas e risco da mesma janela usada na rentabilidade, sem recalcular cotações. */
+export function detalhesRentabilidadePorJanela(cotas: PontoCota[], cdi100: IndiceCdi, hoje: string) {
+  return janelasRentabilidade(hoje).map((j) => {
+    const naBase = j.base ? pontoEm(cotas, j.base) : null;
+    const inicial = naBase ?? cotas[0];
+    const final = j.fim ? pontoEm(cotas, j.fim) : cotas.at(-1);
+    if (!inicial || !final || final.data < inicial.data || (j.fim && final.data <= (j.base ?? ''))) {
+      return { id: j.id, pontos: [], metricas: null };
+    }
+    const recorte = cotas.filter((p) => p.data >= inicial.data && p.data <= final.data);
+    const baseCdi = naBase ? j.base! : inicial.data;
+    const pontos = amostrar(recorte, 400).map((p, i) => ({
+      data: p.data, carteira: p.cota / inicial.cota - 1,
+      cdi: i === 0 ? 0 : cdi100.fator(baseCdi, p.data) - 1,
+    }));
+    return { id: j.id, pontos, metricas: recorte.length > 1 ? calcularMetricas(recorte, cdi100) : null };
+  });
+}
+
+/** Resultado por cota e fluxos do mês, incluindo valorização ainda não realizada. */
+export function resultadoFinanceiroMensal(cotas: PontoCota[], cdi100: IndiceCdi) {
+  if (!cotas.length) return [];
+  const meses = [...new Set(cotas.map((p) => p.data.slice(0, 7)))];
+  return meses.map((mes) => {
+    const [ano, numero] = mes.split('-').map(Number);
+    const base = pontoEm(cotas, fimDoMes(ano, numero - 1));
+    const fim = pontoEm(cotas, fimDoMes(ano, numero))!;
+    const inicial = base ?? cotas[0];
+    const recorte = cotas.filter((p) => p.data >= inicial.data && p.data <= fim.data);
+    const m = calcularMetricas(recorte, cdi100);
+    return { mes, resultado: m?.resultado ?? null, parcial: !base };
+  });
+}
+
 export interface AnoMensal {
   ano: number;
   /** Rentabilidade de cada mês (índice 0 = janeiro); null = sem dados no mês. */

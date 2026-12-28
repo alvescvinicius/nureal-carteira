@@ -4,11 +4,12 @@
   <div class="app" [class.menu-aberto]="menuAberto()" [class.tem-flutuante]="principal()">
     <!-- Navegação principal compacta e fixa no celular. -->
     <header class="topo-movel">
-      <a class="marca" routerLink="/carteira" aria-label="Nureal · Carteira"><span class="logo">N<span class="quadrados"><i></i><i></i></span></span></a>
+      <a class="marca" routerLink="/dashboard" aria-label="Nureal · Carteira"><span class="logo">N<span class="quadrados"><i></i><i></i></span></span></a>
       <nav class="navegacao-movel" aria-label="Navegação principal">
+        <a routerLink="/dashboard" routerLinkActive="ativo" ariaCurrentWhenActive="page" (click)="aoTopo('/dashboard')"><svg appIcone="inicio"></svg><span>Dashboard</span></a>
         <a routerLink="/carteira" routerLinkActive="ativo" ariaCurrentWhenActive="page" (click)="aoTopo('/carteira')"><svg appIcone="carteira"></svg><span>Carteira</span></a>
-        <a routerLink="/laboratorio" routerLinkActive="ativo" ariaCurrentWhenActive="page" (click)="aoTopo('/laboratorio')"><svg appIcone="laboratorio"></svg><span>Laboratório</span></a>
-        <a routerLink="/ordens" routerLinkActive="ativo" ariaCurrentWhenActive="page" (click)="aoTopo('/ordens')" [attr.aria-label]="sinais.confirmadasNovas() ? 'Ordens, ' + sinais.confirmadasNovas() + ' novas' : 'Ordens'"><span class="com-selo"><svg appIcone="ordens"></svg>@if (sinais.confirmadasNovas(); as n) { <b class="selo-contagem">{{ n }}</b> }</span><span>Ordens</span></a>
+        <a routerLink="/movimentacoes" routerLinkActive="ativo" ariaCurrentWhenActive="page" (click)="aoTopo('/movimentacoes')"><svg appIcone="movimentacoes"></svg><span>Extrato</span></a>
+        <a routerLink="/laboratorio" routerLinkActive="ativo" ariaCurrentWhenActive="page" (click)="aoTopo('/laboratorio')" [attr.aria-label]="sinais.confirmadasNovas() ? 'Laboratório, ' + sinais.confirmadasNovas() + ' novas ordens' : 'Laboratório'"><span class="com-selo"><svg appIcone="laboratorio"></svg>@if (sinais.confirmadasNovas(); as n) { <b class="selo-contagem">{{ n }}</b> }</span><span>Laboratório</span></a>
       </nav>
       @if (buscas.atual(); as busca) {
         <a class="busca-status" [routerLink]="['/laboratorio', busca.cenarioId, 'otimizador']" [attr.aria-label]="busca.pronta ? 'Busca concluída. Abrir resultado' : 'Busca em segundo plano. Abrir acompanhamento'" [title]="busca.progresso.fase">
@@ -25,7 +26,7 @@
     <div class="veu" (click)="menuAberto.set(false)"></div>
 
     <aside class="lateral">
-      <a class="marca-lateral" routerLink="/carteira" (click)="menuAberto.set(false)" aria-label="Nureal · Gestão de investimentos">
+      <a class="marca-lateral" routerLink="/dashboard" (click)="menuAberto.set(false)" aria-label="Nureal · Gestão de investimentos">
         <span class="logo">N<span class="quadrados"><i></i><i></i></span></span>
         <span class="nome"><b>Nureal</b><small>Gestão de investimentos</small></span>
       </a>
@@ -60,7 +61,7 @@
       <!-- Computador: trilha, busca e conta -->
       <header class="topo-desktop">
         <nav class="trilha" aria-label="Você está em">
-          <a routerLink="/carteira" aria-label="Início"><svg appIcone="inicio"></svg></a>
+          <a routerLink="/dashboard" aria-label="Início"><svg appIcone="inicio"></svg></a>
           @for (t of trilha(); track $index) {
             <svg appIcone="avancar" class="sep"></svg>
             @if (t.rota && !$last) { <a [routerLink]="t.rota">{{ t.rotulo }}</a> } @else { <span [class.atual]="$last">{{ t.rotulo }}</span> }
@@ -103,7 +104,7 @@
         @else if (voltarPara(); as v) { <li><a [routerLink]="v.rota" (click)="opcoesAbertas.set(false)">Voltar para {{ v.rotulo }}</a></li> }
         @for (g of grupos; track g.rotulo) {
           @for (item of g.itens; track item.rota) {
-            @if (item.rota !== '/carteira' && item.rota !== '/ordens' && item.rota !== '/laboratorio') {
+            @if (!item.atalho) {
               <li><a [routerLink]="item.rota" (click)="opcoesAbertas.set(false)">{{ item.rotulo }}</a></li>
             }
           }

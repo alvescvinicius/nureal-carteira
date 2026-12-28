@@ -20,7 +20,7 @@ export const ETFS_CONHECIDOS = new Set([
   'GOVE11', 'TECK11', 'URTH11', 'SPXI11', 'USTK11', 'JURO11',
 ]);
 
-const RENDA_FIXA_PRODUTO = /^(CDB|LCI|LCA|CRI|CRA|LC|LF|LIG|DEBENTURE)\s+-\s+([A-Z0-9]+)(?:\s+-\s+(.+))?$/i;
+const RENDA_FIXA_PRODUTO = /^(CDB|RDB|LCI|LCA|CRI|CRA|LC|LF|LIG|DEBENTURE)\s+-\s+([A-Z0-9]+)(?:\s+-\s+(.+))?$/i;
 
 /**
  * Extrai ticker e nome do campo "Produto" da B3.
@@ -47,7 +47,7 @@ export function classificarAtivo(ticker: string, nome: string, dicaCategoria?: C
   const t = ticker.toUpperCase();
   const n = normalizar(nome);
   if (n.includes('tesouro') || t.startsWith('TESOURO')) return 'TESOURO';
-  if (/^(CDB|LCI|LCA|CRI|CRA|LC|LIG|LF|DEBENTURE)\b/.test(t) || /\b(cdb|lci|lca|cri|cra|debenture|letra financeira)\b/.test(n)) {
+  if (/^(CDB|RDB|LCI|LCA|CRI|CRA|LC|LIG|LF|DEBENTURE)\b/.test(t) || /\b(cdb|rdb|lci|lca|cri|cra|debenture|letra financeira)\b/.test(n)) {
     return 'RENDA_FIXA';
   }
   if (!TICKER_B3.test(t)) return 'OUTRO';

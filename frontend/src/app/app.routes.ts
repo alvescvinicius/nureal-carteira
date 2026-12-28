@@ -3,7 +3,8 @@ import { Routes } from '@angular/router';
 import { logadoGuard } from './core/auth';
 
 const telas: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'carteira' },
+  { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
+  { path: 'dashboard', title: 'Dashboard', loadComponent: () => import('./pages/dashboard').then((m) => m.DashboardPage) },
   { path: 'importar', title: 'Importar', loadComponent: () => import('./pages/importar').then((m) => m.ImportarPage) },
   { path: 'carteira', title: 'Carteira', loadComponent: () => import('./pages/carteira').then((m) => m.CarteiraPage) },
   { path: 'carteira/:ticker', title: 'Ativo', loadComponent: () => import('./pages/ativo').then((m) => m.AtivoPage) },
@@ -17,7 +18,7 @@ const telas: Routes = [
   { path: 'conta', title: 'Configurações', loadComponent: () => import('./pages/conta').then((m) => m.ContaPage) },
   // Catálogo de componentes: só em desenvolvimento (ng serve)
   ...(isDevMode() ? [{ path: 'ui', title: 'Componentes', loadComponent: () => import('./ui/catalogo.page').then((m) => m.CatalogoPage) }] : []),
-  { path: '**', redirectTo: 'carteira' },
+  { path: '**', redirectTo: 'dashboard' },
 ];
 
 export const routes: Routes = [

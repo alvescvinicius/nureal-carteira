@@ -37,11 +37,13 @@ export interface VendaRealizada {
 
 export interface Provento { data: string; mes: string; ticker: string; tipo: TipoAtivo; categoria: string; valor: number; }
 
-export type PeriodoId = 'mes' | 'mes_anterior' | '3m' | 'ano' | 'total';
+export type PeriodoId = 'mes' | 'mes_anterior' | '3m' | '6m' | '12m' | 'ano' | 'total';
 export const PERIODOS: { id: PeriodoId; rotulo: string }[] = [
   { id: 'mes', rotulo: 'Mês atual' },
   { id: 'mes_anterior', rotulo: 'Mês anterior' },
   { id: '3m', rotulo: '3 meses' },
+  { id: '6m', rotulo: '6 meses' },
+  { id: '12m', rotulo: '12 meses' },
   { id: 'ano', rotulo: 'Este ano' },
   { id: 'total', rotulo: 'Total' },
 ];

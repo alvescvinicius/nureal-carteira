@@ -106,6 +106,7 @@ const DICAS: Partial<Record<Categoria, string>> = {
           <div class="campo"><label for="m-cat">Tipo</label>
             <select id="m-cat" #b (change)="set('categoria', b.value)">@for (c of lancamento; track c) { <option [value]="c" [selected]="c === f().categoria">{{ nomeCategoria(c) }}</option> }</select></div>
           <div class="campo"><label for="m-tk">Ativo</label><input id="m-tk" type="text" autocapitalize="characters" autocomplete="off" style="text-transform: uppercase" [value]="f().ticker" #c (input)="set('ticker', c.value)" /></div>
+          <div class="campo"><label for="m-inst">Instituição financeira</label><input id="m-inst" type="text" maxlength="160" placeholder="Ex.: Nubank" [value]="f().instituicao" #inst (input)="set('instituicao', inst.value)" /></div>
           <div class="campo"><label for="m-data">Data</label><input id="m-data" type="date" [value]="f().data" #a (input)="set('data', a.value)" /></div>
           @if (f().categoria === 'COMPRA') { <app-segmentos class="inteiro" rotulo="Como comprar" [opcoes]="modosCompra" [valor]="modoCompra()" (valorChange)="mudarModoCompra($event)" /> }
           @if (porValor()) {
@@ -217,7 +218,7 @@ export class MovimentacoesPage {
   }, () => this.consulta()); // "Mostrar mais" mantém a lista na tela enquanto busca o resto
 
   protected readonly erro = signal<string | null>(null);
-  protected readonly f = signal({ data: hojeISO(), categoria: 'COMPRA' as Categoria, ticker: '', quantidade: '', preco: '', valor: '', taxas: '', aliquota: '' });
+  protected readonly f = signal({ data: hojeISO(), instituicao: '', categoria: 'COMPRA' as Categoria, ticker: '', quantidade: '', preco: '', valor: '', taxas: '', aliquota: '' });
   protected readonly dica = computed(() => DICAS[this.f().categoria] ?? '');
 
   /* ---- compra por valor: o app calcula as cotas ---- */
@@ -259,7 +260,7 @@ export class MovimentacoesPage {
     this.erro.set(null);
     try {
       await this.api.criarMovimentacao({
-        data: f.data, categoria: f.categoria, ticker, quantidade: c ? c.quantidade : (n(f.quantidade) ?? 0),
+        data: f.data, categoria: f.categoria, ticker, instituicao: f.instituicao.trim(), quantidade: c ? c.quantidade : (n(f.quantidade) ?? 0),
         preco: c ? this.precoCompra() : n(f.preco), valor: c ? Math.round(c.quantidade * this.precoCompra()! * 100) / 100 : n(f.valor), taxas: n(f.taxas) ?? 0,
         ...(n(f.aliquota) !== null ? { aliquotaIr: n(f.aliquota)! / 100 } : {}),
       });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  criarIndiceCdi, PontoCota, rentabilidadeMensal, rentabilidadePorJanela, TabelaPrecos, variacaoAtivoPorJanela,
+  criarIndiceCdi, PontoCota, detalhesRentabilidadePorJanela, resultadoFinanceiroMensal, rentabilidadeMensal, rentabilidadePorJanela, TabelaPrecos, variacaoAtivoPorJanela,
 } from '../src/domain/laboratorio';
 
 const semCdi = criarIndiceCdi([], 100);
@@ -41,5 +41,28 @@ describe('rentabilidade por período', () => {
     expect(v[2]).toBeCloseTo(0.2); // 3 meses
     expect(v[3]).toBeNull(); // 6 meses: sem histórico
     expect(v[6]).toBeCloseTo(0.2); // desde o início do histórico
+  });
+});
+
+
+describe('dashboard patrimonial', () => {
+  const cotas: PontoCota[] = [
+    { data: '2026-11-30', cota: 100, valor: 1000, fluxo: 0 },
+    { data: '2026-12-01', cota: 105, valor: 2050, fluxo: 1000 },
+    { data: '2026-12-02', cota: 103, valor: 2010, fluxo: 0 },
+  ];
+  it('série parte do fechamento anterior e mede drawdown e retorno no mesmo intervalo', () => {
+    const d = detalhesRentabilidadePorJanela(cotas, semCdi, '2026-12-02').find(x => x.id === 'mes')!;
+    expect(d.pontos[0].carteira).toBe(0);
+    expect(d.pontos.at(-1)?.carteira).toBeCloseTo(0.03);
+    expect(d.metricas?.drawdownMaximo).toBeCloseTo(103 / 105 - 1);
+  });
+  it('resultado mensal desconta aportes e mantém resultados não realizados', () => {
+    const m = resultadoFinanceiroMensal(cotas, semCdi);
+    expect(m[0].parcial).toBe(true);
+    expect(m[1]).toEqual({ mes: '2026-12', resultado: 10, parcial: false });
+  });
+  it('não cria métricas para janela vazia', () => {
+    expect(detalhesRentabilidadePorJanela([], semCdi, '2026-12-02').every(d => d.metricas === null)).toBe(true);
   });
 });

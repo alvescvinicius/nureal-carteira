@@ -43,7 +43,7 @@ export class LoginPage {
     this.erro.set(null);
     try {
       await this.auth.entrar(this.usuario().trim(), this.senha());
-      const destino = this.voltar() && this.voltar().startsWith('/') && !this.voltar().startsWith('/login') ? this.voltar() : '/carteira';
+      const destino = this.voltar() && this.voltar().startsWith('/') && !this.voltar().startsWith('/login') ? this.voltar() : '/dashboard';
       await this.router.navigateByUrl(destino);
     } catch (e) {
       this.erro.set(msgErro(e));
