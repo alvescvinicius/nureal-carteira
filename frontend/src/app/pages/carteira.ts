@@ -1,3 +1,4 @@
+import { PainelRecolhivelComponent } from '../ui/painel-recolhivel.component';
 import { recurso } from '../core/atualizacao';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
@@ -36,7 +37,7 @@ function periodoInicial(): PeriodoId {
 
 @Component({
   selector: 'app-carteira',
-  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, RentabilidadeComponent, IconeComponent, AlocacaoComponent, EvolucaoPatrimonioComponent, ...FORMATOS],
+  imports: [PainelRecolhivelComponent, RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, RentabilidadeComponent, IconeComponent, AlocacaoComponent, EvolucaoPatrimonioComponent, ...FORMATOS],
   host: { '(document:click)': 'popAberto.set(null)', '(document:keydown.escape)': 'popAberto.set(null)' },
   template: `
     <header class="page-header cabecalho-tela so-desktop">
@@ -91,9 +92,9 @@ function periodoInicial(): PeriodoId {
         }
 
         <!-- 2. Desempenho: o único bloco que responde ao período -->
-        <section class="card desempenho">
+        <app-painel-recolhivel chave="carteira-desempenho" titulo="Desempenho"><ng-template><section class="desempenho">
           <header class="desempenho-topo">
-            <div><span class="secao-etiqueta">ACOMPANHAMENTO</span><h2>Desempenho</h2></div>
+
             <app-segmentos class="segmentos-compactos" rotulo="Período" [opcoes]="periodosCurtos" [valor]="periodo()" (valorChange)="trocarPeriodo($event)" />
           </header>
           @if (metricas(); as m) {
@@ -121,7 +122,7 @@ function periodoInicial(): PeriodoId {
               <app-evolucao-patrimonio [inicio]="r.periodo.inicio" [fim]="r.periodo.fim" [rotulo]="legendaPeriodo()" />
             }
           </details>
-        </section>
+        </section></ng-template></app-painel-recolhivel>
       </div>
 
       }
@@ -314,8 +315,8 @@ function periodoInicial(): PeriodoId {
 
       <!-- Meta anual fica depois das informações do dia e da carteira. -->
       @if (aba() === 'carteira') {
-      <section class="card meta-anual" aria-labelledby="titulo-meta-anual">
-        <div class="meta-cabecalho"><div><span class="meta-etiqueta">ACOMPANHAMENTO ANUAL</span><h2 id="titulo-meta-anual">Meta operacional · {{ anoAtual }}</h2></div><span class="meta-alvo">Meta líquida: 24%</span></div>
+      <app-painel-recolhivel chave="carteira-meta-anual" [titulo]="'Meta operacional · ' + anoAtual" padrao="recolhido"><ng-template><section class="meta-anual">
+        <div class="meta-cabecalho"><span class="meta-alvo">Meta líquida: 24%</span></div>
         <p class="suave pequeno">Resultado de preço de ações, FIIs, ETFs e BDRs. Proventos e rendimento de CDI ficam fora.</p>
         <div class="campo meta-base"><label for="base-meta">Capital de referência no início do ano (R$)</label><input id="base-meta" type="number" min="0" step="0.01" inputmode="decimal" [value]="baseMeta() ?? ''" #baseAnual (change)="salvarBaseMeta(baseAnual.value)" placeholder="Informe o capital inicial" /></div>
         <p class="pequeno suave">Informe o capital total usado como referência, inclusive o caixa. Aportes e retiradas não são ajustados automaticamente; revise a base e interprete a porcentagem com cautela se houver movimentações.</p>
@@ -337,7 +338,7 @@ function periodoInicial(): PeriodoId {
             </details>
           }
         }
-      </section>
+      </section></ng-template></app-painel-recolhivel>
       }
       }
 

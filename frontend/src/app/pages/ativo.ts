@@ -1,3 +1,4 @@
+import { PainelRecolhivelComponent } from '../ui/painel-recolhivel.component';
 import { recurso } from '../core/atualizacao';
 import { OCULTO_QTD, valoresOcultos } from '../core/privacidade';
 import { Component, computed, inject, input, signal } from '@angular/core';
@@ -15,7 +16,7 @@ import { CORES, GraficoComponent } from '../shared/grafico.component';
 
 @Component({
   selector: 'app-ativo',
-  imports: [RouterLink, GraficoComponent, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, ...FORMATOS],
+  imports: [PainelRecolhivelComponent, RouterLink, GraficoComponent, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, ...FORMATOS],
   template: `
     <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
     @if (res.value(); as d) {
@@ -40,16 +41,16 @@ import { CORES, GraficoComponent } from '../shared/grafico.component';
       </section>
       @if (d.avisos.length) { <button class="sinal" type="button" (click)="folha.set('avisos')">{{ d.avisos.length | plural: 'aviso' : 'avisos' }} sobre o histórico</button> }
 
-      <section class="card">
+      <app-painel-recolhivel chave="ativo-resultados" titulo="Resultados e proventos" padrao="recolhido"><ng-template>
         <dl class="pares">
           <div><dt>Lucro já realizado</dt><dd [class]="cls(d.posicao.lucroRealizado)">{{ d.posicao.lucroRealizado | brl: true }}</dd></div>
           <div><dt>Proventos recebidos</dt><dd>{{ d.posicao.proventos | brl }}</dd></div>
           @if (d.posicao.quantidade > 0) { <div><dt>Se vender tudo, após o IR</dt><dd [class]="cls(d.posicao.lucroLiquidoNaoRealizado)">{{ d.posicao.lucroLiquidoNaoRealizado | brl: true }}</dd></div> }
         </dl>
-      </section>
+      </ng-template></app-painel-recolhivel>
 
       @if (grafico(); as cfg) {
-        <section class="card"><h2>Preço médio e quantidade</h2><app-grafico [config]="cfg" [altura]="220" /></section>
+        <app-painel-recolhivel chave="ativo-grafico" titulo="Preço médio e quantidade" padrao="recolhido"><ng-template><app-grafico [config]="cfg" [altura]="220" /></ng-template></app-painel-recolhivel>
       }
 
       <section class="card">

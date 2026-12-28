@@ -1,3 +1,4 @@
+import { PainelRecolhivelComponent } from '../ui/painel-recolhivel.component';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -39,7 +40,7 @@ const diasAtras = (n: number) => {
  */
 @Component({
   selector: 'app-ordens',
-  imports: [RouterLink, SegmentosComponent, PaginacaoComponent, FolhaComponent, ...FORMATOS],
+  imports: [PainelRecolhivelComponent, RouterLink, SegmentosComponent, PaginacaoComponent, FolhaComponent, ...FORMATOS],
   template: `
     <header class="page-header so-desktop">
       <div><h1>Ordens</h1><p class="suave">O que as estratégias dos cenários decidiram. Você executa na corretora; o saldo real só muda com o extrato da B3.</p></div>
@@ -86,7 +87,6 @@ const diasAtras = (n: number) => {
 
     <section class="card">
       @if (aba() === 'proximo') {
-        <p class="pequeno suave topo-lista">Decididas no último fechamento, valem para o próximo pregão. Valores financeiros e percentuais são estimativas pela última cotação disponível@if (previaHora(); as h) { (prévia consultada às {{ h }}) }; o preço real depende da execução na corretora.</p>
         @if (sinaisBloqueados() > 0) { <p class="pequeno suave">{{ sinaisBloqueados() }} sinal(is) bloqueado(s) por valor mínimo, cotação indisponível ou posição real insuficiente.</p> }
       }
       @if (aba() === 'executadas' && executadas.isLoading() && !executadas.value()) {
@@ -167,6 +167,11 @@ const diasAtras = (n: number) => {
         </div>
       }
     </section>
+    @if (aba() === 'proximo') {
+      <app-painel-recolhivel chave="ordens-informacoes" titulo="Como interpretar as ordens" padrao="recolhido"><ng-template>
+        <p class="pequeno suave topo-lista">Decididas no último fechamento, valem para o próximo pregão. Valores financeiros e percentuais são estimativas pela última cotação disponível@if (previaHora(); as h) { (prévia consultada às {{ h }}) }; o preço real depende da execução na corretora.</p>
+      </ng-template></app-painel-recolhivel>
+    }
 
     }
 

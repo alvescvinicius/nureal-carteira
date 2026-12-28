@@ -1,5 +1,6 @@
 import { recurso } from '../core/atualizacao';
 import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { msgErro } from '../core/api.service';
 import { BacktestAnual, CenarioResumo, Estrategia, LAB, LaboratorioService, resumoParametros, ROTULO_EVIDENCIA, ROTULO_PAPEL_ESTRATEGIA, TipoEstrategia } from '../core/laboratorio';
@@ -13,10 +14,12 @@ import { ParametrosComponent } from '../shared/parametros.component';
 import { ExplicacaoComponent } from '../shared/explicacao.component';
 
 import { AcompanhamentoCenarioComponent } from '../shared/acompanhamento-cenario.component';
+import { PreferenciasPaineis } from '../core/preferencias-paineis';
+import { PainelRecolhivelComponent } from '../ui/painel-recolhivel.component';
 import { ExecucaoCardComponent } from '../features/carteira/execucao-card.component';
 @Component({
   selector: 'app-laboratorio',
-  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, ParametrosComponent, ExplicacaoComponent, ExecucaoCardComponent, AcompanhamentoCenarioComponent, ...FORMATOS],
+  imports: [NgTemplateOutlet, PainelRecolhivelComponent, RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, ParametrosComponent, ExplicacaoComponent, ExecucaoCardComponent, AcompanhamentoCenarioComponent, ...FORMATOS],
   template: `
     <header class="page-header so-desktop">
       <div><h1>Laboratório</h1><p class="suave">Carteiras virtuais com cotações reais. Nada aqui mexe na sua carteira.</p></div>
@@ -28,12 +31,6 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
       </div>
     </header>
 
-    <section class="card" aria-label="Acompanhamento operacional">
-      <header class="linha-dupla"><h2>Oportunidades</h2><a class="btn" routerLink="/ordens">Ver ordens e sinais</a></header>
-      <p class="pequeno suave">Sinais e operações simuladas dos cenários. A carteira real só muda com suas movimentações.</p>
-      <app-execucao-card />
-      <a routerLink="/comparador">Comparar cenários e estratégias</a>
-    </section>
     <div class="lab-navegacao">
       <app-segmentos rotulo="Mostrar" [opcoes]="visoes" [(valor)]="visao" />
       <button class="btn btn-primario lab-criar so-movel" type="button" (click)="visao() === 'cenarios' ? abrirCenario() : novaEstrategia()" [attr.aria-label]="visao() === 'cenarios' ? 'Criar cenário' : 'Criar estratégia'">＋ Criar</button>
@@ -45,20 +42,34 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
         @if (lista().length) {
           <app-segmentos [opcoes]="periodos" [(valor)]="periodo" />
           <div class="monitoramento-filtros">
-            <span class="pequeno suave">{{ statusCenarios() }}</span>
-            <label class="ordenar">Ordenar por <select aria-label="Ordenar cenários" [value]="ordenacao()" (change)="ordenacao.set($any($event.target).value)">
+            <label class="ordenar"><span>Ordenar</span> <select aria-label="Ordenar cenários" [value]="ordenacao()" (change)="ordenacao.set($any($event.target).value)">
               <option value="periodo">Rentabilidade no período</option>
               <option value="acompanhamento">Rentabilidade após criação/recálculo</option>
               <option value="resultado">Resultado financeiro no período</option>
               <option value="risco">Menor queda no período</option>
               <option value="nome">Nome</option>
               <option value="backtest">Backtest histórico</option>
-            </select></label>
+            </select></label><a class="pequeno" routerLink="/ordens">Ordens e sinais ›</a>
           </div>
-          <section class="cartoes">
+          <div class="lab-rolagem">
+          <section class="card lista-cenarios" aria-label="Lista de cenários">
+            <header class="lista-cenarios-topo">
+              <button class="lista-total" type="button" [attr.aria-expanded]="listaAberta()" aria-controls="lista-cenarios-itens" (click)="alternarLista()"><span><strong>{{ lista().length | plural: 'cenário' : 'cenários' }}</strong><small class="suave">{{ statusCenarios() }}</small></span><span aria-hidden="true">{{ listaAberta() ? '⌃' : '⌄' }}</span></button>
+              <button class="btn-link pequeno" type="button" [disabled]="!listaAberta()" (click)="recolherTodos()">Recolher todos</button>
+            </header>
+            <div id="lista-cenarios-itens" [hidden]="!listaAberta()">
+            @if (listaAberta()) {
             @for (c of lista(); track c.id) {
-              <article class="card cenario" [class.inativa]="c.arquivada">
-                <a class="linha-dupla titulo-cenario" [routerLink]="['/laboratorio', c.id]"><strong class="nome-cenario">{{ c.nome }}</strong><strong class="grande" [class]="cls(noPeriodo(c)?.rentabilidade)">{{ noPeriodo(c)?.rentabilidade | pct: true }}</strong></a>
+              <article class="cenario" [class.inativa]="c.arquivada">
+                <button class="linha-cenario" type="button" [attr.aria-expanded]="cenarioAberto(c.id)" [attr.aria-controls]="'cenario-detalhes-' + c.id" (click)="alternarCenario(c.id)">
+                  <span class="nome-cenario"><strong>{{ c.nome }}</strong><small class="suave">{{ c.patrimonio | brl }}</small></span>
+                  <span class="resultado-cenario"><strong [class]="cls(noPeriodo(c)?.rentabilidade)">{{ noPeriodo(c)?.rentabilidade | pct: true }}</strong><small [class]="cls(noPeriodo(c)?.resultado)">{{ noPeriodo(c)?.resultado | brl: true }}</small></span>
+                  <span class="seta-cenario" aria-hidden="true">{{ cenarioAberto(c.id) ? '⌃' : '⌄' }}</span>
+                  <span class="status-cenario" [class.pos]="statusDaLinha(c) === 'Em dia'" [class.atencao]="statusDaLinha(c) === 'A conferir'">{{ statusDaLinha(c) }}@if (c.monitoramento?.periodos?.[periodo()]; as a) { · {{ a.total | plural: 'registro automático' : 'registros automáticos' }} }@if (c.promovido && !c.arquivada) { · Envia sinais }</span>
+                </button>
+                <div class="cenario-detalhes" [id]="'cenario-detalhes-' + c.id" [hidden]="!cenarioAberto(c.id)">
+                @if (cenarioAberto(c.id)) {
+                <a class="abrir-cenario" [routerLink]="['/laboratorio', c.id]">Abrir cenário ›</a>
                 <nav class="atalhos-cenario" aria-label="Abrir função do cenário">
                   <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'operacoes']">Operações</a>
                   <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'resultados']">Resultados</a>
@@ -86,12 +97,19 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
                   } @else { <small>{{ backtests.error() ? 'não calculado' : 'calculando…' }}</small> }
                 </div>
 
+                }
+                </div>
               </article>
             } @empty { <div class="sem-nada">Nenhum cenário disponível.</div> }
-            <details class="lab-informacoes"><summary>Sobre os resultados</summary><p>Cenários são virtuais e não alteram a carteira real. As rentabilidades são brutas de imposto. O acompanhamento considera a carteira simulada registrada após sua criação ou último recálculo; não é uma operação real. O backtest histórico é uma simulação separada. Compare cenários com a mesma janela, capital e risco.</p></details>
+            }
+            </div>
           </section>
+          <ng-container *ngTemplateOutlet="oportunidades" />
+            <details class="lab-informacoes"><summary>Sobre os resultados</summary><p>Cenários são virtuais e não alteram a carteira real. As rentabilidades são brutas de imposto. O acompanhamento considera a carteira simulada registrada após sua criação ou último recálculo; não é uma operação real. O backtest histórico é uma simulação separada. Compare cenários com a mesma janela, capital e risco.</p></details>
+          </div>
         } @else {
           <section class="card sem-nada">Crie uma carteira virtual para testar estratégias sem mexer na sua.<br /><button class="btn btn-primario" type="button" (click)="abrirCenario()">Criar cenário</button></section>
+          <ng-container *ngTemplateOutlet="oportunidades" />
         }
       }
     } @else {
@@ -122,9 +140,20 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
           </section>
         }
       }
+      <ng-container *ngTemplateOutlet="oportunidades" />
       <details class="lab-informacoes"><summary>Sobre os resultados</summary><p>Cenários são virtuais e não alteram a carteira real. As rentabilidades são brutas de imposto. O acompanhamento considera a carteira simulada registrada após sua criação ou último recálculo; não é uma operação real. O backtest histórico é uma simulação separada. Compare cenários com a mesma janela, capital e risco.</p></details>
       </div>
     }
+
+    <ng-template #oportunidades>
+      <app-painel-recolhivel chave="laboratorio-oportunidades" titulo="Oportunidades" padrao="recolhido" class="oportunidades">
+        <ng-template>
+          <p class="pequeno suave">Sinais e operações simuladas dos cenários. A carteira real só muda com suas movimentações.</p>
+          <app-execucao-card />
+          <div class="acoes"><a class="btn" routerLink="/ordens">Ver ordens e sinais</a><a routerLink="/comparador">Comparar cenários e estratégias</a></div>
+        </ng-template>
+      </app-painel-recolhivel>
+    </ng-template>
 
     @if (folha() === 'cenario') {
       <app-folha titulo="Novo cenário" (fechar)="folha.set(null)">
@@ -238,24 +267,40 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
     :host { display:flex; flex-direction:column; min-width:0; }
     .filtros-estr { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 12px; }
     .filtros-estr .campo { flex: 1 1 220px; margin: 0; }
-    .execucao-lab { display: block; margin-top: 16px; }
     .promovido { color: var(--cor-positivo-texto); font-weight: 600; }
-    .cartoes { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+    .lab-rolagem { min-width:0; }
+    .card.lista-cenarios { padding:0; margin:0 0 10px; overflow:hidden; }
+    .lista-cenarios-topo { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; }
+    .lista-total { display:flex; align-items:center; gap:8px; text-align:left; flex:1; border:0; background:none; color:inherit; font:inherit; padding:0; cursor:pointer; }
+    .lista-total > span:first-child { display:flex; flex-direction:column; gap:2px; }
+    .lista-cenarios-topo small { font-size:11px; }
+    .lista-cenarios-topo button { white-space:nowrap; min-height:36px; }
+    .cenario { border-top:1px solid var(--cor-borda); }
+    .linha-cenario { width:100%; display:grid; grid-template-columns:minmax(0,1fr) auto 18px; align-items:center; gap:3px 8px; text-align:left; padding:9px 12px; background:transparent; border:0; color:var(--cor-texto); font:inherit; cursor:pointer; }
+    .linha-cenario:focus-visible { outline:2px solid var(--cor-acao-forte); outline-offset:-2px; }
+    .linha-cenario .nome-cenario,.resultado-cenario { display:flex; flex-direction:column; gap:2px; min-width:0; }
+    .linha-cenario .nome-cenario { font-size:14px; }
+    .linha-cenario small { font-size:12px; font-variant-numeric:tabular-nums; }
+    .resultado-cenario { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+    .resultado-cenario strong { font-size:17px; }
+    .seta-cenario { color:var(--cor-texto-suave); text-align:center; }
+    .status-cenario { grid-column:1 / -1; color:var(--cor-texto-suave); font-size:11px; }
+    .status-cenario.pos { color:var(--cor-positivo-texto); }
+    .status-cenario.atencao { color:var(--cor-alerta); }
+    .cenario-detalhes { padding:8px 12px 14px; border-top:1px dashed var(--cor-borda); }
+    .abrir-cenario { font-size:13px; }
+    .oportunidades { margin:10px 0; }
     .lab-lista-estrategias { min-width:0; }
     .cenario { display: block; margin: 0; color: inherit; text-decoration: none; font-weight: 400; }
-    .cenario:active { opacity: 0.7; }
+
     .cenario.inativa { opacity: 0.55; }
     .nome-cenario { font-size: 16px; white-space: normal; overflow-wrap:anywhere; }
     .nomes-ativas { margin-top:5px; overflow-wrap:anywhere; }
-    .grande { font-size: 20px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
     .cenario { position: relative; }
-    .titulo-cenario { display: flex; align-items: baseline; gap: 12px; color: inherit; text-decoration: none; }
     .atalhos-cenario { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 12px -4px -4px; padding: 4px; }
     .atalhos-cenario::-webkit-scrollbar { display: none; }
     .atalho-cenario { flex: 0 0 auto; min-height: 36px; padding: 8px 12px; border: 1px solid var(--cor-borda-forte); border-radius: 999px; background: var(--cor-superficie); color: var(--cor-texto); font-size: 12px; font-weight: 600; text-decoration: none; }
     .atalho-cenario:active { transform: scale(.97); }
-    .cenario.melhor { box-shadow: 0 0 0 2px var(--cor-positivo); }
-    .selo { position: absolute; top: -9px; right: 14px; padding: 1px 8px; border-radius: 999px; background: var(--cor-positivo); color: var(--cor-sobre-acao); font-size: 11px; font-weight: 600; }
     .bt { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--cor-borda); display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-variant-numeric: tabular-nums; }
     .bt > span { font-size: 12px; color: var(--cor-texto-suave); }
     .bt > b { font-size: 16px; }
@@ -267,14 +312,13 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
     .usos li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--cor-borda); }
     .monitoramento-filtros { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; margin:0 0 8px; }
     .ordenar { display:flex; flex-wrap:wrap; gap:6px; font-size:12px; color:var(--cor-texto-suave); align-items:center; }
-    .ordenar select { max-width:100%; min-width:0; font-size:12px; }
+    .ordenar select { max-width: min(200px, 52vw); min-width:0; font-size:12px; min-height:36px; padding:4px 8px; }
     app-acompanhamento-cenario { margin-top:10px; padding-top:10px; border-top:1px solid var(--cor-borda); }
     .cenario .faixa { margin-top: 12px; display: grid; grid-template-columns: auto auto auto; justify-content: space-between; gap: 12px; }
     @media (max-width: 600px) {
       :host{flex:1;min-height:0;overflow:hidden}
-      .cartoes,.lab-lista-estrategias{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:2px 3px 12px}
-      .cartoes { grid-template-columns:1fr;align-content:start;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch; }
-      .execucao-lab { display:none; }
+      .lab-rolagem,.lab-lista-estrategias{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:2px 3px 12px}
+
       .cenario .faixa { gap:6px; margin:8px 0 0; font-size:11px; }
       .cenario .atalhos-cenario { display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;overflow:visible;margin:6px -2px 0;padding:0; }
       .cenario .atalho-cenario { display:grid;place-items:center;min-width:0;min-height:40px;padding:5px 2px;font-size:9px;text-align:center; }
@@ -284,6 +328,19 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
 })
 export class LaboratorioPage {
   private readonly lab = inject(LaboratorioService);
+  private readonly preferencias = inject(PreferenciasPaineis);
+  protected listaAberta() { return this.preferencias.estado('laboratorio-lista', 'aberto') === 'aberto'; }
+  protected alternarLista() { this.preferencias.alternar('laboratorio-lista', 'aberto'); }
+  protected cenarioAberto(id: number) { return this.preferencias.estado('laboratorio-cenario-' + id) === 'aberto'; }
+  protected alternarCenario(id: number) { this.preferencias.alternar('laboratorio-cenario-' + id); }
+  protected recolherTodos() { for (const c of this.lista()) this.preferencias.definir('laboratorio-cenario-' + c.id, 'recolhido'); }
+  protected statusDaLinha(c: CenarioResumo) {
+    if (c.arquivada) return 'Arquivado';
+    const m = c.monitoramento;
+    if (!m) return 'Sem monitoramento';
+    if (!m.estrategiasAtivas) return 'Manual';
+    return m.situacao === 'em_dia' && !m.cotacoesAtrasadas.length ? 'Em dia' : 'A conferir';
+  }
   private readonly router = inject(Router);
   protected readonly cenarios = recurso<CenarioResumo[]>(() => `${LAB}/carteiras`);
   protected readonly estrategias = recurso<Estrategia[]>(() => `${LAB}/estrategias`);

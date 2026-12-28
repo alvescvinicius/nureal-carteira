@@ -1,3 +1,5 @@
+import { PreferenciasPaineis } from '../core/preferencias-paineis';
+import { PainelRecolhivelComponent } from '../ui/painel-recolhivel.component';
 import { Component, computed, inject, signal } from '@angular/core';
 import { ChartConfiguration } from 'chart.js';
 import { GRAFICO } from '../core/tema';
@@ -25,7 +27,7 @@ interface Evolucao { mensal: { mes: string; lucroRealizado: number; proventos: n
 
 @Component({
   selector: 'app-dashboard',
-  imports: [RouterLink, EstadoComponent, FolhaComponent, IconeComponent, SegmentosComponent, AlocacaoComponent, EvolucaoPatrimonioComponent, RentabilidadeComponent, GraficoComponent, ...FORMATOS],
+  imports: [PainelRecolhivelComponent, RouterLink, EstadoComponent, FolhaComponent, IconeComponent, SegmentosComponent, AlocacaoComponent, EvolucaoPatrimonioComponent, RentabilidadeComponent, GraficoComponent, ...FORMATOS],
   template: `
     <header class="page-header">
       <div><h1>Dashboard</h1><p class="suave">Patrimônio real · renda fixa e variável</p></div>
@@ -39,10 +41,12 @@ interface Evolucao { mensal: { mes: string; lucroRealizado: number; proventos: n
     @if (res.value(); as r) {
       <div class="widgets">
         @for (w of visiveis(); track w.id) {
+          <app-painel-recolhivel [chave]="'dashboard-' + w.id" [titulo]="rotulo(w.id)" [ocultacaoExterna]="true" (ocultar)="alternar(w.id)">
+          <ng-template>
           @switch (w.id) {
             @case ('patrimonio') {
               @if (foto(); as f) {
-                <section class="card widget patrimonio">
+                <section class="widget patrimonio">
                   <span class="suave">Patrimônio hoje</span>
                   <h2 class="saldo">{{ f.marketValue | brl }}</h2>
                   <div class="resumo-grid">
@@ -56,8 +60,8 @@ interface Evolucao { mensal: { mes: string; lucroRealizado: number; proventos: n
               }
             }
             @case ('resultado') {
-              <section class="card widget">
-                <h2>Resultado financeiro</h2>
+              <section class="widget">
+
                 <div class="resumo-grid">
                   @for (m of resultados(); track m.rotulo) {
                     <div><span class="suave">{{ m.rotulo }}</span><strong [class]="cls(m.dados?.pnl)">{{ m.dados?.pnl | brl: true }}</strong><small>Vendas: {{ m.dados?.realizedPnl | brl: true }}</small><small>Proventos: {{ m.dados?.dividends | brl }}</small>@if (m.dados?.missingHistory?.length) { <small class="aprox">Histórico parcial</small> }</div>
@@ -68,8 +72,8 @@ interface Evolucao { mensal: { mes: string; lucroRealizado: number; proventos: n
               </section>
             }
             @case ('benchmark') {
-              <section class="card widget">
-                <h2>Rentabilidade × CDI</h2>
+              <section class="widget">
+
                 <app-estado [carregando]="rent.isLoading() && !rent.value()" [erro]="rent.error()" />
                 @if (janela(); as j) {
                   <div class="resumo-grid"><div><span class="suave">Carteira · {{ j.rotulo }}</span><strong [class]="cls(j.rentabilidade)">{{ j.rentabilidade | pct: true }}</strong></div><div><span class="suave">CDI</span><strong>{{ rent.value()?.cdiDisponivelAte ? (j.cdi | pct) : '—' }}</strong></div><div><span class="suave">Diferença (p.p.)</span><strong [class]="cls(diferenca())">{{ diferenca() | pct: true }}</strong></div></div>
@@ -83,11 +87,11 @@ interface Evolucao { mensal: { mes: string; lucroRealizado: number; proventos: n
               </section>
             }
             @case ('alocacao') {
-              <section class="card widget"><app-alocacao [classes]="classes()" [vertical]="true" (escolher)="abrirClasse($event)" /><a routerLink="/carteira" [queryParams]="{aba: 'classes'}">Ver classes</a></section>
+              <section class="widget"><app-alocacao [classes]="classes()" [vertical]="true" (escolher)="abrirClasse($event)" /><a routerLink="/carteira" [queryParams]="{aba: 'classes'}">Ver classes</a></section>
             }
             @case ('posicoes') {
-              <section class="card widget">
-                <header class="linha-dupla"><h2>Posições hoje</h2><a routerLink="/carteira" [queryParams]="{aba: 'ativos', periodo: periodo()}">Ver todas</a></header>
+              <section class="widget">
+                <header class="linha-dupla"><a routerLink="/carteira" [queryParams]="{aba: 'ativos', periodo: periodo()}">Ver todas</a></header>
                 @for (g of grupos(); track g.id) {
                   <details class="grupo-posicoes" open>
                     <summary><span>{{ g.rotulo }} <small class="suave">{{ g.posicoes.length }} ativos</small></span><strong>{{ g.valor | brl }}</strong></summary>
@@ -100,10 +104,10 @@ interface Evolucao { mensal: { mes: string; lucroRealizado: number; proventos: n
               </section>
             }
             @case ('evolucao') {
-              <section class="card widget"><h2>Evolução patrimonial</h2><app-evolucao-patrimonio [inicio]="r.periodo.inicio" [fim]="r.periodo.fim" [rotulo]="r.periodo.rotulo" /></section>
+              <section class="widget"><app-evolucao-patrimonio [inicio]="r.periodo.inicio" [fim]="r.periodo.fim" [rotulo]="r.periodo.rotulo" /></section>
             }
             @case ('risco') {
-              <section class="card widget"><h2>Risco no período</h2>
+              <section class="widget">
                 @if (detalhe()?.metricas; as m) {
                   <div class="resumo-grid"><div><span class="suave">Volatilidade anualizada</span><strong>{{ m.volatilidadeAnual | pct }}</strong></div><div><span class="suave">Maior queda</span><strong [class]="cls(m.drawdownMaximo)">{{ m.drawdownMaximo | pct }}</strong></div><div><span class="suave">Retorno / risco</span><strong>{{ m.retornoRisco === null ? '—' : m.retornoRisco.toFixed(2) }}</strong></div></div>
                   <p class="pequeno suave">{{ m.inicio | dataBr }} a {{ m.fim | dataBr }} · {{ m.diasUteis }} dias de observação.</p>
@@ -114,8 +118,8 @@ interface Evolucao { mensal: { mes: string; lucroRealizado: number; proventos: n
               <section class="widget">@if (rent.value(); as dados) { <app-rentabilidade serie="real" [dados]="dados" /> } @else { <app-estado [carregando]="rent.isLoading()" [erro]="rent.error()" /> }</section>
             }
             @case ('realizado') {
-              <section class="card widget">
-                <header class="linha-dupla"><h2>Vendas e proventos</h2><app-segmentos rotulo="Agrupar por" [opcoes]="agrupamentos" [(valor)]="agrupamento" /></header>
+              <section class="widget">
+                <header class="linha-dupla"><app-segmentos rotulo="Agrupar por" [opcoes]="agrupamentos" [(valor)]="agrupamento" /></header>
                 <app-estado [carregando]="evolucao.isLoading() && !evolucao.value()" [erro]="evolucao.error()" />
                 <div class="tabela-wrap"><table class="tabela-grade"><thead><tr><th>Período</th><th class="num">Resultado de preço</th><th class="num">Lucro realizado</th><th class="num">Proventos</th></tr></thead><tbody>
                   @for (m of historicoFinanceiro(); track m.mes) { <tr><td>{{ m.mes }}@if (m.parcial) { * }</td><td class="num" [class]="cls(m.resultado)">{{ m.resultado | brl: true }}</td><td class="num" [class]="cls(m.lucroRealizado)">{{ m.lucroRealizado | brl: true }}</td><td class="num">{{ m.proventos | brl }}</td></tr> }
@@ -126,7 +130,7 @@ interface Evolucao { mensal: { mes: string; lucroRealizado: number; proventos: n
             }
             @case ('meta') {
               @if (foto(); as f) {
-                <section class="card widget"><h2>Meta patrimonial</h2>
+                <section class="widget">
                   <label class="campo"><span>Objetivo (R$)</span>@if (ocultos()) { <span>••••</span> } @else { <input type="number" min="0" step="1000" [value]="meta() ?? ''" #objetivo (change)="salvarMeta(objetivo.value)" placeholder="Definir valor" /> }</label>
                   @if (meta(); as m) {
                     <div class="linha-dupla"><strong>{{ (f.marketValue / m) | pct }}</strong><span>{{ m | brl }}</span></div>
@@ -137,6 +141,8 @@ interface Evolucao { mensal: { mes: string; lucroRealizado: number; proventos: n
               }
             }
           }
+          </ng-template>
+          </app-painel-recolhivel>
         } @empty { <section class="card"><p>Nenhum widget visível.</p><button class="btn" (click)="personalizar.set(true)">Personalizar Dashboard</button></section> }
       </div>
     }
@@ -156,6 +162,7 @@ interface Evolucao { mensal: { mes: string; lucroRealizado: number; proventos: n
   `,
   styles: `
     .widgets { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 14px; }
+    .widgets > app-painel-recolhivel { margin:0; }
     .widget { min-width: 0; margin: 0; }
     .widget h2 { margin: 0 0 12px; }
     .widget .saldo { font-size: clamp(28px, 5vw, 44px); margin: 6px 0 16px; font-variant-numeric: tabular-nums; }
@@ -180,6 +187,7 @@ interface Evolucao { mensal: { mes: string; lucroRealizado: number; proventos: n
 })
 export class DashboardPage {
   private readonly auth = inject(AuthService);
+  private readonly preferencias = inject(PreferenciasPaineis);
   private readonly router = inject(Router);
   private readonly api = inject(ApiService);
   private readonly tela = inject(TelaService);
@@ -254,8 +262,8 @@ export class DashboardPage {
   protected abrirClasse(tipo: TipoAtivo) { void this.router.navigate(['/carteira'], { queryParams: { aba: 'ativos', tipo, periodo: this.periodo() } }); }
   protected rotulo(id: WidgetId) { return WIDGETS.find(w => w.id === id)?.rotulo ?? id; }
   private salvar(w: Widget[]) { this.widgets.set(w); this.gravar('widgets', w); }
-  protected restaurar() { this.salvar(normalizarWidgets(null)); }
-  protected alternar(id: WidgetId) { this.salvar(this.widgets().map(w => w.id === id ? { ...w, visivel: !w.visivel } : w)); }
+  protected restaurar() { this.salvar(normalizarWidgets(null)); for (const w of WIDGETS) this.preferencias.definir("dashboard-" + w.id, "aberto"); }
+  protected alternar(id: WidgetId) { if (!this.widgets().find(w => w.id === id)?.visivel) this.preferencias.definir("dashboard-" + id, "aberto"); this.salvar(this.widgets().map(w => w.id === id ? { ...w, visivel: !w.visivel } : w)); }
   protected mover(id: WidgetId, d: number) { this.salvar(moverWidget(this.widgets(), id, d)); }
   protected async atualizar() {
     this.atualizando.set(true);

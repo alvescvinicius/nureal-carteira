@@ -1,3 +1,4 @@
+import { PainelRecolhivelComponent } from '../ui/painel-recolhivel.component';
 import { recurso } from '../core/atualizacao';
 import { Component, computed, DestroyRef, effect, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
@@ -28,7 +29,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
 
 @Component({
   selector: 'app-cenario',
-  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, GraficoComponent, RentabilidadeComponent, ParametrosComponent, BacktestComponent, FatiaComponent, EvolucaoAtivosComponent, PrecosOperacoesComponent, ListaGenericaComponent, AcompanhamentoCenarioComponent, ...FORMATOS],
+  imports: [PainelRecolhivelComponent, RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, GraficoComponent, RentabilidadeComponent, ParametrosComponent, BacktestComponent, FatiaComponent, EvolucaoAtivosComponent, PrecosOperacoesComponent, ListaGenericaComponent, AcompanhamentoCenarioComponent, ...FORMATOS],
   template: `
     <div class="lab-stage" [class.lab-stage-backtest]="modulo() === 'backtest'">
     <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
@@ -55,7 +56,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
       @if (modulo() === 'inicio') {
         <section class="cenario-overview" aria-label="Visão geral do cenário">
           <div class="cenario-overview-main">
-            <section class="cenario-performance" aria-label="Desempenho no período">
+            <app-painel-recolhivel [chave]="'cenario-desempenho-' + v.carteira.id" titulo="Desempenho no período"><ng-template><section class="cenario-performance" aria-label="Desempenho no período">
               <div class="cenario-performance-top"><div><span class="cenario-kicker">Cenário · {{ nomePeriodo[periodo()] }}</span>@if (noPeriodo(); as p) { <strong [class]="cls(p.rentabilidade)">{{ p.rentabilidade | pct: true }}</strong> } @else { <strong>—</strong> }</div><app-segmentos class="cenario-periodo" [opcoes]="periodosCenario" [(valor)]="periodo" /></div>
               @if (noPeriodo(); as p) {
                 <div class="cenario-performance-stats">
@@ -66,15 +67,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
               }
               <div class="cenario-grafico">@if (grafico(); as cfg) { <app-grafico [config]="cfg" [altura]="112" /> } @else { <span class="suave pequeno">Sem dados suficientes para o gráfico.</span> }</div>
               <div class="cenario-performance-foot"><span>{{ operacoesNoPeriodo().length }} {{ operacoesNoPeriodo().length === 1 ? 'operação' : 'operações' }}</span><span>{{ v.carteira.arquivada ? 'Arquivado' : v.carteira.promovido ? 'Envia sinais à carteira real' : 'Somente simulação' }}</span></div>
-            </section>
-            @if (v.monitoramento; as m) {
-              <section class="card cenario-monitoramento">
-                <div class="titulo-lista"><h2>Acompanhamento da estratégia</h2></div>
-                <app-acompanhamento-cenario [monitoramento]="m" [periodo]="periodo()" [compacto]="false" />
-                <button class="btn" type="button" (click)="verHistoricoAutomatico()">Ver todas as operações automáticas</button>
-                <button class="btn" type="button" (click)="abrirAba('rentabilidade')">Evolução mensal e anual</button>
-              </section>
-            }
+            </section></ng-template></app-painel-recolhivel>
             <button class="cenario-operacoes" type="button" (click)="abrirLista('operacoes')"><span class="cenario-operacoes-icon" aria-hidden="true">↗</span><span class="cenario-operacoes-text"><b>Operações</b><small>{{ operacoesNoPeriodo().length }} registros · {{ nomePeriodo[periodo()] }}</small></span><span class="cenario-operacoes-arrow" aria-hidden="true">›</span></button>
           </div>
           <section class="cenario-modulos" aria-label="Funções do cenário">
@@ -83,6 +76,14 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
             <button class="modulo-card modulo-backtest" type="button" (click)="abrirModulo('backtest')"><span class="modulo-icon" aria-hidden="true">⚗</span><span class="modulo-copy"><strong>Otimizador</strong><small>Configurar e executar busca</small></span><span class="modulo-open" aria-hidden="true">›</span></button>
             <button class="modulo-card modulo-resultados" type="button" (click)="abrirModulo('resumo')"><span class="modulo-icon" aria-hidden="true">▤</span><span class="modulo-copy"><strong>Resultados</strong><small>{{ v.resumo.patrimonio | brl }} · {{ avisos().length }} avisos</small></span><span class="modulo-open" aria-hidden="true">›</span></button>
           </section>
+            @if (v.monitoramento; as m) {
+              <app-painel-recolhivel [chave]="'cenario-monitoramento-' + v.carteira.id" titulo="Acompanhamento da estratégia" padrao="recolhido"><ng-template><section class="cenario-monitoramento">
+
+                <app-acompanhamento-cenario [monitoramento]="m" [periodo]="periodo()" [compacto]="false" />
+                <button class="btn" type="button" (click)="verHistoricoAutomatico()">Ver todas as operações automáticas</button>
+                <button class="btn" type="button" (click)="abrirAba('rentabilidade')">Evolução mensal e anual</button>
+              </section></ng-template></app-painel-recolhivel>
+            }
         </section>
       } @else {
       @if (modulo() !== 'backtest' && modulo() !== 'rentabilidade') { <app-segmentos [opcoes]="periodos" [(valor)]="periodo" /> }
