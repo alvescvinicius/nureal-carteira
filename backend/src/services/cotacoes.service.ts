@@ -1,3 +1,4 @@
+import { ehPregao, pregaoAnterior } from '../domain/pregao';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { env } from '../config/env';
@@ -539,13 +540,9 @@ async function historicoDe(f: Fonte, t: string, de: string | null, ate: string, 
 }
 
 const dia = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-/** Último pregão com fechamento já publicado (19h em São Paulo), sem contar feriados. */
+/** Último pregão com fechamento já publicado (19h em São Paulo). */
 function ultimoFechamento(hoje: string, agora = new Date()): string {
-  const { dow, minutos } = relogioSP(agora);
-  if (dow >= 1 && dow <= 5 && minutos >= FECHAMENTO_DISPONIVEL_MIN) return hoje;
-  let d = dia(hoje, -1);
-  while ([0, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay())) d = dia(d, -1);
-  return d;
+  return ehPregao(hoje) && relogioSP(agora).minutos >= FECHAMENTO_DISPONIVEL_MIN ? hoje : pregaoAnterior(hoje);
 }
 /** Fim da série que não veio porque o dia ainda não tem fechamento (feriado etc.): não insiste a cada tela. */
 const tentativaFim = new Map<string, number>();

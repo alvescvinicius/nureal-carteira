@@ -2,6 +2,7 @@ import type { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { pool } from '../db/pool';
 import { ConfigIR, CONFIG_IR_PADRAO } from '../domain/imposto';
 import { Ativo, Categoria, Movimentacao, TipoAtivo } from '../domain/types';
+import { ehPregao } from '../domain/pregao';
 import { hojeISO } from '../domain/util';
 
 /* ---------- Movimentações ---------- */
@@ -191,9 +192,14 @@ export async function salvarCotacao(ticker: string, preco: number, fonte = 'manu
   await salvarHistoricoCotacoes(ticker, [{ data, preco }], final ? fonte : 'cotacao');
 }
 
+/** Fontes aceitas em qualquer data: a série oficial (é ela que diz quando houve pregão) e o preço informado à mão. */
+const SEMPRE_VALEM = new Set(['b3', 'manual']);
+
 /** O fechamento oficial da B3 e o preço informado à mão não são trocados por preço de outra fonte. */
 export async function salvarHistoricoCotacoes(ticker: string, pontos: { data: string; preco: number }[], fonte = 'brapi') {
   const LOTE = 500;
+  // Em feriado e fim de semana as fontes repetem o último preço com a data do dia: não é fechamento de pregão nenhum
+  if (!SEMPRE_VALEM.has(fonte)) pontos = pontos.filter((p) => ehPregao(p.data));
   for (let i = 0; i < pontos.length; i += LOTE) {
     const parte = pontos.slice(i, i + LOTE);
     await pool.query(
@@ -215,13 +221,15 @@ export async function listarHistoricoCotacoes(tickers?: string[], desde = '1000-
   const mapa = new Map<string, { data: string; preco: number }[]>();
   const juntar = (rows: RowDataPacket[]) => {
     for (const r of rows) {
+      const data = String(r.data).slice(0, 10);
+      if (!SEMPRE_VALEM.has(String(r.fonte)) && !ehPregao(data)) continue; // gravado em feriado antes da regra acima
       const lista = mapa.get(r.ticker) ?? [];
-      lista.push({ data: String(r.data).slice(0, 10), preco: Number(r.preco) });
+      lista.push({ data, preco: Number(r.preco) });
       mapa.set(r.ticker, lista);
     }
   };
   if (!tickers) {
-    const [rows] = await pool.query<RowDataPacket[]>('SELECT ticker, data, preco FROM cotacoes_historico ORDER BY ticker, data');
+    const [rows] = await pool.query<RowDataPacket[]>('SELECT ticker, data, preco, fonte FROM cotacoes_historico ORDER BY ticker, data');
     juntar(rows);
     return mapa;
   }
@@ -229,7 +237,7 @@ export async function listarHistoricoCotacoes(tickers?: string[], desde = '1000-
   const LOTE = 200;
   for (let i = 0; i < lista.length; i += LOTE) {
     const [rows] = await pool.query<RowDataPacket[]>(
-      'SELECT ticker, data, preco FROM cotacoes_historico WHERE ticker IN (?) AND data >= ? ORDER BY ticker, data', [lista.slice(i, i + LOTE), desde],
+      'SELECT ticker, data, preco, fonte FROM cotacoes_historico WHERE ticker IN (?) AND data >= ? ORDER BY ticker, data', [lista.slice(i, i + LOTE), desde],
     );
     juntar(rows);
   }

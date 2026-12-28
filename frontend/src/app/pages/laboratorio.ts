@@ -1,7 +1,8 @@
 import { recurso } from '../core/atualizacao';
 import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs';
 import { msgErro } from '../core/api.service';
 import { BacktestAnual, CenarioResumo, Estrategia, LAB, LaboratorioService, resumoParametros, ROTULO_EVIDENCIA, ROTULO_PAPEL_ESTRATEGIA, TipoEstrategia } from '../core/laboratorio';
 import { NOME_PERIODO, Opcao, PERIODO_PADRAO, PERIODOS_TELA, PeriodoTela } from '../core/periodo';
@@ -15,61 +16,61 @@ import { ExplicacaoComponent } from '../shared/explicacao.component';
 
 import { AcompanhamentoCenarioComponent } from '../shared/acompanhamento-cenario.component';
 import { PreferenciasPaineis } from '../core/preferencias-paineis';
-import { PainelRecolhivelComponent } from '../ui/painel-recolhivel.component';
-import { ExecucaoCardComponent } from '../features/carteira/execucao-card.component';
+import { LabAbasComponent } from '../shared/lab-abas.component';
+import { IconeComponent } from '../ui/icone.component';
+import { SinaisService } from '../core/sinais';
+import { resumoExecucao } from '../core/ordens-dia';
 @Component({
   selector: 'app-laboratorio',
-  imports: [NgTemplateOutlet, PainelRecolhivelComponent, RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, ParametrosComponent, ExplicacaoComponent, ExecucaoCardComponent, AcompanhamentoCenarioComponent, ...FORMATOS],
+  imports: [LabAbasComponent, IconeComponent, RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, ParametrosComponent, ExplicacaoComponent, AcompanhamentoCenarioComponent, ...FORMATOS],
   template: `
     <header class="page-header so-desktop">
       <div><h1>Laboratório</h1><p class="suave">Carteiras virtuais com cotações reais. Nada aqui mexe na sua carteira.</p></div>
       <div class="acoes">
-        <a class="btn" routerLink="/comparador">Comparar</a>
         <button class="btn" type="button" (click)="atualizarTudo()" [disabled]="ocupado()">{{ ocupado() ? 'Atualizando…' : 'Atualizar' }}</button>
         @if (visao() === 'cenarios') { <button class="btn btn-primario" type="button" (click)="abrirCenario()">Novo cenário</button> }
         @else { <button class="btn btn-primario" type="button" (click)="novaEstrategia()">Nova estratégia</button> }
       </div>
     </header>
 
-    <div class="lab-navegacao">
-      <app-segmentos rotulo="Mostrar" [opcoes]="visoes" [(valor)]="visao" />
-      <button class="btn btn-primario lab-criar so-movel" type="button" (click)="visao() === 'cenarios' ? abrirCenario() : novaEstrategia()" [attr.aria-label]="visao() === 'cenarios' ? 'Criar cenário' : 'Criar estratégia'">＋ Criar</button>
-    </div>
+    <app-lab-abas [atual]="visao()" />
 
     @if (visao() === 'cenarios') {
       <app-estado [carregando]="cenarios.isLoading() && !cenarios.value()" [erro]="cenarios.error()" />
       @if (cenarios.value()) {
         @if (lista().length) {
           <app-segmentos [opcoes]="periodos" [(valor)]="periodo" />
-          <div class="monitoramento-filtros">
-            <label class="ordenar"><span>Ordenar</span> <select aria-label="Ordenar cenários" [value]="ordenacao()" (change)="ordenacao.set($any($event.target).value)">
-              <option value="periodo">Rentabilidade no período</option>
-              <option value="acompanhamento">Rentabilidade após criação/recálculo</option>
-              <option value="resultado">Resultado financeiro no período</option>
-              <option value="risco">Menor queda no período</option>
+          <a class="card faixa-ordens" routerLink="/ordens">
+            <span><b>{{ tituloOrdens() }}</b><small [class.ok]="execucao()?.ok" [class.atencao]="execucao() && !execucao()!.ok">{{ execucao()?.texto ?? 'Conferindo…' }}</small></span>
+            <svg appIcone="avancar"></svg>
+          </a>
+          <div class="titulo-lista"><h2>{{ lista().length | plural: 'cenário' : 'cenários' }}</h2>
+            <label class="ordenar"><select aria-label="Ordenar cenários" [value]="ordenacao()" (change)="ordenacao.set($any($event.target).value)">
+              <option value="periodo">Maior rentabilidade</option>
+              <option value="resultado">Maior resultado em R$</option>
+              <option value="risco">Menor queda</option>
+              <option value="acompanhamento">Melhor desde a criação</option>
+              <option value="backtest">Melhor backtest</option>
               <option value="nome">Nome</option>
-              <option value="backtest">Backtest histórico</option>
-            </select></label><a class="pequeno" routerLink="/ordens">Ordens e sinais ›</a>
+            </select></label>
           </div>
-          <div class="lab-rolagem">
           <section class="card lista-cenarios" aria-label="Lista de cenários">
-            <header class="lista-cenarios-topo">
-              <button class="lista-total" type="button" [attr.aria-expanded]="listaAberta()" aria-controls="lista-cenarios-itens" (click)="alternarLista()"><span><strong>{{ lista().length | plural: 'cenário' : 'cenários' }}</strong><small class="suave">{{ statusCenarios() }}</small></span><span aria-hidden="true">{{ listaAberta() ? '⌃' : '⌄' }}</span></button>
-              <button class="btn-link pequeno" type="button" [disabled]="!listaAberta()" (click)="recolherTodos()">Recolher todos</button>
-            </header>
-            <div id="lista-cenarios-itens" [hidden]="!listaAberta()">
-            @if (listaAberta()) {
             @for (c of lista(); track c.id) {
               <article class="cenario" [class.inativa]="c.arquivada">
-                <button class="linha-cenario" type="button" [attr.aria-expanded]="cenarioAberto(c.id)" [attr.aria-controls]="'cenario-detalhes-' + c.id" (click)="alternarCenario(c.id)">
-                  <span class="nome-cenario"><strong>{{ c.nome }}</strong><small class="suave">{{ c.patrimonio | brl }}</small></span>
-                  <span class="resultado-cenario"><strong [class]="cls(noPeriodo(c)?.rentabilidade)">{{ noPeriodo(c)?.rentabilidade | pct: true }}</strong><small [class]="cls(noPeriodo(c)?.resultado)">{{ noPeriodo(c)?.resultado | brl: true }}</small></span>
-                  <span class="seta-cenario" aria-hidden="true">{{ cenarioAberto(c.id) ? '⌃' : '⌄' }}</span>
-                  <span class="status-cenario" [class.pos]="statusDaLinha(c) === 'Em dia'" [class.atencao]="statusDaLinha(c) === 'A conferir'">{{ statusDaLinha(c) }}@if (c.monitoramento?.periodos?.[periodo()]; as a) { · {{ a.total | plural: 'registro automático' : 'registros automáticos' }} }@if (c.promovido && !c.arquivada) { · Envia sinais }</span>
-                </button>
+                <div class="linha-cenario">
+                  <a class="corpo-cenario" [routerLink]="['/laboratorio', c.id]">
+                    <strong class="nome-cenario">{{ c.nome }}</strong><strong class="num" [class]="cls(noPeriodo(c)?.rentabilidade)">{{ noPeriodo(c)?.rentabilidade | pct: true }}</strong>
+                    <small class="suave">{{ c.patrimonio | brl }} · CDI {{ noPeriodo(c)?.cdiPeriodo | pct }}</small><small class="num" [class]="cls(noPeriodo(c)?.resultado)">{{ noPeriodo(c)?.resultado | brl: true }}</small>
+                    <span class="selos">
+                      <span class="situacao" [class.pos]="statusDaLinha(c) === 'Em dia'" [class.atencao]="statusDaLinha(c) === 'A conferir'">{{ statusDaLinha(c) }}</span>
+                      @if (!c.arquivada && c.promovido) { <span class="badge badge-ok">Envia ordens</span> }
+                      @if (!c.arquivada && c.monitoramento?.pendentes; as n) { <span class="badge badge-aviso">{{ n | plural: 'ordem gerada' : 'ordens geradas' }}</span> }
+                    </span>
+                  </a>
+                  <button class="abrir-resumo" type="button" [attr.aria-expanded]="cenarioAberto(c.id)" [attr.aria-controls]="'cenario-detalhes-' + c.id" [attr.aria-label]="'Resumo de ' + c.nome" (click)="alternarCenario(c.id)"><svg [appIcone]="cenarioAberto(c.id) ? 'acima' : 'abaixo'"></svg></button>
+                </div>
                 <div class="cenario-detalhes" [id]="'cenario-detalhes-' + c.id" [hidden]="!cenarioAberto(c.id)">
                 @if (cenarioAberto(c.id)) {
-                <a class="abrir-cenario" [routerLink]="['/laboratorio', c.id]">Abrir cenário ›</a>
                 <nav class="atalhos-cenario" aria-label="Abrir função do cenário">
                   <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'operacoes']">Operações</a>
                   <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'resultados']">Resultados</a>
@@ -77,7 +78,7 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
                   <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'otimizador']">Otimizador</a>
                   <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'ativos']">Ativos</a>
                 </nav>
-                <div class="linha-dupla pequeno suave"><span>{{ c.arquivada ? 'Arquivado' : ativasDe(c).length ? (ativasDe(c).length | plural: 'estratégia' : 'estratégias') : 'Operado à mão' }}@if (c.promovido && !c.arquivada) { · <b class="promovido">Envia sinais à real</b> }</span><span><b [class]="cls(noPeriodo(c)?.resultado)">{{ noPeriodo(c)?.resultado | brl: true }}</b> {{ desdeQuando(c) }}</span></div>
+                <div class="linha-dupla pequeno suave"><span>{{ c.arquivada ? 'Arquivado' : ativasDe(c).length ? (ativasDe(c).length | plural: 'estratégia' : 'estratégias') : 'Operado à mão' }}</span><span><b [class]="cls(noPeriodo(c)?.resultado)">{{ noPeriodo(c)?.resultado | brl: true }}</b> {{ desdeQuando(c) }}</span></div>
                 @if (ativasDe(c).length) { <div class="pequeno suave nomes-ativas">{{ nomesAtivas(c) }}</div> }
                 <div class="faixa">
                   <div><span>Patrimônio</span><b>{{ c.patrimonio | brl }}</b></div>
@@ -101,15 +102,10 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
                 </div>
               </article>
             } @empty { <div class="sem-nada">Nenhum cenário disponível.</div> }
-            }
-            </div>
           </section>
-          <ng-container *ngTemplateOutlet="oportunidades" />
             <details class="lab-informacoes"><summary>Sobre os resultados</summary><p>Cenários são virtuais e não alteram a carteira real. As rentabilidades são brutas de imposto. O acompanhamento considera a carteira simulada registrada após sua criação ou último recálculo; não é uma operação real. O backtest histórico é uma simulação separada. Compare cenários com a mesma janela, capital e risco.</p></details>
-          </div>
         } @else {
           <section class="card sem-nada">Crie uma carteira virtual para testar estratégias sem mexer na sua.<br /><button class="btn btn-primario" type="button" (click)="abrirCenario()">Criar cenário</button></section>
-          <ng-container *ngTemplateOutlet="oportunidades" />
         }
       }
     } @else {
@@ -120,7 +116,6 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
             <input id="busca-estr" type="search" placeholder="Nome, código (E7) ou ativo" [value]="busca()" #bq (input)="buscarEstrategia(bq.value)" /></div>
           <app-segmentos rotulo="Mostrar" [opcoes]="filtrosStatus" [valor]="filtroStatus()" (valorChange)="filtrarStatus($any($event))" />
         </div>
-        <div class="controles-pagina"><span>{{ inicioEstrategias() }}–{{ fimEstrategias() }} de {{ estrategiasFiltradas().length }} estratégias</span><button class="btn btn-mini" type="button" [disabled]="paginaEstrategia() === 0" (click)="paginaEstrategia.update(p => p - 1)">‹</button><b>{{ paginaEstrategia() + 1 }} / {{ paginasEstrategias() }}</b><button class="btn btn-mini" type="button" [disabled]="paginaEstrategia() + 1 >= paginasEstrategias()" (click)="paginaEstrategia.update(p => p + 1)">›</button></div>
       }
       <div class="lab-lista-estrategias">
       @for (g of grupos(); track g.titulo) {
@@ -140,20 +135,9 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
           </section>
         }
       }
-      <ng-container *ngTemplateOutlet="oportunidades" />
       <details class="lab-informacoes"><summary>Sobre os resultados</summary><p>Cenários são virtuais e não alteram a carteira real. As rentabilidades são brutas de imposto. O acompanhamento considera a carteira simulada registrada após sua criação ou último recálculo; não é uma operação real. O backtest histórico é uma simulação separada. Compare cenários com a mesma janela, capital e risco.</p></details>
       </div>
     }
-
-    <ng-template #oportunidades>
-      <app-painel-recolhivel chave="laboratorio-oportunidades" titulo="Oportunidades" padrao="recolhido" class="oportunidades">
-        <ng-template>
-          <p class="pequeno suave">Sinais e operações simuladas dos cenários. A carteira real só muda com suas movimentações.</p>
-          <app-execucao-card />
-          <div class="acoes"><a class="btn" routerLink="/ordens">Ver ordens e sinais</a><a routerLink="/comparador">Comparar cenários e estratégias</a></div>
-        </ng-template>
-      </app-painel-recolhivel>
-    </ng-template>
 
     @if (folha() === 'cenario') {
       <app-folha titulo="Novo cenário" (fechar)="folha.set(null)">
@@ -257,46 +241,36 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
     }
   `,
   styles: `
-    .lab-navegacao { display: flex; flex: none; gap: 8px; align-items: stretch; margin-bottom: 12px; }
-    .lab-navegacao app-segmentos { flex: 1; min-width: 0; margin: 0; }
-    .lab-criar { flex: none; min-height: 44px; padding: 0 12px; white-space: nowrap; }
     .lab-informacoes { padding: 12px 4px; color: var(--cor-texto-medio); font-size: 13px; line-height: 1.5; }
     .lab-informacoes summary { cursor: pointer; color: var(--cor-acao-forte); font-weight: 600; }
     .lab-informacoes summary:focus-visible { outline: 2px solid var(--cor-acao-forte); outline-offset: 3px; }
     .lab-informacoes p { margin: 6px 0 0; }
-    :host { display:flex; flex-direction:column; min-width:0; }
+    :host { display:block; min-width:0; }
     .filtros-estr { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 12px; }
+    .filtros-estr app-segmentos { flex: 1 1 100%; }
     .filtros-estr .campo { flex: 1 1 220px; margin: 0; }
-    .promovido { color: var(--cor-positivo-texto); font-weight: 600; }
-    .lab-rolagem { min-width:0; }
+    .faixa-ordens { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 12px; color:inherit; text-decoration:none; }
+    .faixa-ordens span { display:grid; gap:3px; min-width:0; } .faixa-ordens b { font-size:15px; } .faixa-ordens small { font-size:12px; color:var(--cor-texto-suave); }
+    .faixa-ordens small.ok { color:var(--cor-positivo-texto); } .faixa-ordens small.atencao { color:var(--cor-alerta); }
+    .faixa-ordens svg, .abrir-resumo svg { width:20px; height:20px; flex:none; fill:none; stroke:var(--cor-texto-suave); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+    .titulo-lista h2 { font-size:15px; }
     .card.lista-cenarios { padding:0; margin:0 0 10px; overflow:hidden; }
-    .lista-cenarios-topo { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; }
-    .lista-total { display:flex; align-items:center; gap:8px; text-align:left; flex:1; border:0; background:none; color:inherit; font:inherit; padding:0; cursor:pointer; }
-    .lista-total > span:first-child { display:flex; flex-direction:column; gap:2px; }
-    .lista-cenarios-topo small { font-size:11px; }
-    .lista-cenarios-topo button { white-space:nowrap; min-height:36px; }
-    .cenario { border-top:1px solid var(--cor-borda); }
-    .linha-cenario { width:100%; display:grid; grid-template-columns:minmax(0,1fr) auto 18px; align-items:center; gap:3px 8px; text-align:left; padding:9px 12px; background:transparent; border:0; color:var(--cor-texto); font:inherit; cursor:pointer; }
-    .linha-cenario:focus-visible { outline:2px solid var(--cor-acao-forte); outline-offset:-2px; }
-    .linha-cenario .nome-cenario,.resultado-cenario { display:flex; flex-direction:column; gap:2px; min-width:0; }
-    .linha-cenario .nome-cenario { font-size:14px; }
-    .linha-cenario small { font-size:12px; font-variant-numeric:tabular-nums; }
-    .resultado-cenario { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
-    .resultado-cenario strong { font-size:17px; }
-    .seta-cenario { color:var(--cor-texto-suave); text-align:center; }
-    .status-cenario { grid-column:1 / -1; color:var(--cor-texto-suave); font-size:11px; }
-    .status-cenario.pos { color:var(--cor-positivo-texto); }
-    .status-cenario.atencao { color:var(--cor-alerta); }
+    .cenario + .cenario { border-top:1px solid var(--cor-borda); }
+    .cenario.inativa { opacity:.55; }
+    .linha-cenario { display:flex; align-items:stretch; }
+    .corpo-cenario { flex:1; min-width:0; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:3px 10px; padding:12px 0 12px 14px; color:inherit; font-weight:400; text-decoration:none; font-variant-numeric:tabular-nums; }
+    .corpo-cenario:active { opacity:.6; }
+    .corpo-cenario:focus-visible, .abrir-resumo:focus-visible { outline:2px solid var(--cor-acao-forte); outline-offset:-2px; }
+    .nome-cenario { font-size:15px; overflow-wrap:anywhere; }
+    .corpo-cenario .num { text-align:right; white-space:nowrap; } .corpo-cenario strong.num { font-size:16px; }
+    .corpo-cenario small { font-size:12px; }
+    .selos { grid-column:1 / -1; display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:3px; font-size:12px; }
+    .situacao { color:var(--cor-texto-suave); } .situacao.pos { color:var(--cor-positivo-texto); } .situacao.atencao { color:var(--cor-alerta); }
+    .abrir-resumo { display:grid; place-items:center; width:46px; flex:none; border:0; background:none; cursor:pointer; }
     .cenario-detalhes { padding:8px 12px 14px; border-top:1px dashed var(--cor-borda); }
-    .abrir-cenario { font-size:13px; }
-    .oportunidades { margin:10px 0; }
     .lab-lista-estrategias { min-width:0; }
-    .cenario { display: block; margin: 0; color: inherit; text-decoration: none; font-weight: 400; }
 
-    .cenario.inativa { opacity: 0.55; }
-    .nome-cenario { font-size: 16px; white-space: normal; overflow-wrap:anywhere; }
     .nomes-ativas { margin-top:5px; overflow-wrap:anywhere; }
-    .cenario { position: relative; }
     .atalhos-cenario { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 12px -4px -4px; padding: 4px; }
     .atalhos-cenario::-webkit-scrollbar { display: none; }
     .atalho-cenario { flex: 0 0 auto; min-height: 36px; padding: 8px 12px; border: 1px solid var(--cor-borda-forte); border-radius: 999px; background: var(--cor-superficie); color: var(--cor-texto); font-size: 12px; font-weight: 600; text-decoration: none; }
@@ -310,18 +284,14 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
     .nomes { font-size: 12px; }
     .usos { list-style: none; margin: 4px 0 12px; padding: 0; }
     .usos li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--cor-borda); }
-    .monitoramento-filtros { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; margin:0 0 8px; }
     .ordenar { display:flex; flex-wrap:wrap; gap:6px; font-size:12px; color:var(--cor-texto-suave); align-items:center; }
     .ordenar select { max-width: min(200px, 52vw); min-width:0; font-size:12px; min-height:36px; padding:4px 8px; }
     app-acompanhamento-cenario { margin-top:10px; padding-top:10px; border-top:1px solid var(--cor-borda); }
     .cenario .faixa { margin-top: 12px; display: grid; grid-template-columns: auto auto auto; justify-content: space-between; gap: 12px; }
     @media (max-width: 600px) {
-      :host{flex:1;min-height:0;overflow:hidden}
-      .lab-rolagem,.lab-lista-estrategias{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:2px 3px 12px}
-
       .cenario .faixa { gap:6px; margin:8px 0 0; font-size:11px; }
-      .cenario .atalhos-cenario { display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;overflow:visible;margin:6px -2px 0;padding:0; }
-      .cenario .atalho-cenario { display:grid;place-items:center;min-width:0;min-height:40px;padding:5px 2px;font-size:11px;text-align:center; }
+      .cenario .atalhos-cenario { display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;overflow:visible;margin:6px -2px 10px;padding:0; }
+      .cenario .atalho-cenario { display:grid;place-items:center;min-width:0;min-height:40px;padding:5px 2px;border-radius:10px;font-size:11px;text-align:center; }
       .cenario .bt { margin-top:7px;padding-top:7px; }
     }
     `,
@@ -329,11 +299,16 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
 export class LaboratorioPage {
   private readonly lab = inject(LaboratorioService);
   private readonly preferencias = inject(PreferenciasPaineis);
-  protected listaAberta() { return this.preferencias.estado('laboratorio-lista', 'aberto') === 'aberto'; }
-  protected alternarLista() { this.preferencias.alternar('laboratorio-lista', 'aberto'); }
+  private readonly sinais = inject(SinaisService);
+  protected readonly execucao = computed(() => { const d = this.sinais.dados(); return d?.cenarios && d.ultimoPregao ? resumoExecucao(d.cenarios, d.ultimoPregao) : null; });
+  protected readonly tituloOrdens = computed(() => {
+    const d = this.sinais.dados(), n = this.sinais.semDecisao();
+    if (!d) return 'Ordens do dia';
+    if (n) return n === 1 ? '1 ordem para decidir' : `${n} ordens para decidir`;
+    return d.confirmados.length ? 'Ordens do dia decididas' : 'Nenhuma ordem para decidir';
+  });
   protected cenarioAberto(id: number) { return this.preferencias.estado('laboratorio-cenario-' + id) === 'aberto'; }
   protected alternarCenario(id: number) { this.preferencias.alternar('laboratorio-cenario-' + id); }
-  protected recolherTodos() { for (const c of this.lista()) this.preferencias.definir('laboratorio-cenario-' + c.id, 'recolhido'); }
   protected statusDaLinha(c: CenarioResumo) {
     if (c.arquivada) return 'Arquivado';
     const m = c.monitoramento;
@@ -356,8 +331,8 @@ export class LaboratorioPage {
   protected readonly ocupado = signal(false);
   private readonly tela = inject(TelaService);
 
-  protected readonly visoes: Opcao<'cenarios' | 'estrategias'>[] = [{ id: 'cenarios', rotulo: 'Cenários' }, { id: 'estrategias', rotulo: 'Estratégias' }];
-  protected readonly visao = signal<'cenarios' | 'estrategias'>('cenarios');
+  /** Cenários ou Estratégias: fica na URL (?ver=estrategias), para o voltar do navegador funcionar. */
+  protected readonly visao = toSignal(inject(ActivatedRoute).queryParamMap.pipe(map((q): 'cenarios' | 'estrategias' => (q.get('ver') === 'estrategias' ? 'estrategias' : 'cenarios'))), { initialValue: 'cenarios' as const });
   protected readonly origens: Opcao<'ZERADA' | 'CLONE'>[] = [{ id: 'ZERADA', rotulo: 'Capital fictício' }, { id: 'CLONE', rotulo: 'Cópia da carteira' }];
   protected readonly folha = signal<'cenario' | 'estrategia' | null>(null);
 
@@ -393,12 +368,6 @@ export class LaboratorioPage {
     return `O mesmo backtest da aba Backtest do cenário, simulado de ${d(b.inicio)} a ${d(b.fim)}. "Parado" = a mesma partida sem estratégia.`;
   }
   protected readonly ordenacao = signal<'periodo' | 'acompanhamento' | 'resultado' | 'risco' | 'nome' | 'backtest'>('periodo');
-  protected readonly statusCenarios = computed(() => {
-    const todos = (this.cenarios.value() ?? []).filter((c) => !c.arquivada);
-    const ativos = todos.filter((c) => c.monitoramento?.estrategiasAtivas);
-    const emDia = ativos.filter((c) => c.monitoramento?.situacao === 'em_dia' && !c.monitoramento.cotacoesAtrasadas.length).length;
-    return `${ativos.length} automáticos · ${emDia} em dia · ${ativos.length - emDia} a conferir`;
-  });
   protected readonly lista = computed(() => {
     const l = (this.cenarios.value() ?? []).filter((c) => this.verArquivados() || !c.arquivada);
     const ordem = this.ordenacao();
@@ -491,12 +460,13 @@ export class LaboratorioPage {
   protected readonly tipoAtual = computed(() => this.tipoDe(this.ne().tipo));
 
   constructor() {
+    if (!this.sinais.dados()) this.sinais.conferir(10_000);
     const monitor = setInterval(() => { if (document.visibilityState === 'visible' && this.visao() === 'cenarios') this.cenarios.reload(); }, 2 * 60_000);
     inject(DestroyRef).onDestroy(() => clearInterval(monitor));
     this.tela.usar({
       atualizar: () => this.atualizarTudo(),
+      principal: () => this.visao() === 'cenarios' ? { rotulo: 'Cenário', fn: () => this.abrirCenario() } : { rotulo: 'Estratégia', fn: () => this.novaEstrategia() },
       atalhos: () => [
-        { rotulo: 'Comparar cenários', icone: 'comparar', fn: () => this.router.navigate(['/comparador']) },
         { rotulo: 'Atualizar cotações e estratégias', icone: 'atualizar', fn: () => this.atualizarTudo(), desabilitada: this.ocupado() },
       ],
       menu: () =>
@@ -518,10 +488,8 @@ export class LaboratorioPage {
   protected readonly busca = signal('');
   protected readonly filtrosStatus: Opcao<'todas' | 'ativas' | 'desativadas'>[] = [{ id: 'todas', rotulo: 'Todas' }, { id: 'ativas', rotulo: 'Ativas' }, { id: 'desativadas', rotulo: 'Desativadas' }];
   protected readonly filtroStatus = signal<'todas' | 'ativas' | 'desativadas'>('todas');
-  protected readonly paginaEstrategia = signal(0);
-  private readonly tamanhoEstrategia = 4;
-  protected buscarEstrategia(termo: string) { this.busca.set(termo); this.paginaEstrategia.set(0); }
-  protected filtrarStatus(status: 'todas' | 'ativas' | 'desativadas') { this.filtroStatus.set(status); this.paginaEstrategia.set(0); }
+  protected buscarEstrategia(termo: string) { this.busca.set(termo); }
+  protected filtrarStatus(status: 'todas' | 'ativas' | 'desativadas') { this.filtroStatus.set(status); }
   protected readonly estrategiasFiltradas = computed(() => {
     const termo = this.busca().trim().toLocaleLowerCase('pt-BR');
     const ordem: TipoEstrategia['papel'][] = ['COMPRA', 'VENDA', 'COMPRA_E_VENDA', 'GESTAO', 'APORTE'];
@@ -530,11 +498,8 @@ export class LaboratorioPage {
       && (this.filtroStatus() === 'todas' || (this.filtroStatus() === 'ativas' ? s.ativa !== false : s.ativa === false)))
       .sort((a, b) => ordem.indexOf(this.tipoDe(a.tipo)?.papel ?? 'GESTAO') - ordem.indexOf(this.tipoDe(b.tipo)?.papel ?? 'GESTAO') || a.nome.localeCompare(b.nome, 'pt-BR'));
   });
-  protected readonly paginasEstrategias = computed(() => Math.max(1, Math.ceil(this.estrategiasFiltradas().length / this.tamanhoEstrategia)));
-  protected readonly inicioEstrategias = computed(() => this.estrategiasFiltradas().length ? this.paginaEstrategia() * this.tamanhoEstrategia + 1 : 0);
-  protected readonly fimEstrategias = computed(() => Math.min((this.paginaEstrategia() + 1) * this.tamanhoEstrategia, this.estrategiasFiltradas().length));
   protected readonly grupos = computed(() => {
-    const itens = this.estrategiasFiltradas().slice(this.paginaEstrategia() * this.tamanhoEstrategia, (this.paginaEstrategia() + 1) * this.tamanhoEstrategia);
+    const itens = this.estrategiasFiltradas();
     const papeis: TipoEstrategia['papel'][] = ['COMPRA', 'VENDA', 'COMPRA_E_VENDA', 'GESTAO', 'APORTE'];
     if (!itens.length) return [{ titulo: 'Estratégias', itens }];
     return papeis.map(papel => ({ titulo: ROTULO_PAPEL_ESTRATEGIA[papel], itens: itens.filter(s => (this.tipoDe(s.tipo)?.papel ?? 'GESTAO') === papel) })).filter(g => g.itens.length);

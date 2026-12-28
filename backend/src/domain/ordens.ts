@@ -8,13 +8,17 @@ import { round2 } from './util';
 export const MINIMO_OPERACAO_PADRAO = 100;
 export const minimoOperacional = (configurado = 0) => Math.max(MINIMO_OPERACAO_PADRAO, configurado);
 
-/** O sinal real não pode liquidar uma posição virtual como se fosse a posição real. */
-export function ordemTemValor(tipo: 'COMPRA' | 'VENDA' | 'APORTE', quantidade: number, preco: number | null, quantidadeAtual: number, minimo: number): boolean {
-  if (tipo === 'APORTE') return true;
-  if (!(quantidade > 0) || preco === null || !(preco > 0)) return false;
-  if (tipo === 'VENDA' && quantidade > quantidadeAtual + 1e-6) return false;
-  return round2(quantidade * preco) >= minimo || (tipo === 'VENDA' && Math.abs(quantidade - quantidadeAtual) < 1e-6);
+export type Bloqueio = 'sem_cotacao' | 'posicao_insuficiente' | 'abaixo_do_minimo';
+
+/** Por que a ordem não serve para a carteira real (null = serve). O sinal não pode liquidar uma posição virtual como se fosse a real. */
+export function bloqueioDaOrdem(tipo: 'COMPRA' | 'VENDA' | 'APORTE', quantidade: number, preco: number | null, quantidadeAtual: number, minimo: number): Bloqueio | null {
+  if (tipo === 'APORTE') return null;
+  if (preco === null || !(preco > 0)) return 'sem_cotacao';
+  if (tipo === 'VENDA' && quantidade > quantidadeAtual + 1e-6) return 'posicao_insuficiente';
+  const zeraPosicao = tipo === 'VENDA' && Math.abs(quantidade - quantidadeAtual) < 1e-6;
+  return quantidade > 0 && (round2(quantidade * preco) >= minimo || zeraPosicao) ? null : 'abaixo_do_minimo';
 }
+export const ordemTemValor = (...a: Parameters<typeof bloqueioDaOrdem>): boolean => bloqueioDaOrdem(...a) === null;
 
 /** Venda indicativa com custo médio real e tributo isolado, sem compensações ou isenções. */
 export function estimarVenda(quantidade: number, preco: number, precoMedio: number, taxas: number, aliquota: number) {

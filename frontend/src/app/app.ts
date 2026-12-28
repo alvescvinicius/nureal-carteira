@@ -10,7 +10,7 @@ import { FolhaComponent } from './ui/folha.component';
 import { RecadoComponent } from './ui/recado.component';
 import { IconeComponent } from './ui/icone.component';
 import { API, StatusCotacoes } from './core/api.service';
-import { GRUPOS_MENU, ITENS_MENU, ondeEstou } from './shell/navegacao';
+import { atalhoDaRota, GRUPOS_MENU, ITENS_MENU, ondeEstou } from './shell/navegacao';
 import { PaletaComponent } from './shell/paleta.component';
 import { SinaisFaixaComponent } from './shared/sinais-faixa.component';
 import { SinaisService } from './core/sinais';
@@ -56,7 +56,7 @@ export class App {
   protected readonly grupos = GRUPOS_MENU;
   private readonly menu = ITENS_MENU;
   protected readonly atalhosBarra = ITENS_MENU.filter((i) => i.atalho);
-  protected readonly gruposMais = GRUPOS_MENU.map((g) => ({ ...g, itens: g.itens.filter((i) => !i.atalho) })).filter((g) => g.itens.length);
+  protected readonly gruposMais = GRUPOS_MENU.map((g) => ({ ...g, itens: g.itens.filter((i) => !i.atalho && !i.dentroDe) })).filter((g) => g.itens.length);
   /** Busca rápida (Ctrl+K). */
   protected readonly buscando = signal(false);
   protected readonly ehMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -123,7 +123,8 @@ export class App {
     if (/^\/carteira\/./.test(u)) return u.split('/')[2]?.toUpperCase() ?? 'Ativo';
     return this.menu.find((m) => u.startsWith(m.rota))?.rotulo ?? 'Nureal';
   });
-  protected readonly foraDosAtalhos = computed(() => !this.menu.some((m) => m.atalho && this.url().startsWith(m.rota)));
+  protected readonly atalhoAtual = computed(() => atalhoDaRota(this.url()));
+  protected readonly foraDosAtalhos = computed(() => this.atalhoAtual() === null);
   /** Destino de retorno das telas de detalhe, disponível no menu. */
   protected readonly voltarPara = computed(() => {
     if (this.tela.config().voltar) return null;

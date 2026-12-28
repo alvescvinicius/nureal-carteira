@@ -102,10 +102,10 @@ describe('ordens', () => {
     pregaoAberto: false,
     cotacoesDe: null,
     confirmados: [
-      { cenarioId: 1, cenario: 'Plano', estrategia: 'E1 Rebalanceio', tipo: 'COMPRA', ticker: 'IVVB11', quantidade: 3, valor: null, motivo: 'abaixo do alvo' },
-      { cenarioId: 1, cenario: 'Plano', estrategia: 'E1 Rebalanceio', tipo: 'APORTE', ticker: null, quantidade: 0, valor: 1000, motivo: '' },
+      { cenarioId: 1, cenario: 'Plano', estrategiaId: 1, estrategia: 'E1 Rebalanceio', tipo: 'COMPRA', ticker: 'IVVB11', quantidade: 3, valor: null, motivo: 'abaixo do alvo' },
+      { cenarioId: 1, cenario: 'Plano', estrategiaId: 1, estrategia: 'E1 Rebalanceio', tipo: 'APORTE', ticker: null, quantidade: 0, valor: 1000, motivo: '' },
     ],
-    previa: [{ cenarioId: 2, cenario: 'Teste', estrategia: 'E2 Momento', tipo: 'VENDA', ticker: 'NASD11', quantidade: 5, valor: null, motivo: 'queda' }],
+    previa: [{ cenarioId: 2, cenario: 'Teste', estrategiaId: 1, estrategia: 'E2 Momento', tipo: 'VENDA', ticker: 'NASD11', quantidade: 5, valor: null, motivo: 'queda' }],
   };
 
   it('monta a fila com confirmadas antes da prévia', () => {

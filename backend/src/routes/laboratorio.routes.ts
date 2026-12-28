@@ -85,6 +85,14 @@ laboratorioRoutes.get('/sinais', async (_req, res) => {
   res.json(await lab.previaSinais());
 });
 
+/** Registra (ou desfaz, com null) a decisão da pessoa sobre uma ordem da fila. Não envia nada à corretora. */
+laboratorioRoutes.put('/ordens/decisao', async (req, res) => {
+  res.json(await lab.decidirOrdem(validar(z.object({
+    cenarioId: id, estrategiaId: id, tipo: z.enum(['COMPRA', 'VENDA', 'APORTE']), ticker: z.string().max(80).nullable(),
+    quantidade: z.number().min(0), decisao: z.enum(['ACATADA', 'IGNORADA']).nullable(),
+  }), req.body)));
+});
+
 /** Estratégias que valem nos cenários promovidos (aba Regras ativas da tela Ordens). */
 laboratorioRoutes.get('/regras-ativas', async (_req, res) => {
   res.json(await lab.listarRegrasAtivas());

@@ -5,8 +5,11 @@ import { AtualizacaoService } from './atualizacao';
 import { fmtBRL } from './formatos';
 import { TelaService } from './tela.service';
 
+export type Decisao = 'ACATADA' | 'IGNORADA';
+
 export interface SinalEstrategia {
   cenarioId: number;
+  estrategiaId: number;
   cenario: string;
   estrategia: string;
   tipo: 'COMPRA' | 'VENDA' | 'APORTE';
@@ -24,6 +27,24 @@ export interface SinalEstrategia {
   percentualCarteira?: number | null;
   taxasEstimadas?: number;
   estimativaVenda?: { custo: number; lucro: number; ir: number; lucroLiquido: number; liquido: number; rentabilidade: number | null; rentabilidadeLiquida: number | null; aliquota: number };
+  /** O que a pessoa registrou sobre a ordem no pregão em que ela vale. */
+  decisao?: Decisao | null;
+}
+/** Ordem gerada que não entra na fila da carteira real. */
+export interface SinalForaDaFila extends SinalEstrategia {
+  previa: boolean;
+  causa: 'sem_cotacao' | 'posicao_insuficiente' | 'abaixo_do_minimo' | 'desempate';
+  preferida?: string;
+}
+export interface SituacaoCenarioOrdens {
+  id: number;
+  nome: string;
+  enviaOrdens: boolean;
+  estrategias: number;
+  processadoAte: string | null;
+  dataInicio: string;
+  situacao: 'em_dia' | 'aguardando' | 'atrasado';
+  ordensGeradas: number;
 }
 export interface Sinais {
   pregaoAberto: boolean;
@@ -36,6 +57,12 @@ export interface Sinais {
   /** Há pelo menos um cenário promovido (que manda ordens para a carteira real). Ausente em servidores antigos. */
   temCenarioPromovido?: boolean;
   sinaisBloqueados?: number;
+  foraDaFila?: SinalForaDaFila[];
+  /** Todo cenário com estratégia ativa: se rodou e se envia ordens. */
+  cenarios?: SituacaoCenarioOrdens[];
+  /** Pregão em que as confirmadas valem. */
+  pregao?: string;
+  ultimoPregao?: string;
 }
 
 const CHAVE_VISTOS = 'sinais-vistos';
@@ -82,15 +109,18 @@ export class SinaisService {
     this.faixaFechada.set(a);
   }
 
-  /** Selo do item Ordens na barra: confirmadas para o próximo pregão que a pessoa ainda não viu (a prévia não conta). */
-  readonly confirmadasNovas = computed(() => {
-    const d = this.dados();
-    return d && d.confirmados.length && this.pendentes() ? d.confirmados.length : 0;
-  });
+  /** Selo do Laboratório: ordens confirmadas que esperam a decisão da pessoa (a prévia não conta). */
+  readonly semDecisao = computed(() => (this.dados()?.confirmados ?? []).filter((s) => !s.decisao).length);
+
+  /** Reflete na hora a decisão já gravada, sem refazer a conferência inteira. */
+  marcarDecisao(s: SinalEstrategia, decisao: Decisao | null) {
+    this.dados.update((d) => d && { ...d, confirmados: d.confirmados.map((x) =>
+      x.cenarioId === s.cenarioId && x.estrategiaId === s.estrategiaId && x.tipo === s.tipo && x.ticker === s.ticker && x.quantidade === s.quantidade ? { ...x, decisao } : x) });
+  }
 
   constructor() {
     const dados = inject(AtualizacaoService);
-    setTimeout(() => this.conferir(), 3000);
+    setTimeout(() => this.conferir(10_000), 3000);
     setInterval(() => document.visibilityState === 'visible' && this.conferir(), 30 * 60_000);
     effect(() => {
       if (dados.versao() > 0) untracked(() => this.conferir(60_000));

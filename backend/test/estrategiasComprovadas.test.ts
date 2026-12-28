@@ -23,8 +23,8 @@ describe('dados de cotação', () => {
   });
   it('cotação de hoje entra como o ponto de hoje', () => {
     const hist = new Map([['BOVA11', [{ data: '2026-12-18', preco: 150 }]]]);
-    const r = juntarCotacaoAtual(hist, new Map([['BOVA11', { preco: 151, data: '2026-12-19' }]]), '2026-12-19', false, true);
-    expect(r.get('BOVA11')!.at(-1)).toEqual({ data: '2026-12-19', preco: 151 });
+    const r = juntarCotacaoAtual(hist, new Map([['BOVA11', { preco: 151, data: '2026-12-21' }]]), '2026-12-21', false, true);
+    expect(r.get('BOVA11')!.at(-1)).toEqual({ data: '2026-12-21', preco: 151 });
   });
   it('cotação manual mais nova que o histórico entra no dia em que foi gravada', () => {
     const hist = new Map([['XPTO3', [{ data: '2026-11-10', preco: 10 }]]]);

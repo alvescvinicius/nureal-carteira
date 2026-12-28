@@ -1,3 +1,4 @@
+import { ateComFechamento, ehPregao, pregaoAnterior, proximoPregao } from '../domain/pregao';
 import { pedirHistoricoB3Desde } from './b3Automatico.service';
 import type { PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { pool } from '../db/pool';
@@ -15,7 +16,7 @@ import {
 } from '../domain/laboratorio';
 import { RegistroRF, TituloRF } from '../domain/rendaFixa';
 import { movimentosReaisDepois, planoClone, prepararRendaFixa, RendaFixaManual, serieReal } from '../domain/serieReal';
-import { geraOrdens, ordensQueCaem, regrasAtivas, minimoOperacional, ordemTemValor, estimarVenda } from '../domain/ordens';
+import { geraOrdens, ordensQueCaem, regrasAtivas, minimoOperacional, bloqueioDaOrdem, Bloqueio, estimarVenda } from '../domain/ordens';
 import { hojeISO, round2 } from '../domain/util';
 import type { ConfigBacktest } from '../domain/backtest';
 import { carregarContexto } from './carteira.service';
@@ -1019,13 +1020,12 @@ export async function preencherCustoDosClones() {
  * Idempotente e seguro sob concorrência (trava a linha do cenário).
  */
 /**
- * Último pregão com fechamento definitivo: hoje a partir das 19h (horário local) em dia útil; senão, o dia útil anterior.
+ * Último pregão com fechamento definitivo: hoje a partir das 19h (horário local) se a B3 abriu; senão, o pregão anterior.
  * As estratégias decidem com o fechamento e executam no pregão seguinte, então só avançam até ele.
  */
 export function ultimoPregaoFechado(agora = new Date()): string {
   const hoje = hojeISO();
-  const dow = agora.getDay();
-  return dow !== 0 && dow !== 6 && agora.getHours() >= 19 ? hoje : diaUtilAnterior(hoje);
+  return ehPregao(hoje) && agora.getHours() >= 19 ? hoje : pregaoAnterior(hoje);
 }
 
 export async function executar(carteiraId: number, hoje = hojeISO()) {
@@ -1038,10 +1038,12 @@ export async function executar(carteiraId: number, hoje = hojeISO()) {
     const ops = await listarOps(carteiraId, c);
     // O pregão de hoje só é decidido com o fechamento oficial buscado depois do fechamento. Sem ele (brapi fora,
     // busca interrompida), espera a próxima checagem em vez de decidir com uma cotação do meio da tarde.
-    if (ate === hojeISO() && temFonte('historico')) {
+    if (temFonte('historico')) {
       const { livro } = reproduzir(ops, criarIndiceCdi([], 0));
       const usados = new Set([...lista.flatMap((e) => [...definicao(e.tipo).tickers(e.parametros), ...(e.ativosCompra ?? [])]), ...[...livro.posicoes].filter(([, p]) => p.quantidade > 0).map(([t]) => t)]);
-      if ([...usados].some((t) => !fechamentoConfirmado(t, ate) || precos.exato(t, ate) === null)) ate = diaUtilAnterior(ate);
+      if (ate === hojeISO() && [...usados].some((t) => !fechamentoConfirmado(t, ate) || precos.exato(t, ate) === null)) ate = pregaoAnterior(ate);
+      // Pregão anterior sem fechamento (fonte fora do ar): espera, em vez de passar por ele sem decidir nada
+      ate = ateComFechamento(ate, usados, (t, d) => precos.exato(t, d) !== null);
     }
     if (cv.processadoAte && cv.processadoAte >= ate) return { novas: 0, processadoAte: cv.processadoAte, diasProcessados: 0 };
     const r = executarEstrategias({
@@ -1084,6 +1086,16 @@ export interface SinalEstrategia {
   percentualCarteira: number | null;
   taxasEstimadas?: number;
   estimativaVenda?: ReturnType<typeof estimarVenda>;
+  /** O que a pessoa registrou sobre esta ordem no pregão em que ela vale. */
+  decisao?: Decisao | null;
+}
+export type Decisao = 'ACATADA' | 'IGNORADA';
+/** Ordem que a estratégia gerou mas não vai para a fila da carteira real, com o porquê. */
+export interface SinalForaDaFila extends SinalEstrategia {
+  previa: boolean;
+  causa: Bloqueio | 'desempate';
+  /** Desempate: a regra que ficou com a ordem do ativo. */
+  preferida?: string;
 }
 
 /**
@@ -1094,8 +1106,10 @@ export interface SinalEstrategia {
  */
 export async function previaSinais(agora = new Date()) {
   const hoje = hojeISO();
-  const dow = agora.getDay();
-  const pregaoAberto = dow !== 0 && dow !== 6 && ultimoPregaoFechado(agora) < hoje;
+  const ultimoPregao = ultimoPregaoFechado(agora);
+  const pregaoAberto = ehPregao(hoje) && ultimoPregao < hoje;
+  /** Pregão em que as ordens confirmadas valem: o de hoje até o fechamento; depois, o próximo. */
+  const pregao = pregaoAberto ? hoje : proximoPregao(hoje);
   const [precos, cdiObs, cotacoes] = await Promise.all([carregarPrecos(hoje, false), listarCdi(), repo.idadeCotacoes()]);
   const confirmados: SinalEstrategia[] = [];
   const previa: SinalEstrategia[] = [];
@@ -1109,12 +1123,21 @@ export async function previaSinais(agora = new Date()) {
   });
   const usados = new Set<string>();
   // Só os cenários promovidos mandam ordens para a carteira real; os outros seguem rodando no Laboratório
-  const promovidos = (await listarCarteiras()).filter(geraOrdens);
+  const todos = await listarCarteiras();
+  const promovidos = todos.filter(geraOrdens);
+  const emDia = (cv: CarteiraVirtual) => !!cv.processadoAte && cv.processadoAte >= ultimoPregao;
+  // Situação de cada cenário automático: sem ela, "nenhuma ordem" não diz se a regra não bateu ou se nem rodou
+  const cenarios = todos.filter((cv) => ativas(cv).length).map((cv) => ({
+    id: cv.id, nome: cv.nome, enviaOrdens: geraOrdens(cv), estrategias: ativas(cv).length, processadoAte: cv.processadoAte, dataInicio: cv.dataInicio,
+    // Começou depois do último pregão fechado: ainda não há fechamento para avaliar (não é atraso)
+    situacao: emDia(cv) ? 'em_dia' as const : cv.dataInicio > ultimoPregao ? 'aguardando' as const : 'atrasado' as const,
+    ordensGeradas: emDia(cv) ? ativas(cv).reduce((n, e) => n + (e.memoria?.pendentes?.length ?? 0), 0) : 0,
+  }));
   for (const cv of promovidos) {
     const lista = ativas(cv);
     if (!lista.length) continue;
     // Decididas no último fechamento já processado: valem para o próximo pregão
-    if (cv.processadoAte && cv.processadoAte >= ultimoPregaoFechado(agora)) {
+    if (emDia(cv)) {
       for (const e of lista) {
         const permitidos = e.ativosCompra === null ? null : new Set(e.ativosCompra.map((t) => t.toUpperCase()));
         for (const o of e.memoria?.pendentes ?? []) {
@@ -1156,7 +1179,8 @@ export async function previaSinais(agora = new Date()) {
   // Desempata regras que disputam o mesmo ativo pelo histórico de 12 meses da própria regra.
   // Os primeiros 8 meses escolhem; os 4 finais precisam confirmar o resultado. Sem amostra
   // suficiente nos dois períodos, não se inventa uma vencedora e os sinais permanecem visíveis.
-  const arbitrar = async (sinais: SinalEstrategia[]) => {
+  const foraDaFila: SinalForaDaFila[] = [];
+  const arbitrar = async (sinais: SinalEstrategia[], ehPrevia: boolean) => {
     if (!ctx) return sinais;
     const grupos = new Map<string, SinalEstrategia[]>();
     for (const s of sinais) if (s.ticker && s.tipo !== 'APORTE') grupos.set(s.ticker, [...(grupos.get(s.ticker) ?? []), s]);
@@ -1196,6 +1220,10 @@ export async function previaSinais(agora = new Date()) {
         vencedores.set(ticker, { ...s, motivo: `${s.motivo} · Desempate 12 meses: ${score.escolha >= 0 ? '+' : ''}${(score.escolha * 100).toFixed(1)}% na seleção e ${score.prova >= 0 ? '+' : ''}${(score.prova * 100).toFixed(1)}% na prova.` });
       }
     }
+    for (const s of sinais) {
+      const v = s.tipo === 'APORTE' ? undefined : vencedores.get(s.ticker ?? '');
+      if (v && (v.cenarioId !== s.cenarioId || v.estrategiaId !== s.estrategiaId)) foraDaFila.push({ ...s, previa: ehPrevia, causa: 'desempate', preferida: `${v.cenario} · ${v.estrategia}` });
+    }
     return sinais.filter((s) => !s.ticker || s.tipo === 'APORTE' || !grupos.has(s.ticker) || (grupos.get(s.ticker)!.length < 2) || vencedores.get(s.ticker)?.cenarioId === s.cenarioId && vencedores.get(s.ticker)?.estrategiaId === s.estrategiaId)
       .map((s) => vencedores.get(s.ticker ?? '')?.cenarioId === s.cenarioId && vencedores.get(s.ticker ?? '')?.estrategiaId === s.estrategiaId ? vencedores.get(s.ticker!)! : s);
   };
@@ -1222,9 +1250,53 @@ export async function previaSinais(agora = new Date()) {
       percentualCarteira: valorEstimado !== null && valorCarteiraInvestida > 0 ? valorEstimado / valorCarteiraInvestida : null,
     };
   };
-  const validos = (sinais: SinalEstrategia[]) => sinais.map(enriquecer).filter((s) => ordemTemValor(s.tipo, s.quantidade, s.precoReferencia, s.quantidadeAtual, minimoPorCenario.get(s.cenarioId) ?? minimoOperacional()));
-  const confirmadosValidos = validos(confirmados), previaValida = validos(previa);
-  return { pregaoAberto, cotacoesDe: horas[0] ?? null, confirmados: await arbitrar(confirmadosValidos), previa: await arbitrar(previaValida), temCenarioPromovido: promovidos.length > 0, sinaisBloqueados: confirmados.length + previa.length - confirmadosValidos.length - previaValida.length };
+  const validos = (sinais: SinalEstrategia[], ehPrevia: boolean) => sinais.map(enriquecer).filter((s) => {
+    const causa = bloqueioDaOrdem(s.tipo, s.quantidade, s.precoReferencia, s.quantidadeAtual, minimoPorCenario.get(s.cenarioId) ?? minimoOperacional());
+    if (causa) foraDaFila.push({ ...s, previa: ehPrevia, causa });
+    return !causa;
+  });
+  const confirmadosValidos = validos(confirmados, false), previaValida = validos(previa, true);
+  const sinaisBloqueados = foraDaFila.length;
+  const decisoes = await decisoesDesde(pregao);
+  const comDecisao = (s: SinalEstrategia): SinalEstrategia => {
+    const d = decisoes.get(chaveDecisao(s.cenarioId, s.estrategiaId, pregao, s.tipo, s.ticker));
+    return { ...s, decisao: d && Math.abs(d.quantidade - s.quantidade) < 1e-6 ? d.decisao : null };
+  };
+  const fila = (await arbitrar(confirmadosValidos, false)).map(comDecisao);
+  const filaPrevia = await arbitrar(previaValida, true);
+  return { pregaoAberto, cotacoesDe: horas[0] ?? null, confirmados: fila, previa: filaPrevia, temCenarioPromovido: promovidos.length > 0, sinaisBloqueados, foraDaFila, cenarios, pregao, ultimoPregao };
+}
+
+/* ---------- Decisão da pessoa sobre cada ordem ---------- */
+
+const chaveDecisao = (cenarioId: number, estrategiaId: number, pregao: string, tipo: string, ticker: string | null) => [cenarioId, estrategiaId, pregao, tipo, ticker ?? ''].join('|');
+
+async function decisoesDesde(desde: string): Promise<Map<string, { decisao: Decisao; quantidade: number }>> {
+  const [rows] = await pool.query<RowDataPacket[]>('SELECT * FROM ordens_decisoes WHERE pregao >= ?', [desde]);
+  return new Map(rows.map((r) => [
+    chaveDecisao(Number(r.carteira_id), Number(r.cenario_estrategia_id), dataStr(r.pregao)!, String(r.tipo), String(r.ticker)),
+    { decisao: r.decisao as Decisao, quantidade: Number(r.quantidade) },
+  ]));
+}
+
+/**
+ * Registra se a pessoa vai acatar ou ignorar uma ordem da fila (null desfaz). Só um registro: nada é enviado à corretora
+ * e nem a carteira real nem o cenário mudam. Quantidade e preço vêm da fila atual, não de quem chama.
+ */
+export async function decidirOrdem(p: { cenarioId: number; estrategiaId: number; tipo: SinalEstrategia['tipo']; ticker: string | null; quantidade: number; decisao: Decisao | null }) {
+  const { confirmados, pregao } = await previaSinais();
+  const o = confirmados.find((s) => s.cenarioId === p.cenarioId && s.estrategiaId === p.estrategiaId && s.tipo === p.tipo && (s.ticker ?? '') === (p.ticker ?? '') && Math.abs(s.quantidade - p.quantidade) < 1e-6);
+  if (!o) throw erro(409, 'Esta ordem mudou ou não está mais na fila. Atualize a tela.');
+  const chave = [p.cenarioId, p.estrategiaId, pregao, p.tipo, p.ticker ?? ''];
+  if (p.decisao === null) await pool.query('DELETE FROM ordens_decisoes WHERE carteira_id = ? AND cenario_estrategia_id = ? AND pregao = ? AND tipo = ? AND ticker = ?', chave);
+  else {
+    await pool.query(
+      `INSERT INTO ordens_decisoes (carteira_id, cenario_estrategia_id, pregao, tipo, ticker, quantidade, valor, preco_referencia, decisao) VALUES (?,?,?,?,?,?,?,?,?)
+       ON DUPLICATE KEY UPDATE quantidade = VALUES(quantidade), valor = VALUES(valor), preco_referencia = VALUES(preco_referencia), decisao = VALUES(decisao), decidido_em = NOW()`,
+      [...chave, o.quantidade, o.tipo === 'APORTE' ? o.valor : o.valorEstimado, o.precoReferencia, p.decisao],
+    );
+  }
+  return { pregao, decisao: p.decisao };
 }
 
 /** Regras (estratégias) que valem nos cenários promovidos: aba Regras ativas da tela Ordens. */
@@ -1247,7 +1319,7 @@ export async function ordensExecutadas(desde: string, limite = 500) {
   const estrategiaDe = (r: RowDataPacket) => (r.estrategia_id ? rotulo({ estrategiaId: Number(r.estrategia_id), nome: String(r.estrategia_nome) }) : 'Estratégia');
   const [[rows], [canc]] = await Promise.all([
     pool.query<RowDataPacket[]>(
-      `SELECT o.id, o.carteira_id, o.data, o.tipo, o.ticker, o.quantidade, o.preco, o.valor, o.taxas, o.motivo,
+      `SELECT o.id, o.carteira_id, o.cenario_estrategia_id, o.data, o.tipo, o.ticker, o.quantidade, o.preco, o.valor, o.taxas, o.motivo,
               cv.nome AS cenario, e.id AS estrategia_id, e.nome AS estrategia_nome
        FROM operacoes_virtuais o
        JOIN carteiras_virtuais cv ON cv.id = o.carteira_id AND cv.arquivada = 0 AND cv.promovido = 1
@@ -1275,7 +1347,9 @@ export async function ordensExecutadas(desde: string, limite = 500) {
     ),
   ]);
   type Tipo = 'APORTE' | 'RETIRADA' | 'COMPRA' | 'VENDA' | 'PROVENTO';
+  const decisoes = await decisoesDesde(desde);
   const executadas = rows.map((r) => ({
+    decisao: decisoes.get(chaveDecisao(Number(r.carteira_id), Number(r.cenario_estrategia_id), dataStr(r.data)!, String(r.tipo), r.ticker ? String(r.ticker) : null))?.decisao ?? null,
     id: Number(r.id),
     cenarioId: Number(r.carteira_id),
     cenario: String(r.cenario),
@@ -1291,6 +1365,7 @@ export async function ordensExecutadas(desde: string, limite = 500) {
     status: 'EXECUTADA' as const,
   }));
   const canceladas = canc.map((r) => ({
+    decisao: null,
     id: -Number(r.id), // não colide com o id das operações
     cenarioId: Number(r.carteira_id),
     cenario: String(r.cenario),

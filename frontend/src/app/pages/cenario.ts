@@ -108,7 +108,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
           } @else if (painelResultado() === 'posicoes') {
             <section class="card cenario-painel-unico">
               <div class="titulo-lista"><h2>Posições</h2><span class="pequeno suave">{{ posicoes().length }} ativos · {{ nomePeriodo[periodo()] }}</span></div>
-              <app-paginacao [total]="posicoes().length" [pagina]="paginaPosicoes()" [tamanho]="5" rotulo="ativos" (paginaChange)="paginaPosicoes.set($event)" />
+              <app-paginacao [total]="posicoes().length" [pagina]="paginaPosicoes()" [tamanho]="20" rotulo="ativos" (paginaChange)="paginaPosicoes.set($event)" />
               <ul class="lista">@for (p of posicoesPagina(); track p.ticker) { <li><button class="item" type="button" (click)="tickerAberto.set(p.ticker)"><span class="t">{{ p.ticker }}</span><span class="v">{{ p.valor | brl }}</span><span class="s">{{ p.peso | pct }} · {{ p.quantidade | qtd }} cotas</span><span class="x" [class]="cls(p.noPeriodo?.resultado)">{{ p.noPeriodo?.resultado | brl: true }} · {{ p.noPeriodo?.rentabilidade | pct: true }}</span></button></li> }</ul>
               <button class="cenario-ir-lista" type="button" (click)="abrirLista('ativos')">Configurar ativos <span>›</span></button>
             </section>
@@ -126,7 +126,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
             <section class="card cenario-painel-unico cenario-ativos-stage">
               <header class="cenario-ativos-topo"><div><h2>Ativos simulados</h2><span>{{ nomePeriodo[periodo()] }} · carteira do cenário</span></div><b>{{ posicoes().length }}</b></header>
               @if (noPeriodo(); as desempenho) { <div class="cenario-ativos-total"><span>Resultado do cenário</span><strong [class]="cls(desempenho.resultado)">{{ desempenho.resultado | brl: true }} · {{ desempenho.rentabilidade | pct: true }}</strong></div> }
-              <app-paginacao [total]="posicoes().length" [pagina]="paginaPosicoes()" [tamanho]="5" rotulo="ativos" (paginaChange)="paginaPosicoes.set($event)" />
+              <app-paginacao [total]="posicoes().length" [pagina]="paginaPosicoes()" [tamanho]="20" rotulo="ativos" (paginaChange)="paginaPosicoes.set($event)" />
               <ul class="lista cenario-ativos-lista">
                 @for (p of posicoesPagina(); track p.ticker) {
                   <li><button class="item cenario-ativo-item" type="button" (click)="tickerAberto.set(p.ticker)">
@@ -161,7 +161,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
                 @if (v.carteira.origem === 'CLONE') { <option value="CLONE" [selected]="filtroLivro() === 'CLONE'">Da carteira real</option> }
                 @for (e of v.estrategias; track e.id) { <option [value]="'e' + e.id" [selected]="filtroLivro() === 'e' + e.id">E{{ e.estrategiaId }} {{ e.nome }}</option> }
               </select></div>
-            <app-paginacao [total]="operacoesFiltradas().length" [pagina]="paginaOperacoes()" [tamanho]="4" rotulo="operações" (paginaChange)="paginaOperacoes.set($event)" />
+            <app-paginacao [total]="operacoesFiltradas().length" [pagina]="paginaOperacoes()" [tamanho]="20" rotulo="operações" (paginaChange)="paginaOperacoes.set($event)" />
             <ul class="lista cenario-itens-rolagem">
               @for (o of operacoesPagina(); track o.id) {
                 <li><button class="item" type="button" (click)="operacaoAberta.set(o.id); edOp.set(null)">
@@ -182,7 +182,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
               <h2>{{ ativas().length | plural: 'ativa' : 'ativas' }} <span class="pequeno suave">resultado {{ nomePeriodo[periodo()] }}</span></h2>
               <button class="btn btn-mini btn-primario so-desktop" type="button" (click)="abrirAdicionar()">Adicionar estratégia</button>
             </div>
-            <app-paginacao [total]="estrategias().length" [pagina]="paginaEstrategias()" [tamanho]="4" rotulo="estratégias" (paginaChange)="paginaEstrategias.set($event)" />
+            <app-paginacao [total]="estrategias().length" [pagina]="paginaEstrategias()" [tamanho]="20" rotulo="estratégias" (paginaChange)="paginaEstrategias.set($event)" />
             <ul class="lista quebra cenario-itens-rolagem">
               @for (e of estrategiasPagina(); track e.id) {
                 <li [class.inativa]="!e.ativa"><button class="item" type="button" (click)="abrirEstrategia(e)">
@@ -775,9 +775,9 @@ export class CenarioPage {
   protected readonly paginaOperacoes = signal(0);
   protected readonly paginaPosicoes = signal(0);
   protected readonly paginaEstrategias = signal(0);
-  protected readonly posicoesPagina = computed(() => this.posicoes().slice(this.paginaPosicoes() * 5, this.paginaPosicoes() * 5 + 5));
-  protected readonly operacoesPagina = computed(() => this.operacoesFiltradas().slice(this.paginaOperacoes() * 4, this.paginaOperacoes() * 4 + 4));
-  protected readonly estrategiasPagina = computed(() => this.estrategias().slice(this.paginaEstrategias() * 4, this.paginaEstrategias() * 4 + 4));
+  protected readonly posicoesPagina = computed(() => this.posicoes().slice(this.paginaPosicoes() * 20, this.paginaPosicoes() * 20 + 20));
+  protected readonly operacoesPagina = computed(() => this.operacoesFiltradas().slice(this.paginaOperacoes() * 20, this.paginaOperacoes() * 20 + 20));
+  protected readonly estrategiasPagina = computed(() => this.estrategias().slice(this.paginaEstrategias() * 20, this.paginaEstrategias() * 20 + 20));
   protected buscarLivro(termo: string) { this.buscaLivro.set(termo); this.paginaOperacoes.set(0); }
   protected filtrarLivro(valor: string) { this.filtroLivro.set(valor); this.paginaOperacoes.set(0); }
   private readonly colunasLivro: Coluna<OperacaoVirtual>[] = [

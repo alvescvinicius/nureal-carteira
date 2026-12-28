@@ -79,6 +79,7 @@ export interface OrderItem {
   scenarioName: string;
   strategyLabel: string;
   reason: string | null;
+  decision?: 'ACATADA' | 'IGNORADA' | null; // o que a pessoa decidiu
   date: ISODate | null; // executada/cancelada em; null enquanto pendente
   quantityHeld?: number;
   averagePrice?: BRL | null;

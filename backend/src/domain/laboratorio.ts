@@ -11,6 +11,7 @@
  *    O rendimento do caixa (CDI) conta: ele é o retorno do "RDB" do cenário.
  *  - Os resultados são brutos de IR, iguais para todas as carteiras.
  */
+import { ehPregao, pregaoAnterior } from './pregao';
 import { ObsCdi } from './cdi';
 import { round2, roundQ } from './util';
 
@@ -135,7 +136,9 @@ export function juntarCotacaoAtual(
     if (!(c.preco > 0)) continue;
     const l = hist.get(t) ?? [];
     if (preferirFechamento && (temFonteHistorico || l.some((x) => x.data === hoje))) continue;
-    const dia = c.data && /^\d{4}-\d{2}-\d{2}$/.test(c.data) && c.data < hoje ? c.data : hoje;
+    const gravada = c.data && /^\d{4}-\d{2}-\d{2}$/.test(c.data) && c.data < hoje ? c.data : hoje;
+    // Preço consultado em feriado ou fim de semana é o do último pregão: não pode virar um pregão que não existiu
+    const dia = ehPregao(gravada) ? gravada : pregaoAnterior(gravada);
     const ultima = l.reduce((m, x) => (x.data > m ? x.data : m), '');
     if (dia < hoje && ultima >= dia) continue; // o histórico já tem fechamento igual ou mais novo
     // a cotação atual é mais nova que qualquer "fechamento" desse dia gravado no meio do pregão

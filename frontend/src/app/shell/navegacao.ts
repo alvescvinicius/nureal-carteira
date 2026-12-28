@@ -6,6 +6,8 @@ export interface ItemMenu {
   icone: NomeIcone;
   /** Já está na barra inferior do celular (no menu "Mais" só aparece o resto). */
   atalho: boolean;
+  /** Área com abas próprias (Laboratório): esta tela é uma delas e não se repete no menu "Mais". */
+  dentroDe?: string;
   /** Palavras extras para a busca (Ctrl+K). */
   busca?: string;
 }
@@ -28,8 +30,8 @@ export const GRUPOS_MENU: GrupoMenu[] = [
     rotulo: 'Estratégias',
     itens: [
       { rota: '/laboratorio', rotulo: 'Laboratório', icone: 'laboratorio', atalho: true, busca: 'estratégias cenários backtest' },
-      { rota: '/ordens', rotulo: 'Ordens e sinais', icone: 'ordens', atalho: false, busca: 'oportunidades próximo pregão fila executadas estratégias' },
-      { rota: '/comparador', rotulo: 'Comparar cenários', icone: 'comparar', atalho: false, busca: 'comparar estratégias comparador cenários' },
+      { rota: '/ordens', rotulo: 'Ordens do dia', icone: 'ordens', atalho: false, dentroDe: '/laboratorio', busca: 'sinais acatar oportunidades próximo pregão fila executadas estratégias' },
+      { rota: '/comparador', rotulo: 'Comparar cenários', icone: 'comparar', atalho: false, dentroDe: '/laboratorio', busca: 'comparar estratégias comparador cenários' },
     ],
   },
   {
@@ -43,6 +45,12 @@ export const GRUPOS_MENU: GrupoMenu[] = [
 ];
 
 export const ITENS_MENU: ItemMenu[] = GRUPOS_MENU.flatMap((g) => g.itens);
+
+/** Atalho da barra inferior que representa a rota atual (Ordens e Comparar acendem o Laboratório). */
+export function atalhoDaRota(url: string): string | null {
+  const item = ondeEstou(url)?.item;
+  return item ? (item.atalho ? item.rota : item.dentroDe ?? null) : null;
+}
 
 /** Grupo e item da rota atual (para a trilha do topo). */
 export function ondeEstou(url: string): { grupo: GrupoMenu; item: ItemMenu } | null {

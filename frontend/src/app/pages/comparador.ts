@@ -1,3 +1,4 @@
+import { LabAbasComponent } from '../shared/lab-abas.component';
 import { recurso } from '../core/atualizacao';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -40,12 +41,13 @@ function lerPreferencias(): Partial<Preferencias> {
 
 @Component({
   selector: 'app-comparador',
-  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, GraficoComponent, ...FORMATOS],
+  imports: [LabAbasComponent, RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, GraficoComponent, ...FORMATOS],
   template: `
     <header class="page-header so-desktop">
       <div><h1>Comparador</h1><p class="suave">Sua carteira contra cenários, ativos da B3 e índices, a partir da mesma data.</p></div>
       <button class="btn btn-primario" type="button" (click)="folha.set('escolher')">Escolher o que comparar</button>
     </header>
+    <app-lab-abas atual="comparar" />
 
     <app-segmentos [opcoes]="periodos" [valor]="$any(periodo())" (valorChange)="escolherPeriodo($event)" />
     <app-segmentos class="secao-rapida" rotulo="Comparador" [opcoes]="visoes" [valor]="visao()" (valorChange)="mudarVisao($event)" />
@@ -61,9 +63,9 @@ function lerPreferencias(): Partial<Preferencias> {
       </section> }
       @if (visao() === 'series') { <section class="card">
         <h2>Rentabilidade desde {{ v.desde | dataBr }}</h2>
-        <app-paginacao [total]="ordenadas().length" [pagina]="paginaSeries()" [tamanho]="4" rotulo="séries" (paginaChange)="paginaSeries.set($event)" />
+        <app-paginacao [total]="ordenadas().length" [pagina]="paginaSeries()" [tamanho]="20" rotulo="séries" (paginaChange)="paginaSeries.set($event)" />
         <ul class="lista">
-          @for (s of ordenadas().slice(paginaSeries() * 4, (paginaSeries() + 1) * 4); track s.serie.id) {
+          @for (s of ordenadas().slice(paginaSeries() * 20, (paginaSeries() + 1) * 20); track s.serie.id) {
             <li><button class="item" type="button" (click)="idDetalhe.set(s.serie.id)">
               <span class="t"><i class="ponto" [style.background]="cor(s.i)"></i>{{ s.serie.nome }}</span><span class="v" [class]="cls(s.serie.metricas?.rentabilidade)">{{ s.serie.metricas?.rentabilidade | pct: true }}</span>
               @if (s.serie.metricas; as m) {
@@ -81,11 +83,11 @@ function lerPreferencias(): Partial<Preferencias> {
           @for (o of ordens; track o.id) { <option [value]="o.id" [selected]="ordem() === o.id">{{ o.rotulo }}</option> }
         </select></div>
       <app-estado [carregando]="rank.isLoading() && !rank.value()" [erro]="rank.error()" />
-      <app-paginacao [total]="linhasRanking().length" [pagina]="paginaRanking()" [tamanho]="4" rotulo="cenários" (paginaChange)="paginaRanking.set($event)" />
+      <app-paginacao [total]="linhasRanking().length" [pagina]="paginaRanking()" [tamanho]="20" rotulo="cenários" (paginaChange)="paginaRanking.set($event)" />
       <ol class="lista">
-        @for (l of linhasRanking().slice(paginaRanking() * 4, (paginaRanking() + 1) * 4); track l.id; let i = $index) {
+        @for (l of linhasRanking().slice(paginaRanking() * 20, (paginaRanking() + 1) * 20); track l.id; let i = $index) {
           <li><a class="item" [routerLink]="l.id === 'real' ? ['/carteira'] : ['/laboratorio', l.id]">
-            <span class="t">{{ paginaRanking() * 4 + i + 1 }}. {{ l.nome }}</span>
+            <span class="t">{{ paginaRanking() * 20 + i + 1 }}. {{ l.nome }}</span>
             <span class="v" [class]="ordem() === 'rentabilidade' ? cls(l.metricas?.rentabilidade) : ''">
               @switch (ordem()) {
                 @case ('rentabilidade') { {{ l.metricas?.rentabilidade | pct: true }} } @case ('drawdownMaximo') { {{ l.metricas?.drawdownMaximo | pct }} }
@@ -109,7 +111,7 @@ function lerPreferencias(): Partial<Preferencias> {
             <li><label class="item marcar"><span class="t">{{ c.nome }}</span><input type="checkbox" [checked]="carteirasSel().has('' + c.id)" (change)="alternarCarteira('' + c.id)" /></label></li>
           }
         </ul>
-        <app-paginacao [total]="cenariosEscolha().length" [pagina]="paginaEscolha()" [tamanho]="4" rotulo="cenários" (paginaChange)="paginaEscolha.set($event)" />
+        <app-paginacao [total]="cenariosEscolha().length" [pagina]="paginaEscolha()" [tamanho]="20" rotulo="cenários" (paginaChange)="paginaEscolha.set($event)" />
         } @else {
         <div class="campo" style="margin-top: 14px"><label for="cmp-ativo">Ativos e índices da B3</label>
           <div class="linha-campo"><input id="cmp-ativo" type="text" list="cmp-sugestoes" placeholder="ex.: BOVA11" autocapitalize="characters" autocomplete="off" style="text-transform: uppercase" #novo (keydown.enter)="adicionarAtivo(novo.value); novo.value = ''" />
@@ -171,7 +173,7 @@ export class ComparadorPage {
     const termo = this.buscaCenarioEscolha().trim().toLocaleLowerCase('pt-BR');
     return this.cenariosAtivos().filter((c) => !termo || c.nome.toLocaleLowerCase('pt-BR').includes(termo));
   });
-  protected readonly cenariosEscolhaPagina = computed(() => this.cenariosEscolha().slice(this.paginaEscolha() * 4, this.paginaEscolha() * 4 + 4));
+  protected readonly cenariosEscolhaPagina = computed(() => this.cenariosEscolha().slice(this.paginaEscolha() * 20, this.paginaEscolha() * 20 + 20));
   protected mudarFonte(fonte: 'carteiras' | 'ativos') { this.fonteEscolha.set(fonte); this.paginaEscolha.set(0); }
   protected buscarCenarioEscolha(termo: string) { this.buscaCenarioEscolha.set(termo); this.paginaEscolha.set(0); }
   protected readonly visoes: Opcao<'grafico' | 'series' | 'ranking'>[] = [
@@ -226,6 +228,7 @@ export class ComparadorPage {
 
   constructor() {
     this.tela.usar({
+      titulo: () => 'Laboratório',
       atalhos: () => [{ rotulo: 'Escolher o que comparar', icone: 'ajustes', fn: () => this.folha.set('escolher') }],
       menu: () => [{ rotulo: 'Como ler os números', fn: () => this.folha.set('numeros') }],
     });

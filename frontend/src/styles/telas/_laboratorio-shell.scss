@@ -1,30 +1,7 @@
-/* Workspace do Laboratório: barras globais fixas, conteúdo em viewport e rolagem só nas regiões de coleção. */
+/* Telas do Laboratório no celular. */
 @media (max-width: 600px) {
-  .conteudo:has(app-laboratorio),
-  .conteudo:has(app-cenario),
-  .conteudo:has(app-cenario):has(.backtest-page:not([hidden])) {
-    display: flex;
-    flex-direction: column;
-    height: calc(100dvh - 56px - env(safe-area-inset-top) - var(--barra-inferior) - env(safe-area-inset-bottom));
-    min-height: 0;
-    box-sizing: border-box;
-    overflow: hidden;
-    padding: 8px 12px 6px;
-  }
-
-  .conteudo:has(app-laboratorio) > app-laboratorio,
-  .conteudo:has(app-cenario) > app-cenario {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-height: 0;
-    overflow: hidden;
-  }
-
-  .conteudo:has(app-laboratorio) > app-sinais-faixa,
-  .conteudo:has(app-cenario) > app-sinais-faixa {
-    flex: none;
-  }
+  /* Só o otimizador (backtest) é uma área de trabalho de altura fixa; as outras telas rolam com a página. */
+  .conteudo:has(.backtest-page:not([hidden])) > app-cenario { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow: hidden; }
 
   .lab-stage {
     display: flex;
@@ -86,5 +63,4 @@
 
 @media (min-width: 601px) {
   .lab-stage { min-width: 0; }
-  .cenario-lista-stage > .cenario-itens-rolagem { max-height: min(58vh, 680px); overflow-y: auto; }
 }

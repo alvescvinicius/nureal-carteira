@@ -132,4 +132,6 @@ export interface OrdemExecutada {
   motivo: string | null;
   /** Ausente em respostas antigas = EXECUTADA. */
   status?: 'EXECUTADA' | 'CANCELADA';
+  /** O que a pessoa registrou quando a ordem estava na fila. */
+  decisao?: 'ACATADA' | 'IGNORADA' | null;
 }

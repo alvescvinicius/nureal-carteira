@@ -121,6 +121,7 @@ export function historicoDeOrdens(l: OrdemExecutada[]): OrderItem[] {
       scenarioName: o.cenario,
       strategyLabel: o.estrategia,
       reason: o.motivo,
+      decision: o.decisao ?? null,
       date: o.data,
     }));
 }
