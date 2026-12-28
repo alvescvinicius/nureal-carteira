@@ -175,6 +175,27 @@ export interface EstrategiaNoCenario extends EstrategiaDoCenario {
   parte?: ParteFatia | null;
 }
 
+export interface AtividadeCenario {
+  total: number; compras: number; vendas: number; aportes: number;
+}
+
+export interface MonitoramentoCenario {
+  situacao: 'em_dia' | 'atrasado' | 'aguardando' | 'sem_estrategia' | 'arquivado';
+  estrategiasAtivas: number;
+  ultimoPregao: string;
+  processadoAte: string | null;
+  ultimaExecucaoEm: string | null;
+  historicoRecalculadoEm: string | null;
+  criadoEm: string;
+  cotacoesAtrasadas: { ticker: string; ultima: string | null }[];
+  erro: string | null;
+  pendentes: number;
+  periodos: Record<string, AtividadeCenario>;
+  desempenho: Record<string, { metricas: Metricas | null; cobreJanela: boolean }>;
+  recentes: { id?: number; data: string; tipo: TipoOpVirtual; ticker: string | null; quantidade: number; valor: number; motivo: string | null; estrategia: string }[];
+  acompanhamento: { desde: string; operacoes: AtividadeCenario; metricas: Metricas | null };
+}
+
 export interface CenarioResumo {
   id: number;
   nome: string;
@@ -188,6 +209,10 @@ export interface CenarioResumo {
   /** Valor mínimo (R$) de cada compra ou venda parcial das estratégias do cenário. */
   valorMinimoOperacao?: number;
   processadoAte: string | null;
+  criadoEm?: string;
+  ultimaExecucaoEm?: string | null;
+  historicoRecalculadoEm?: string | null;
+  monitoramento?: MonitoramentoCenario;
   arquivada: boolean;
   /** Promovido: as estratégias ativas mandam ordens para a carteira real (tela Ordens). */
   promovido?: boolean;
@@ -235,8 +260,9 @@ export interface PosicaoVirtual {
 }
 
 export interface DetalheCenario {
+  monitoramento?: MonitoramentoCenario;
   evolucaoAtivos: EvolucaoAtivos;
-  carteira: Omit<CenarioResumo, 'patrimonio' | 'caixa' | 'operacoes' | 'pendentes' | 'metricas' | 'estrategias'>;
+  carteira: Omit<CenarioResumo, 'patrimonio' | 'caixa' | 'operacoes' | 'pendentes' | 'metricas' | 'estrategias' | 'monitoramento'>;
   estrategias: EstrategiaNoCenario[];
   /** Parte que não é de nenhuma fatia (só quando o cenário tem fatias). */
   parteLivre?: ParteFatia | null;

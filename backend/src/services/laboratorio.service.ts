@@ -2,6 +2,7 @@ import { pedirHistoricoB3Desde } from './b3Automatico.service';
 import type { PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { pool } from '../db/pool';
 import { calcularCarteira } from '../domain/carteira';
+import { acompanharCenario } from '../domain/acompanhamentoCenario';
 import type { Movimentacao } from '../domain/types';
 import { ObsCdi } from '../domain/cdi';
 import { ConfigFatia, Fatia, LIVRE, reproduzirFatiado, validarFatias } from '../domain/fatias';
@@ -69,6 +70,9 @@ export interface CarteiraVirtual {
   /** Valor mínimo (R$) de cada compra ou venda das estratégias; 0 = sem mínimo. */
   valorMinimoOperacao: number;
   processadoAte: string | null;
+  criadoEm: string;
+  ultimaExecucaoEm: string | null;
+  historicoRecalculadoEm: string | null;
   arquivada: boolean;
   /** Promovido: as estratégias ativas mandam ordens para a carteira real (tela Ordens). */
   promovido: boolean;
@@ -88,6 +92,9 @@ const mapCarteira = (r: RowDataPacket, estrategias: EstrategiaDoCenario[]): Cart
   carenciaVendaDias: Number(r.carencia_venda_dias ?? 0),
   valorMinimoOperacao: minimoOperacional(Number(r.valor_minimo_operacao ?? 0)),
   processadoAte: dataStr(r.processado_ate),
+  criadoEm: String(r.criado_em),
+  ultimaExecucaoEm: r.ultima_execucao_em == null ? null : String(r.ultima_execucao_em),
+  historicoRecalculadoEm: r.historico_recalculado_em == null ? null : String(r.historico_recalculado_em),
   arquivada: !!r.arquivada,
   promovido: !!r.promovido,
   estrategias,
@@ -348,7 +355,7 @@ export async function versoesAtuais(ids: number[], c: Pick<PoolConnection, 'quer
 
 /**
  * Altera a estratégia (nome, descrição e parâmetros) no lugar. Vale para todos os cenários e simulações que a usam.
- * Padrão: refaz cada cenário desde o início com os parâmetros novos; `reprocessar: false` = só daqui para frente.
+ * Padrão: preserva o histórico. Só refaz cada cenário desde o início com `reprocessar: true`.
  */
 export async function atualizarEstrategia(id: number, d: { parametros: unknown; descricao?: string | null; nome?: string; reprocessar?: boolean }) {
   const r = await emTransacao(async (c) => {
@@ -371,7 +378,7 @@ export async function atualizarEstrategia(id: number, d: { parametros: unknown; 
     return { id, versaoId: ult.id as number, mudou, cenarios: cens.map((x) => Number(x.carteira_id)) };
   });
   const reprocessados: number[] = [];
-  if (d.reprocessar !== false && r.mudou) {
+  if (d.reprocessar === true && r.mudou) {
     for (const cid of r.cenarios) {
       await reprocessar(cid);
       reprocessados.push(cid);
@@ -975,7 +982,7 @@ export async function tornarFicticio(carteiraId: number) {
 async function apagarExecucao(c: PoolConnection, carteiraId: number) {
   await c.query("DELETE FROM operacoes_virtuais WHERE carteira_id = ? AND origem = 'ESTRATEGIA'", [carteiraId]);
   await c.query('UPDATE cenario_estrategias SET memoria = NULL WHERE carteira_id = ?', [carteiraId]);
-  await c.query('UPDATE carteiras_virtuais SET processado_ate = NULL WHERE id = ?', [carteiraId]);
+  await c.query('UPDATE carteiras_virtuais SET processado_ate = NULL, historico_recalculado_em = CURRENT_TIMESTAMP, ultima_execucao_em = NULL WHERE id = ?', [carteiraId]);
 }
 
 /**
@@ -1052,7 +1059,7 @@ export async function executar(carteiraId: number, hoje = hojeISO()) {
     });
     await inserirOps(c, carteiraId, r.novas);
     for (const [id, mem] of r.memorias) await c.query('UPDATE cenario_estrategias SET memoria = ? WHERE id = ?', [JSON.stringify(mem), id]);
-    await c.query('UPDATE carteiras_virtuais SET processado_ate = ? WHERE id = ?', [r.processadoAte, carteiraId]);
+    if (r.diasProcessados > 0) await c.query('UPDATE carteiras_virtuais SET processado_ate = ?, ultima_execucao_em = CURRENT_TIMESTAMP WHERE id = ?', [r.processadoAte, carteiraId]);
     return { novas: r.novas.length, processadoAte: r.processadoAte, diasProcessados: r.diasProcessados };
   });
 }
@@ -1442,7 +1449,7 @@ export async function executarPendentes(opcoes: { intervaloMinimoMs?: number } =
       for (const cv of pendentes) {
         const desde = cv.processadoAte ?? cv.dataInicio;
         if (desde < inicio) inicio = desde;
-        for (const e of ativas(cv)) definicao(e.tipo).tickers(e.parametros).forEach((t) => tickers.add(t));
+        for (const e of ativas(cv)) [...definicao(e.tipo).tickers(e.parametros), ...(e.ativosCompra ?? [])].forEach((t) => tickers.add(t));
         for (const o of await listarOps(cv.id)) if (o.ticker && (o.tipo === 'COMPRA' || o.tipo === 'VENDA')) tickers.add(o.ticker);
       }
       const g = await garantirDados([...tickers], inicio, await carregarBase(), inicioCotacoes(inicio, pendentes.flatMap(ativas)));
@@ -1478,7 +1485,7 @@ export async function tickersEmCenarios(): Promise<string[]> {
   const tickers = new Set<string>();
   const semCdi = criarIndiceCdi([], 0);
   for (const cv of await listarCarteiras()) {
-    for (const e of ativas(cv)) definicao(e.tipo).tickers(e.parametros).forEach((t) => tickers.add(t));
+    for (const e of ativas(cv)) [...definicao(e.tipo).tickers(e.parametros), ...(e.ativosCompra ?? [])].forEach((t) => tickers.add(t));
     const { livro } = reproduzir(await listarOps(cv.id), semCdi);
     for (const [t, p] of livro.posicoes) if (p.quantidade > 0) tickers.add(t);
   }
@@ -1533,7 +1540,7 @@ export const atualizarEExecutar = umaPorVez(async () => {
   for (const cv of carteiras) {
     const desde = cv.processadoAte ?? cv.dataInicio;
     if (desde < inicio) inicio = desde;
-    for (const e of ativas(cv)) definicao(e.tipo).tickers(e.parametros).forEach((t) => tickers.add(t));
+    for (const e of ativas(cv)) [...definicao(e.tipo).tickers(e.parametros), ...(e.ativosCompra ?? [])].forEach((t) => tickers.add(t));
     for (const o of await listarOps(cv.id)) if (o.ticker && (o.tipo === 'COMPRA' || o.tipo === 'VENDA')) tickers.add(o.ticker);
   }
   const ctx = await carregarContexto();
@@ -1571,6 +1578,15 @@ async function cotasReal(base: Base, incluirRendaFixa = true): Promise<PontoCota
   return calcularCotas(serieReal({ movimentacoes: ctx.movimentacoes, ativos: ctx.ativos, precos: base.precos, cdi: base.cdiObs, rendaFixa: rf, fim: base.hoje }));
 }
 
+function resumoAcompanhamento(cv: CarteiraVirtual, ops: OperacaoVirtual[], cotas: PontoCota[], base: Base, livro: Livro) {
+  const ultimoPregao = ultimoPregaoFechado();
+  const tickers = new Set([...livro.posicoes.keys(), ...ativas(cv).flatMap((e) => [...definicao(e.tipo).tickers(e.parametros), ...(e.ativosCompra ?? [])])]);
+  const cotacoesAtrasadas = [...tickers].sort().map((ticker) => ({ ticker, ultima: base.precos.dataEm(ticker, base.hoje) }))
+    .filter((x) => !x.ultima || x.ultima < ultimoPregao);
+  const erro = ultimaExecucaoAutomatica?.ate === ultimoPregao ? ultimaExecucaoAutomatica.cenarios.find((x) => x.id === cv.id)?.erro : undefined;
+  return acompanharCenario({ cenario: cv, operacoes: ops, cotas, cdi: base.cdi100, hoje: base.hoje, ultimoPregao, cotacoesAtrasadas, erro });
+}
+
 export async function resumoCarteiras() {
   const base = await carregarBase();
   const carteiras = await listarCarteiras(true);
@@ -1585,6 +1601,7 @@ export async function resumoCarteiras() {
       patrimonio: round2(livro.patrimonio((t) => base.precos.em(t, base.hoje))),
       caixa: round2(livro.caixa),
       operacoes: ops.length,
+      monitoramento: resumoAcompanhamento(cv, ops, cotas, base, livro),
       metricas: calcularMetricas(cotas, base.cdi100),
       pendentes: ativas(cv).reduce((n, e) => n + (e.memoria?.pendentes?.length ?? 0), 0),
     });
@@ -1678,6 +1695,7 @@ export async function detalheCarteira(id: number) {
 
   return {
     carteira: { ...cv, estrategias: undefined },
+    monitoramento: resumoAcompanhamento(cv, ops, cotas, base, livro),
     evolucaoAtivos: evolucaoAtivos(ops, cdi, base.precos, base.hoje),
     estrategias,
     /** Parte que não é de nenhuma fatia (manual, clone e estratégias sem fatia). Só quando há fatias. */

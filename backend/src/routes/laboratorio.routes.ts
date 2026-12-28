@@ -40,10 +40,10 @@ laboratorioRoutes.post('/estrategias', async (req, res) => {
   res.status(201).json(await lab.criarEstrategia(body));
 });
 
-/** Altera a estratégia. Padrão: refaz desde o início os cenários que a usam (`reprocessar: false` = daqui para frente). */
+/** Altera a estratégia, preservando operações anteriores salvo reprocessamento explícito. */
 laboratorioRoutes.put('/estrategias/:id', async (req, res) => {
   const body = validar(
-    z.object({ nome: nome.optional(), descricao: z.string().max(500).nullish(), parametros: z.unknown(), reprocessar: z.boolean().default(true) }),
+    z.object({ nome: nome.optional(), descricao: z.string().max(500).nullish(), parametros: z.unknown(), reprocessar: z.boolean().default(false) }),
     req.body,
   );
   res.json(await lab.atualizarEstrategia(validar(id, req.params.id), body));

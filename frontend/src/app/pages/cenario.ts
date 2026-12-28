@@ -1,5 +1,5 @@
 import { recurso } from '../core/atualizacao';
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { msgErro } from '../core/api.service';
 import { Campo, DetalheCenario, Estrategia, EstrategiaNoCenario, LAB, LaboratorioService, LimiteCompra, OperacaoVirtual, Proposta, Rentabilidade, resumoParametros, ROTULO_PAPEL_ESTRATEGIA, TipoEstrategia, TipoOpVirtual } from '../core/laboratorio';
@@ -10,6 +10,7 @@ import { SinaisService } from '../core/sinais';
 import { EstadoComponent } from '../ui/estado.component';
 import { FolhaComponent } from '../ui/folha.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
+import { AcompanhamentoCenarioComponent } from '../shared/acompanhamento-cenario.component';
 import { RentabilidadeComponent } from '../shared/rentabilidade.component';
 import { ParametrosComponent } from '../shared/parametros.component';
 import { BacktestComponent } from '../shared/backtest.component';
@@ -27,7 +28,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
 
 @Component({
   selector: 'app-cenario',
-  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, GraficoComponent, RentabilidadeComponent, ParametrosComponent, BacktestComponent, FatiaComponent, EvolucaoAtivosComponent, PrecosOperacoesComponent, ListaGenericaComponent, ...FORMATOS],
+  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, GraficoComponent, RentabilidadeComponent, ParametrosComponent, BacktestComponent, FatiaComponent, EvolucaoAtivosComponent, PrecosOperacoesComponent, ListaGenericaComponent, AcompanhamentoCenarioComponent, ...FORMATOS],
   template: `
     <div class="lab-stage" [class.lab-stage-backtest]="modulo() === 'backtest'">
     <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
@@ -64,8 +65,16 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
                 </div>
               }
               <div class="cenario-grafico">@if (grafico(); as cfg) { <app-grafico [config]="cfg" [altura]="112" /> } @else { <span class="suave pequeno">Sem dados suficientes para o gráfico.</span> }</div>
-              <div class="cenario-performance-foot"><span>{{ operacoesNoPeriodo().length }} {{ operacoesNoPeriodo().length === 1 ? 'operação' : 'operações' }}</span><span>{{ v.carteira.promovido ? '● Envia ordens' : 'Rascunho do Laboratório' }}</span></div>
+              <div class="cenario-performance-foot"><span>{{ operacoesNoPeriodo().length }} {{ operacoesNoPeriodo().length === 1 ? 'operação' : 'operações' }}</span><span>{{ v.carteira.arquivada ? 'Arquivado' : v.carteira.promovido ? 'Envia sinais à carteira real' : 'Somente simulação' }}</span></div>
             </section>
+            @if (v.monitoramento; as m) {
+              <section class="card cenario-monitoramento">
+                <div class="titulo-lista"><h2>Acompanhamento da estratégia</h2></div>
+                <app-acompanhamento-cenario [monitoramento]="m" [periodo]="periodo()" [compacto]="false" />
+                <button class="btn" type="button" (click)="verHistoricoAutomatico()">Ver todas as operações automáticas</button>
+                <button class="btn" type="button" (click)="abrirAba('rentabilidade')">Evolução mensal e anual</button>
+              </section>
+            }
             <button class="cenario-operacoes" type="button" (click)="abrirLista('operacoes')"><span class="cenario-operacoes-icon" aria-hidden="true">↗</span><span class="cenario-operacoes-text"><b>Operações</b><small>{{ operacoesNoPeriodo().length }} registros · {{ nomePeriodo[periodo()] }}</small></span><span class="cenario-operacoes-arrow" aria-hidden="true">›</span></button>
           </div>
           <section class="cenario-modulos" aria-label="Funções do cenário">
@@ -145,6 +154,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
             </div>
               <div class="cenario-operacao-filtros"><input type="search" aria-label="Buscar operações" placeholder="Buscar ativo ou estratégia…" [value]="buscaLivro()" (input)="buscarLivro($any($event.target).value)" /><select aria-label="Feitas por" #fl (change)="filtrarLivro(fl.value)">
                 <option value="todas" [selected]="filtroLivro() === 'todas'">Feitas por todos</option>
+                <option value="ESTRATEGIA" [selected]="filtroLivro() === 'ESTRATEGIA'">Todas as automáticas</option>
                 <option value="MANUAL" [selected]="filtroLivro() === 'MANUAL'">Só as manuais</option>
                 @if (v.carteira.origem === 'CLONE') { <option value="CLONE" [selected]="filtroLivro() === 'CLONE'">Da carteira real</option> }
                 @for (e of v.estrategias; track e.id) { <option [value]="'e' + e.id" [selected]="filtroLivro() === 'e' + e.id">E{{ e.estrategiaId }} {{ e.nome }}</option> }
@@ -193,7 +203,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
           </section>
           <section class="card cenario-execucao-stage">
             <div class="titulo-lista"><h2>Execução automática</h2><button class="btn btn-mini so-desktop" type="button" (click)="reprocessar()" [disabled]="ocupado() || !temAtivas()">Refazer desde o começo</button></div>
-            <p class="pequeno suave">As estratégias rodam sozinhas depois de cada pregão. Em dia até {{ v.carteira.processadoAte | dataBr }}.</p>
+            <p class="pequeno suave">Cenários ativos são conferidos automaticamente a cada 15 minutos. Último dia processado: {{ v.carteira.processadoAte | dataBr }}.</p>
             <button class="btn" type="button" (click)="executar()" [disabled]="ocupado() || !temAtivas()">{{ ocupado() ? 'Executando…' : 'Executar agora' }}</button>
           </section>
         }
@@ -294,13 +304,13 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
             <div class="campo" style="flex: 1 1 100%"><label for="ed-desc">Descrição</label><input id="ed-desc" type="text" maxlength="500" [value]="ed.descricao" #ede (input)="edicao.set({ ...ed, descricao: ede.value })" /></div>
             <div class="campo"><label for="ed-cdi">Caixa rende (% do CDI)</label><input id="ed-cdi" type="number" inputmode="decimal" min="0" step="1" [value]="ed.caixaPctCdi" #ec (input)="edicao.set({ ...ed, caixaPctCdi: +ec.value })" /></div>
             <div class="campo"><label for="ed-custo">Custo por operação (%)</label><input id="ed-custo" type="number" inputmode="decimal" min="0" step="0.01" [value]="ed.custoOperacaoPct" #eu (input)="edicao.set({ ...ed, custoOperacaoPct: +eu.value })" /></div>
-            <div class="campo" style="flex: 1 1 100%"><label for="ed-car">Dinheiro de vendas volta a comprar após (dias)</label><input id="ed-car" type="number" inputmode="numeric" min="0" max="365" step="1" [value]="ed.carenciaVendaDias" #eca (input)="edicao.set({ ...ed, carenciaVendaDias: +eca.value, reprocessar: temAtivas() ? true : ed.reprocessar })" />
+            <div class="campo" style="flex: 1 1 100%"><label for="ed-car">Dinheiro de vendas volta a comprar após (dias)</label><input id="ed-car" type="number" inputmode="numeric" min="0" max="365" step="1" [value]="ed.carenciaVendaDias" #eca (input)="edicao.set({ ...ed, carenciaVendaDias: +eca.value, reprocessar: ed.reprocessar })" />
               <small class="suave">0 = na hora. Ex.: 30 = liquida em D+2 e fica 30 dias rendendo CDI (como num RDB, sem IOF) antes de as estratégias comprarem com ele.</small></div>
-            <div class="campo" style="flex: 1 1 100%"><label for="ed-min">Valor mínimo por operação (R$)</label><input id="ed-min" type="number" inputmode="decimal" min="100" step="50" [value]="ed.valorMinimoOperacao" #emi (input)="edicao.set({ ...ed, valorMinimoOperacao: +emi.value, reprocessar: temAtivas() ? true : ed.reprocessar })" />
+            <div class="campo" style="flex: 1 1 100%"><label for="ed-min">Valor mínimo por operação (R$)</label><input id="ed-min" type="number" inputmode="decimal" min="100" step="50" [value]="ed.valorMinimoOperacao" #emi (input)="edicao.set({ ...ed, valorMinimoOperacao: +emi.value, reprocessar: ed.reprocessar })" />
               <small class="suave">Mínimo de R$ 100, ajustável para cima. Compras e vendas parciais abaixo do limite são bloqueadas. Saída integral da posição é permitida. Vale também para o Backtest deste cenário.</small></div>
           </div>
           @if (temAtivas()) {
-            <label class="check" style="margin-top: 14px"><input type="checkbox" [checked]="ed.reprocessar" (change)="edicao.set({ ...ed, reprocessar: !ed.reprocessar })" /> Refazer as operações das estratégias com estes valores</label>
+            <label class="check" style="margin-top: 14px"><input type="checkbox" [checked]="ed.reprocessar" (change)="edicao.set({ ...ed, reprocessar: !ed.reprocessar })" /> Recalcular e substituir o histórico das estratégias com estes valores</label>
           }
           <p class="pequeno suave" style="margin-top: 10px">O rendimento do caixa vale para todo o histórico; o custo, só para as próximas operações, a menos que você refaça. A data de início ({{ v.carteira.dataInicio | dataBr }}) não muda.</p>
           <div rodape class="acoes"><button class="btn btn-primario" type="button" (click)="salvarEdicao()" [disabled]="ocupado()">{{ ocupado() ? 'Salvando…' : 'Salvar' }}</button></div>
@@ -489,8 +499,8 @@ export class CenarioPage {
   protected readonly modulo = signal<'inicio' | 'resumo' | 'estrategias' | 'backtest' | 'operacoes' | 'ativos' | 'rentabilidade'>('inicio');
   protected readonly rascunho = signal(false);
   protected readonly listaTipo = signal<'estrategias' | 'ativos' | 'operacoes' | null>(null);
-  protected readonly periodosCenario: Opcao<PeriodoTela>[] = [{ id: 'mes', rotulo: '1M' }, ...PERIODOS_TELA.filter((p) => ['3m', '6m', '12m'].includes(p.id))];
-  protected readonly listaTitulo = computed(() => ({ estrategias: 'Estratégias', ativos: 'Ativos do cenário', operacoes: 'Operações' }[this.listaTipo() ?? 'ativos']));
+  protected readonly periodosCenario: Opcao<PeriodoTela>[] = PERIODOS_TELA;
+  protected readonly listaTitulo = computed(() => ({ estrategias: 'Estratégias', ativos: 'Ativos do cenário', operacoes: this.filtroLivro() === 'ESTRATEGIA' ? 'Operações automáticas' : 'Operações' }[this.listaTipo() ?? 'ativos']));
   protected readonly filtrosLista = computed(() => this.listaTipo() === 'estrategias' ? ['Todos', 'Ativa', 'Inativa'] : this.listaTipo() === 'operacoes' ? ['Todos', 'Compra', 'Venda', 'Aporte', 'Retirada', 'Provento'] : ['Todos', 'Posição atual']);
   protected readonly primariaLista = computed(() => this.listaTipo() === 'operacoes' ? '＋ Nova operação' : this.listaTipo() === 'ativos' ? '＋ Configurar compras' : '＋ Adicionar');
   protected readonly acoesLista = computed(() => this.listaTipo() === 'operacoes' ? ['Exportar CSV'] : this.listaTipo() === 'ativos' ? ['Configurar compras'] : ['Editar parâmetros']);
@@ -521,7 +531,12 @@ export class CenarioPage {
   protected resumoAtivos() { return this.posicoes().slice(0, 4).map((p) => p.ticker).join(', ') || 'Nenhuma posição atual'; }
   protected abrirModulo(id: (typeof this.abas)[number]['id']) { this.modulo.set(id); this.abrirAba(id); }
   protected voltarHub() { this.listaTipo.set(null); this.modulo.set('inicio'); window.scrollTo({ top: 0 }); }
-  protected abrirLista(tipo: 'estrategias' | 'ativos' | 'operacoes') { this.listaTipo.set(tipo); }
+  protected abrirLista(tipo: 'estrategias' | 'ativos' | 'operacoes') { if (tipo === 'operacoes') this.filtrarLivro('todas'); this.listaTipo.set(tipo); }
+  protected verHistoricoAutomatico() {
+    this.periodo.set('tudo');
+    this.filtrarLivro('ESTRATEGIA');
+    this.listaTipo.set('operacoes');
+  }
   protected acaoLista(evento: { tipo: string; ids: (string | number)[] }) {
     const tipoLista = this.listaTipo();
     if (evento.tipo === 'primaria') {
@@ -675,6 +690,8 @@ export class CenarioPage {
   protected readonly avisos = computed(() => [...new Set([...this.avisosCriacao(), ...(this.res.value()?.avisos ?? [])])]);
 
   constructor() {
+    const monitor = setInterval(() => { if (document.visibilityState === 'visible') this.res.reload(); }, 2 * 60_000);
+    inject(DestroyRef).onDestroy(() => clearInterval(monitor));
     effect(() => {
       const secao = this.secao();
       if (secao === 'operacoes') this.listaTipo.set('operacoes');
@@ -789,7 +806,7 @@ export class CenarioPage {
     const ops = this.operacoesNoPeriodo();
     const f = this.filtroLivro();
     const q = this.buscaLivro().trim().toLocaleLowerCase('pt-BR');
-    return ops.filter((o) => (f === 'todas' || (f === 'MANUAL' || f === 'CLONE' ? o.origem === f : 'e' + o.estrategiaId === f))
+    return ops.filter((o) => (f === 'todas' || (f === 'MANUAL' || f === 'CLONE' || f === 'ESTRATEGIA' ? o.origem === f : 'e' + o.estrategiaId === f))
       && (!q || `${o.ticker ?? ''} ${o.estrategia ?? ''} ${NOME_OP[o.tipo]} ${o.data}`.toLocaleLowerCase('pt-BR').includes(q)));
   });
 

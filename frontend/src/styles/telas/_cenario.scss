@@ -255,3 +255,12 @@ app-segmentos.cenario-periodo .segmentos button{min-height:34px;font-size:11px}
   .cenario-ativo-item{min-height:60px;padding:8px 3px}
   .cenario-ativos-legenda{font-size:9px}
 }
+
+/* O acompanhamento faz parte da visão geral; permite consultar seu histórico sem esconder os módulos no celular. */
+.cenario-monitoramento { min-width:0; display:flex; flex-direction:column; gap:8px; }
+.cenario-monitoramento .titulo-lista { margin:0; }
+.cenario-monitoramento .btn { min-height:36px; }
+@media(max-width:860px) {
+  .lab-stage:has(.cenario-monitoramento) { overflow-y:auto; overscroll-behavior:contain; }
+  .cenario-overview { align-content:start; }
+}

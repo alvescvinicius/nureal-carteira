@@ -1,8 +1,8 @@
 import { recurso } from '../core/atualizacao';
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { msgErro } from '../core/api.service';
-import { BacktestAnual, CenarioResumo, Estrategia, LAB, LaboratorioService, Ranking, resumoParametros, ROTULO_EVIDENCIA, ROTULO_PAPEL_ESTRATEGIA, TipoEstrategia } from '../core/laboratorio';
+import { BacktestAnual, CenarioResumo, Estrategia, LAB, LaboratorioService, resumoParametros, ROTULO_EVIDENCIA, ROTULO_PAPEL_ESTRATEGIA, TipoEstrategia } from '../core/laboratorio';
 import { NOME_PERIODO, Opcao, PERIODO_PADRAO, PERIODOS_TELA, PeriodoTela } from '../core/periodo';
 import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../ui/estado.component';
@@ -12,10 +12,11 @@ import { FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
 import { ParametrosComponent } from '../shared/parametros.component';
 import { ExplicacaoComponent } from '../shared/explicacao.component';
 
+import { AcompanhamentoCenarioComponent } from '../shared/acompanhamento-cenario.component';
 import { ExecucaoCardComponent } from '../features/carteira/execucao-card.component';
 @Component({
   selector: 'app-laboratorio',
-  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, ParametrosComponent, ExplicacaoComponent, ExecucaoCardComponent, ...FORMATOS],
+  imports: [RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, ParametrosComponent, ExplicacaoComponent, ExecucaoCardComponent, AcompanhamentoCenarioComponent, ...FORMATOS],
   template: `
     <header class="page-header so-desktop">
       <div><h1>Laboratório</h1><p class="suave">Carteiras virtuais com cotações reais. Nada aqui mexe na sua carteira.</p></div>
@@ -43,10 +44,20 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
       @if (cenarios.value()) {
         @if (lista().length) {
           <app-segmentos [opcoes]="periodos" [(valor)]="periodo" />
+          <div class="monitoramento-filtros">
+            <span class="pequeno suave">{{ statusCenarios() }}</span>
+            <label class="ordenar">Ordenar por <select aria-label="Ordenar cenários" [value]="ordenacao()" (change)="ordenacao.set($any($event.target).value)">
+              <option value="periodo">Rentabilidade no período</option>
+              <option value="acompanhamento">Rentabilidade após criação/recálculo</option>
+              <option value="resultado">Resultado financeiro no período</option>
+              <option value="risco">Menor queda no período</option>
+              <option value="nome">Nome</option>
+              <option value="backtest">Backtest histórico</option>
+            </select></label>
+          </div>
           <section class="cartoes">
             @for (c of lista(); track c.id) {
-              <article class="card cenario" [class.inativa]="c.arquivada" [class.melhor]="melhorBacktest() === c.id">
-                @if (melhorBacktest() === c.id) { <span class="selo">Melhor backtest</span> }
+              <article class="card cenario" [class.inativa]="c.arquivada">
                 <a class="linha-dupla titulo-cenario" [routerLink]="['/laboratorio', c.id]"><strong class="nome-cenario">{{ c.nome }}</strong><strong class="grande" [class]="cls(noPeriodo(c)?.rentabilidade)">{{ noPeriodo(c)?.rentabilidade | pct: true }}</strong></a>
                 <nav class="atalhos-cenario" aria-label="Abrir função do cenário">
                   <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'operacoes']">Operações</a>
@@ -55,14 +66,18 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
                   <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'otimizador']">Otimizador</a>
                   <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'ativos']">Ativos</a>
                 </nav>
-                <div class="linha-dupla pequeno suave"><span>{{ c.arquivada ? 'Arquivado' : ativasDe(c).length ? (ativasDe(c).length | plural: 'estratégia' : 'estratégias') : 'Operado à mão' }}@if (c.promovido && !c.arquivada) { · <b class="promovido">manda ordens</b> }</span><span><b [class]="cls(noPeriodo(c)?.resultado)">{{ noPeriodo(c)?.resultado | brl: true }}</b> {{ desdeQuando(c) }}</span></div>
+                <div class="linha-dupla pequeno suave"><span>{{ c.arquivada ? 'Arquivado' : ativasDe(c).length ? (ativasDe(c).length | plural: 'estratégia' : 'estratégias') : 'Operado à mão' }}@if (c.promovido && !c.arquivada) { · <b class="promovido">Envia sinais à real</b> }</span><span><b [class]="cls(noPeriodo(c)?.resultado)">{{ noPeriodo(c)?.resultado | brl: true }}</b> {{ desdeQuando(c) }}</span></div>
+                @if (ativasDe(c).length) { <div class="pequeno suave nomes-ativas">{{ nomesAtivas(c) }}</div> }
                 <div class="faixa">
                   <div><span>Patrimônio</span><b>{{ c.patrimonio | brl }}</b></div>
                   <div><span>CDI</span><b>{{ noPeriodo(c)?.cdiPeriodo | pct: true }}</b></div>
                   <div><span>Maior queda</span><b>{{ noPeriodo(c)?.drawdownMaximo | pct }}</b></div>
                 </div>
+                @if (c.monitoramento; as m) {
+                  <app-acompanhamento-cenario [monitoramento]="m" [periodo]="periodo()" />
+                }
                 <div class="bt" [title]="tituloBacktest(c.id)">
-                  <span>Backtest {{ rotuloBacktest(c.id) }}</span>
+                  <span>Backtest histórico · {{ rotuloBacktest(c.id) }}</span>
                   @if (bt(c.id); as b) {
                     @if (b.rentabilidade !== null) {
                       <b [class]="cls(b.rentabilidade)">{{ b.rentabilidade | pct: true }}</b>
@@ -70,10 +85,10 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
                     } @else { <small>sem dados para simular</small> }
                   } @else { <small>{{ backtests.error() ? 'não calculado' : 'calculando…' }}</small> }
                 </div>
-                @if (c.pendentes && c.promovido) { <div class="pequeno aprox" style="margin: 8px 0 0">{{ c.pendentes | plural: 'ordem' : 'ordens' }} para o próximo pregão</div> }
+
               </article>
             } @empty { <div class="sem-nada">Nenhum cenário disponível.</div> }
-            <details class="lab-informacoes"><summary>Sobre os resultados</summary><p>Cenários são virtuais e não alteram a carteira real. As rentabilidades consideram variação de preço, não incluem proventos e são brutas de imposto. Backtests usam dados históricos e não garantem resultados futuros.</p></details>
+            <details class="lab-informacoes"><summary>Sobre os resultados</summary><p>Cenários são virtuais e não alteram a carteira real. As rentabilidades são brutas de imposto. O acompanhamento considera a carteira simulada registrada após sua criação ou último recálculo; não é uma operação real. O backtest histórico é uma simulação separada. Compare cenários com a mesma janela, capital e risco.</p></details>
           </section>
         } @else {
           <section class="card sem-nada">Crie uma carteira virtual para testar estratégias sem mexer na sua.<br /><button class="btn btn-primario" type="button" (click)="abrirCenario()">Criar cenário</button></section>
@@ -107,7 +122,7 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
           </section>
         }
       }
-      <details class="lab-informacoes"><summary>Sobre os resultados</summary><p>Cenários são virtuais e não alteram a carteira real. As rentabilidades consideram variação de preço, não incluem proventos e são brutas de imposto. Backtests usam dados históricos e não garantem resultados futuros.</p></details>
+      <details class="lab-informacoes"><summary>Sobre os resultados</summary><p>Cenários são virtuais e não alteram a carteira real. As rentabilidades são brutas de imposto. O acompanhamento considera a carteira simulada registrada após sua criação ou último recálculo; não é uma operação real. O backtest histórico é uma simulação separada. Compare cenários com a mesma janela, capital e risco.</p></details>
       </div>
     }
 
@@ -202,8 +217,8 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
           @if (usos(s)) {
             <div class="campo"><label for="e-aplicar">Ao salvar, nos {{ usos(s) | plural: 'cenário' : 'cenários' }} que usam</label>
               <select id="e-aplicar" #ap (change)="aplicarDesde.set($any(ap.value))">
-                <option value="inicio" [selected]="aplicarDesde() === 'inicio'">Refazer desde o começo</option>
-                <option value="hoje" [selected]="aplicarDesde() === 'hoje'">Valer só daqui para frente</option>
+                <option value="hoje" [selected]="aplicarDesde() === 'hoje'">Preservar histórico · daqui para frente</option>
+                <option value="inicio" [selected]="aplicarDesde() === 'inicio'">Recalcular e substituir histórico</option>
               </select></div>
           }
         }
@@ -230,7 +245,8 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
     .cenario { display: block; margin: 0; color: inherit; text-decoration: none; font-weight: 400; }
     .cenario:active { opacity: 0.7; }
     .cenario.inativa { opacity: 0.55; }
-    .nome-cenario { font-size: 16px; white-space: nowrap; }
+    .nome-cenario { font-size: 16px; white-space: normal; overflow-wrap:anywhere; }
+    .nomes-ativas { margin-top:5px; overflow-wrap:anywhere; }
     .grande { font-size: 20px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
     .cenario { position: relative; }
     .titulo-cenario { display: flex; align-items: baseline; gap: 12px; color: inherit; text-decoration: none; }
@@ -249,13 +265,17 @@ import { ExecucaoCardComponent } from '../features/carteira/execucao-card.compon
     .nomes { font-size: 12px; }
     .usos { list-style: none; margin: 4px 0 12px; padding: 0; }
     .usos li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--cor-borda); }
+    .monitoramento-filtros { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; margin:0 0 8px; }
+    .ordenar { display:flex; flex-wrap:wrap; gap:6px; font-size:12px; color:var(--cor-texto-suave); align-items:center; }
+    .ordenar select { max-width:100%; min-width:0; font-size:12px; }
+    app-acompanhamento-cenario { margin-top:10px; padding-top:10px; border-top:1px solid var(--cor-borda); }
     .cenario .faixa { margin-top: 12px; display: grid; grid-template-columns: auto auto auto; justify-content: space-between; gap: 12px; }
     @media (max-width: 600px) {
       :host{flex:1;min-height:0;overflow:hidden}
       .cartoes,.lab-lista-estrategias{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:2px 3px 12px}
       .cartoes { grid-template-columns:1fr;align-content:start;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch; }
       .execucao-lab { display:none; }
-      .cenario .faixa { display:none; }
+      .cenario .faixa { gap:6px; margin:8px 0 0; font-size:11px; }
       .cenario .atalhos-cenario { display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;overflow:visible;margin:6px -2px 0;padding:0; }
       .cenario .atalho-cenario { display:grid;place-items:center;min-width:0;min-height:40px;padding:5px 2px;font-size:9px;text-align:center; }
       .cenario .bt { margin-top:7px;padding-top:7px; }
@@ -287,14 +307,13 @@ export class LaboratorioPage {
   /* ---- período dos cartões (padrão: mês atual) ---- */
   protected readonly periodos = PERIODOS_TELA;
   protected readonly periodo = signal<PeriodoTela>(PERIODO_PADRAO);
-  private readonly ranking = recurso<Ranking>(() => `${LAB}/ranking?janela=${this.periodo() === 'tudo' ? 'total' : this.periodo()}`);
   protected noPeriodo(c: CenarioResumo) {
-    return this.ranking.value()?.linhas.find((l) => l.id === c.id)?.metricas ?? (this.periodo() === 'tudo' ? c.metricas : null);
+    return c.monitoramento?.desempenho[this.periodo()]?.metricas ?? (this.periodo() === 'tudo' ? c.metricas : null);
   }
 
   /** "neste mês" ou, se o cenário é mais novo que o período, "desde" o dia em que ele começou. */
   protected desdeQuando(c: CenarioResumo) {
-    const linha = this.ranking.value()?.linhas.find((l) => l.id === c.id);
+    const linha = c.monitoramento?.desempenho[this.periodo()];
     return linha && !linha.cobreJanela ? `desde ${c.dataInicio.split('-').reverse().join('/')}` : NOME_PERIODO[this.periodo()];
   }
 
@@ -316,16 +335,26 @@ export class LaboratorioPage {
     const d = (x: string | null) => (x ? x.split('-').reverse().join('/') : '');
     return `O mesmo backtest da aba Backtest do cenário, simulado de ${d(b.inicio)} a ${d(b.fim)}. "Parado" = a mesma partida sem estratégia.`;
   }
-  protected readonly melhorBacktest = computed(() => {
-    const l = (this.backtests.value() ?? []).filter((b) => b.rentabilidade !== null && this.lista().some((c) => c.id === b.id && !c.arquivada));
-    // Cada cenário simula o período da própria aba Backtest: só aponta "o melhor" quando todos usam a mesma janela
-    const janelas = new Set(l.map((b) => `${b.periodo}|${b.inicio}`));
-    return l.length > 1 && janelas.size === 1 ? l.reduce((a, b) => (b.rentabilidade! > a.rentabilidade! ? b : a)).id : null;
+  protected readonly ordenacao = signal<'periodo' | 'acompanhamento' | 'resultado' | 'risco' | 'nome' | 'backtest'>('periodo');
+  protected readonly statusCenarios = computed(() => {
+    const todos = (this.cenarios.value() ?? []).filter((c) => !c.arquivada);
+    const ativos = todos.filter((c) => c.monitoramento?.estrategiasAtivas);
+    const emDia = ativos.filter((c) => c.monitoramento?.situacao === 'em_dia' && !c.monitoramento.cotacoesAtrasadas.length).length;
+    return `${ativos.length} automáticos · ${emDia} em dia · ${ativos.length - emDia} a conferir`;
   });
   protected readonly lista = computed(() => {
     const l = (this.cenarios.value() ?? []).filter((c) => this.verArquivados() || !c.arquivada);
-    const v = (c: CenarioResumo) => this.bt(c.id)?.rentabilidade ?? -Infinity;
-    return [...l].sort((a, b) => Number(a.arquivada) - Number(b.arquivada) || v(b) - v(a));
+    const ordem = this.ordenacao();
+    const v = (c: CenarioResumo) => ({
+      periodo: this.noPeriodo(c)?.rentabilidade,
+      acompanhamento: c.monitoramento?.acompanhamento.metricas?.rentabilidade,
+      resultado: this.noPeriodo(c)?.resultado,
+      risco: this.noPeriodo(c)?.drawdownMaximo,
+      backtest: this.bt(c.id)?.rentabilidade,
+      nome: null,
+    })[ordem] ?? -Infinity;
+    return [...l].sort((a, b) => Number(a.arquivada) - Number(b.arquivada) ||
+      (ordem === 'nome' ? 0 : v(b) - v(a)) || a.nome.localeCompare(b.nome));
   });
 
   /* ---- novo cenário ---- */
@@ -343,6 +372,7 @@ export class LaboratorioPage {
     this.erroNe.set(null);
     this.folha.set('estrategia');
   }
+  protected nomesAtivas(c: CenarioResumo) { return this.ativasDe(c).map((e) => `E${e.estrategiaId} ${e.nome}`).join(' · '); }
   protected ativasDe(c: CenarioResumo) {
     return c.estrategias.filter((e) => e.ativa);
   }
@@ -404,6 +434,8 @@ export class LaboratorioPage {
   protected readonly tipoAtual = computed(() => this.tipoDe(this.ne().tipo));
 
   constructor() {
+    const monitor = setInterval(() => { if (document.visibilityState === 'visible' && this.visao() === 'cenarios') this.cenarios.reload(); }, 2 * 60_000);
+    inject(DestroyRef).onDestroy(() => clearInterval(monitor));
     this.tela.usar({
       atualizar: () => this.atualizarTudo(),
       atalhos: () => [
@@ -495,6 +527,7 @@ export class LaboratorioPage {
     if (t) this.params.set(structuredClone(t.padrao));
   }
   protected editar(s: Estrategia) {
+    this.aplicarDesde.set('hoje');
     this.acoes.set(null);
     this.edicao.set(s);
     this.ne.set({ nome: s.nome, tipo: s.tipo, descricao: s.descricao ?? '' });
@@ -508,7 +541,7 @@ export class LaboratorioPage {
     this.params.set(structuredClone(this.tipoDe(this.ne().tipo)?.padrao ?? {}));
   }
 
-  protected readonly aplicarDesde = signal<'inicio' | 'hoje'>('inicio');
+  protected readonly aplicarDesde = signal<'inicio' | 'hoje'>('hoje');
   protected readonly salvando = signal(false);
 
   protected async salvarEstrategia() {
