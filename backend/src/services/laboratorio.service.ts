@@ -15,6 +15,7 @@ import {
   variacaoAtivoPorJanela, detalhesRentabilidadePorJanela, resultadoFinanceiroMensal,
 } from '../domain/laboratorio';
 import { RegistroRF, TituloRF } from '../domain/rendaFixa';
+import { descontarAcatadas, OrdemAcatada } from '../domain/acatadas';
 import { movimentosReaisDepois, planoClone, prepararRendaFixa, RendaFixaManual, serieReal } from '../domain/serieReal';
 import { geraOrdens, ordensQueCaem, regrasAtivas, minimoOperacional, bloqueioDaOrdem, Bloqueio, estimarVenda } from '../domain/ordens';
 import { hojeISO, round2 } from '../domain/util';
@@ -673,29 +674,62 @@ export async function acompanharCarteiraReal(carteiraId: number) {
   const rf = Math.abs(foto(rfManual) - aporteFoto) <= Math.abs(foto(null) - aporteFoto) ? rfManual : null;
   const depois = movimentosReaisDepois({ movimentacoes: ctx.movimentacoes, ativos: ctx.ativos, rendaFixa: rf, de: cv.dataInicio, ate: hoje, precos });
   const comEstrategias = ativas(cv).length > 0 || opsAtuais.some((o) => o.origem === 'ESTRATEGIA');
+  // Ordem acatada que a pessoa executou: a operação do extrato e a simulada são a mesma, e conta só a simulada
+  const acatadas = await ordensAcatadas(cv.dataInicio);
+  const semRepetir = (ops: OperacaoVirtual[], c: CarteiraVirtual) =>
+    descontarAcatadas(depois, [...ops.filter((o) => o.origem === 'ESTRATEGIA'), ...pendentesComoOperacoes(c)], acatadas);
   // Nada mudou na carteira real desde a última vez: não refaz as estratégias à toa
   const chave = (o: OperacaoVirtual) => [o.data, o.tipo, o.ticker ?? '', round2(o.quantidade * 1e6) / 1e6, round2(o.valor), round2(o.taxas)].join('|');
-  const antes = opsAtuais.filter((o) => o.origem === 'CLONE' && o.data > cv.dataInicio).map(chave).sort().join('\n');
-  const igual = antes === depois.map(chave).sort().join('\n');
-  if (igual) {
-    const c0 = conferirComReal(opsAtuais.filter((o) => o.origem !== 'ESTRATEGIA'), ctx, rf, precos, cdi, cv.caixaPctCdi, hoje);
-    avisos.push(c0.aviso);
-    return { operacoes: depois.length, refeito: false, avisos, execucao: null, conferencia: { cenario: c0.cenario, real: c0.real, diferenca: c0.diferenca }, semMudancas: true };
-  }
-  await emTransacao(async (c) => {
-    await buscarCarteira(carteiraId, c, true);
-    await c.query("DELETE FROM operacoes_virtuais WHERE carteira_id = ? AND origem = 'CLONE' AND data > ?", [carteiraId, cv.dataInicio]);
-    await inserirOps(c, carteiraId, depois);
-    if (comEstrategias) await apagarExecucao(c, carteiraId);
-  });
+  const assinar = (l: OperacaoVirtual[]) => l.map(chave).sort().join('\n');
+  const antes = assinar(opsAtuais.filter((o) => o.origem === 'CLONE' && o.data > cv.dataInicio));
+  let entram = semRepetir(opsAtuais, cv);
   const base = [...opsAtuais.filter((o) => o.origem !== 'ESTRATEGIA' && !(o.origem === 'CLONE' && o.data > cv.dataInicio)), ...depois];
   const conferencia = conferirComReal(base, ctx, rf, precos, cdi, cv.caixaPctCdi, hoje);
   avisos.push(conferencia.aviso);
-  const execucao = ativas(cv).length ? await executar(carteiraId, hoje) : null;
-  return {
-    operacoes: depois.length, refeito: comEstrategias, avisos, execucao,
-    conferencia: { cenario: conferencia.cenario, real: conferencia.real, diferenca: conferencia.diferenca }, semMudancas: false,
-  };
+  const resumoConferencia = { cenario: conferencia.cenario, real: conferencia.real, diferenca: conferencia.diferenca };
+  if (antes === assinar(entram)) return { operacoes: depois.length, refeito: false, avisos, execucao: null, conferencia: resumoConferencia, semMudancas: true };
+  let execucao: Awaited<ReturnType<typeof executar>> | null = null;
+  // Refazer as estratégias pode mudar o que elas simularam, e com isso o desconto: confere de novo até assentar
+  for (let tentativa = 0; tentativa < 3; tentativa++) {
+    await emTransacao(async (c) => {
+      await buscarCarteira(carteiraId, c, true);
+      await c.query("DELETE FROM operacoes_virtuais WHERE carteira_id = ? AND origem = 'CLONE' AND data > ?", [carteiraId, cv.dataInicio]);
+      await inserirOps(c, carteiraId, entram);
+      if (comEstrategias) await apagarExecucao(c, carteiraId);
+    });
+    execucao = ativas(cv).length ? await executar(carteiraId, hoje) : null;
+    if (!acatadas.length || !execucao) break;
+    const novo = semRepetir(await listarOps(carteiraId), await buscarCarteira(carteiraId));
+    if (assinar(novo) === assinar(entram)) break;
+    entram = novo;
+  }
+  return { operacoes: depois.length, refeito: comEstrategias, avisos, execucao, conferencia: resumoConferencia, semMudancas: false };
+}
+
+/** Compras e vendas acatadas na tela Ordens desde `desde` (de qualquer cenário: a operação na corretora é uma só). */
+async function ordensAcatadas(desde: string): Promise<OrdemAcatada[]> {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    `SELECT pregao, tipo, ticker, SUM(quantidade) quantidade FROM ordens_decisoes
+     WHERE decisao = 'ACATADA' AND tipo IN ('COMPRA','VENDA') AND pregao > ? GROUP BY pregao, tipo, ticker ORDER BY pregao`, [desde]);
+  return rows.map((r) => ({ pregao: dataStr(r.pregao)!, tipo: r.tipo as 'COMPRA' | 'VENDA', ticker: String(r.ticker), quantidade: Number(r.quantidade) }));
+}
+
+/** Ordens já decididas que o cenário ainda vai simular: o extrato pode chegar antes do fechamento em que elas entram. */
+function pendentesComoOperacoes(cv: CarteiraVirtual): OperacaoVirtual[] {
+  if (!cv.processadoAte) return [];
+  const data = proximoPregao(cv.processadoAte);
+  return ativas(cv).flatMap((e) => (e.memoria?.pendentes ?? []).filter((o) => o.tipo !== 'APORTE').map((o): OperacaoVirtual => ({
+    data, tipo: o.tipo, ticker: o.ticker, quantidade: o.quantidade, preco: null, valor: 0, taxas: 0, origem: 'ESTRATEGIA', estrategiaId: e.id, motivo: o.motivo,
+  })));
+}
+
+/** Depois de refazer as estratégias, o desconto das ordens acatadas pode ter mudado. Só mexe em quem já acompanha a real. */
+async function reconciliarAcatadas(carteiraId: number) {
+  const cv = await buscarCarteira(carteiraId);
+  if (cv.origem !== 'CLONE' || !(await ordensAcatadas(cv.dataInicio)).length) return null;
+  const ops = await listarOps(carteiraId);
+  if (!ehCloneDaReal(cv, ops) || !ops.some((o) => o.origem === 'CLONE' && o.data > cv.dataInicio)) return null;
+  return (await acompanharCarteiraReal(carteiraId)).execucao;
 }
 
 /**
@@ -1281,7 +1315,8 @@ async function decisoesDesde(desde: string): Promise<Map<string, { decisao: Deci
 
 /**
  * Registra se a pessoa vai acatar ou ignorar uma ordem da fila (null desfaz). Só um registro: nada é enviado à corretora
- * e nem a carteira real nem o cenário mudam. Quantidade e preço vêm da fila atual, não de quem chama.
+ * e nem a carteira real nem o cenário mudam. Quando a operação chega pelo extrato, a ordem acatada evita que ela conte
+ * duas vezes nos cenários copiados da carteira (ver `descontarAcatadas`). Quantidade e preço vêm da fila atual, não de quem chama.
  */
 export async function decidirOrdem(p: { cenarioId: number; estrategiaId: number; tipo: SinalEstrategia['tipo']; ticker: string | null; quantidade: number; decisao: Decisao | null }) {
   const { confirmados, pregao } = await previaSinais();
@@ -1392,7 +1427,8 @@ export async function reprocessar(carteiraId: number) {
     await buscarCarteira(carteiraId, c, true);
     await apagarExecucao(c, carteiraId);
   });
-  return executar(carteiraId);
+  const r = await executar(carteiraId);
+  return (await reconciliarAcatadas(carteiraId)) ?? r;
 }
 
 /**
@@ -1458,7 +1494,8 @@ export async function definirFatia(carteiraId: number, ceId: number, fatia: Conf
     await c.query('UPDATE cenario_estrategias SET fatia_tipo = ?, fatia_valor = ? WHERE id = ?', [fatia?.tipo ?? null, fatia?.valor ?? null, ceId]);
     await apagarExecucao(c, carteiraId);
   });
-  return executar(carteiraId);
+  const r = await executar(carteiraId);
+  return (await reconciliarAcatadas(carteiraId)) ?? r;
 }
 
 /** Desativa uma estratégia do cenário: ela para de decidir e as ordens pendentes dela são canceladas. As operações já feitas ficam. */
@@ -2194,9 +2231,11 @@ export async function conferirCenarios(): Promise<{ ultimoPregao: string; cdiAte
       const refeitas = r.novas.map(chave).sort();
       refeitoDoZero = { gravadas: gravadas.length, refeitas: refeitas.length, iguais: gravadas.join('\n') === refeitas.join('\n') };
     }
-    const conferenciaReal = cv.origem === 'CLONE' && ehCloneDaReal(cv, ops)
+    const conferencia = cv.origem === 'CLONE' && ehCloneDaReal(cv, ops)
       ? conferirComReal(ops.filter((o) => o.origem !== 'ESTRATEGIA'), ctx, rf, base.precos, base.cdiObs, cv.caixaPctCdi, hoje)
       : null;
+    const conferenciaReal = conferencia && Math.abs(conferencia.diferenca) >= 1 && (await ordensAcatadas(cv.dataInicio)).length
+      ? { ...conferencia, aviso: `${conferencia.aviso} Ordens acatadas que você executou contam pela simulação e também entram nessa diferença.` } : conferencia;
     out.push({
       id: cv.id, nome: cv.nome, estrategiasAtivas: lista.length, processadoAte: cv.processadoAte, ultimoPregao,
       emDia: !lista.length || (!!cv.processadoAte && cv.processadoAte >= diaUtilAnterior(ultimoPregao)),

@@ -141,7 +141,7 @@ const diasAtras = (n: number) => {
           }
           <app-painel-recolhivel chave="ordens-informacoes" titulo="Como funciona" padrao="recolhido"><ng-template>
             <p class="pequeno suave">As regras decidem com o fechamento, depois das 19h, e a ordem vale para o pregão seguinte. Os valores usam a última cotação; o preço real é o da sua corretora.</p>
-            <p class="pequeno suave">Acatar ou ignorar só registra a sua escolha. Nada é enviado à corretora, e sua carteira muda apenas com o extrato da B3. O cenário simula a ordem de qualquer forma.</p>
+            <p class="pequeno suave">Acatar ou ignorar só registra a sua escolha. Nada é enviado à corretora, e sua carteira muda só quando você importa o extrato da B3 ou lança a operação. O cenário simula a ordem de qualquer forma. Se ele for copiado da sua carteira, a ordem acatada que chegar pelo extrato conta uma vez só.</p>
             <p class="pequeno suave">O IR é indicativo, sem isenções nem compensação de prejuízos.</p>
           </ng-template></app-painel-recolhivel>
         } @else { <section class="card sem-nada">Conferindo as ordens…</section> }
