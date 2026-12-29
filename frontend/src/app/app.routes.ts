@@ -10,6 +10,8 @@ const telas: Routes = [
   { path: 'carteira/:ticker', title: 'Ativo', loadComponent: () => import('./pages/ativo').then((m) => m.AtivoPage) },
   { path: 'ir', title: 'Imposto de renda', loadComponent: () => import('./pages/ir').then((m) => m.IrPage) },
   { path: 'laboratorio', title: 'Laboratório', loadComponent: () => import('./pages/laboratorio').then((m) => m.LaboratorioPage) },
+  { path: 'laboratorio/agente', title: 'Agente', loadComponent: () => import('./pages/agente').then((m) => m.AgentePage) },
+  { path: 'laboratorio/agente/:id', title: 'Pesquisa', loadComponent: () => import('./pages/pesquisa').then((m) => m.PesquisaPage) },
   { path: 'laboratorio/:id/:secao', title: 'Cenário', loadComponent: () => import('./pages/cenario').then((m) => m.CenarioPage) },
   { path: 'laboratorio/:id', title: 'Cenário', loadComponent: () => import('./pages/cenario').then((m) => m.CenarioPage) },
   { path: 'ordens', title: 'Ordens e sinais', loadComponent: () => import('./pages/ordens').then((m) => m.OrdensPage) },

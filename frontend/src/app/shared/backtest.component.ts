@@ -582,6 +582,7 @@ export class BacktestComponent {
     const c = this.cenarios.value()?.find((x) => x.id === this.cenarioId());
     return { valorMinimoOperacao: c?.valorMinimoOperacao ?? 0, carenciaVendaDias: c?.carenciaVendaDias ?? 0 };
   });
+  private readonly cotaResidual = computed(() => this.cenarios.value()?.find((x) => x.id === this.cenarioId())?.cotaResidual ?? 0);
   protected readonly configCenario = computed(() => this.ajusteCenario() ?? this.cenarioAtual());
   protected readonly mudaCenario = computed(() => {
     const a = this.ajusteCenario();
@@ -682,6 +683,7 @@ export class BacktestComponent {
       // valor mínimo por operação e carência das vendas: os do cenário (qualquer que seja a partida), ou os que a busca encontrou
       valorMinimoOperacao: this.configCenario().valorMinimoOperacao,
       carenciaVendaDias: this.configCenario().carenciaVendaDias,
+      cotaResidual: this.cotaResidual(),
     };
   });
   protected readonly configSemEstrategias = computed<ConfigBacktest | null>(() => {

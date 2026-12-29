@@ -3,18 +3,26 @@
  * valendo neles. Funções puras, testadas em test/ordens.test.ts.
  */
 import type { ConfigFatia } from './fatias';
-import { round2 } from './util';
+import { round2, roundQ } from './util';
 
 export const MINIMO_OPERACAO_PADRAO = 100;
 export const minimoOperacional = (configurado = 0) => Math.max(MINIMO_OPERACAO_PADRAO, configurado);
 
-export type Bloqueio = 'sem_cotacao' | 'posicao_insuficiente' | 'abaixo_do_minimo';
+export type Bloqueio = 'sem_cotacao' | 'posicao_insuficiente' | 'abaixo_do_minimo' | 'cota_residual';
+
+/**
+ * Cota residual (0 = sem): quantas cotas de cada ativo o cenário nunca vende pelas estratégias. Devolve quanto dá para
+ * vender de `pedida`. Vale igual na decisão, na execução, no backtest e no sinal para a carteira real.
+ */
+export const quantidadeVendavel = (pedida: number, emCarteira: number, residual = 0): number =>
+  residual > 0 ? roundQ(Math.max(0, Math.min(pedida, emCarteira - residual))) : pedida;
 
 /** Por que a ordem não serve para a carteira real (null = serve). O sinal não pode liquidar uma posição virtual como se fosse a real. */
-export function bloqueioDaOrdem(tipo: 'COMPRA' | 'VENDA' | 'APORTE', quantidade: number, preco: number | null, quantidadeAtual: number, minimo: number): Bloqueio | null {
+export function bloqueioDaOrdem(tipo: 'COMPRA' | 'VENDA' | 'APORTE', quantidade: number, preco: number | null, quantidadeAtual: number, minimo: number, residual = 0): Bloqueio | null {
   if (tipo === 'APORTE') return null;
   if (preco === null || !(preco > 0)) return 'sem_cotacao';
   if (tipo === 'VENDA' && quantidade > quantidadeAtual + 1e-6) return 'posicao_insuficiente';
+  if (tipo === 'VENDA' && quantidadeVendavel(quantidade, quantidadeAtual, residual) < quantidade - 1e-6) return 'cota_residual';
   const zeraPosicao = tipo === 'VENDA' && Math.abs(quantidade - quantidadeAtual) < 1e-6;
   return quantidade > 0 && (round2(quantidade * preco) >= minimo || zeraPosicao) ? null : 'abaixo_do_minimo';
 }

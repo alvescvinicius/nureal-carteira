@@ -150,7 +150,7 @@ laboratorioRoutes.put('/carteiras/:id', async (req, res) => {
     z.object({
       nome: nome.optional(), descricao: z.string().max(500).nullish(), arquivada: z.boolean().optional(),
       caixaPctCdi: z.number().min(0).max(300).optional(), custoOperacaoPct: z.number().min(0).max(10).optional(),
-      carenciaVendaDias: z.number().int().min(0).max(365).optional(), valorMinimoOperacao: z.number().min(0).max(1_000_000).optional(),
+      carenciaVendaDias: z.number().int().min(0).max(365).optional(), valorMinimoOperacao: z.number().min(0).max(1_000_000).optional(), cotaResidual: z.number().int().min(0).max(1_000_000).optional(),
       reprocessar: z.boolean().optional(),
     }),
     req.body,

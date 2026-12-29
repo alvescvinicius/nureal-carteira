@@ -6,11 +6,12 @@ import { escolherTema, tema, TEMAS } from '../core/aparencia';
 import { alternarValoresOcultos, valoresOcultos } from '../core/privacidade';
 import { IconeComponent } from '../ui/icone.component';
 import { SegmentosComponent } from '../ui/segmentos.component';
+import { AgenteAjustesComponent } from '../shared/agente-ajustes.component';
 import { FontesCotacoesComponent } from '../shared/fontes-cotacoes.component';
 
 @Component({
   selector: 'app-conta',
-  imports: [FontesCotacoesComponent, IconeComponent, RouterLink, SegmentosComponent],
+  imports: [AgenteAjustesComponent, FontesCotacoesComponent, IconeComponent, RouterLink, SegmentosComponent],
   template: `
     <header class="page-header"><div><h1>Ajustes</h1></div></header>
     <div class="ajustes">
@@ -27,6 +28,7 @@ import { FontesCotacoesComponent } from '../shared/fontes-cotacoes.component';
         <a class="linha-ajuste" routerLink="/movimentacoes"><span>Lançamentos<small>Conferir ou lançar uma operação à mão</small></span><svg appIcone="avancar"></svg></a>
       </section>
       <app-fontes-cotacoes />
+      <app-agente-ajustes />
 
       <details class="card recolhivel">
         <summary><h2>Trocar senha</h2></summary>

@@ -7,8 +7,8 @@ import { randomUUID } from 'node:crypto';
 import { ZodError } from 'zod';
 import { pool } from '../db/pool';
 import { calcularCarteira } from '../domain/carteira';
-import { calcularIR } from '../domain/imposto';
-import type { Ativo, Movimentacao } from '../domain/types';
+import { aplicarImpostoEstimado } from '../domain/impostoEstimado';
+import type { Ativo } from '../domain/types';
 import { ConfigFatia, Fatia, LIVRE, reproduzirFatiado, validarFatias } from '../domain/fatias';
 import {
   ajustarUmAUm, camposOtimizaveis, comAtivos, comEventosDaSerie, definicao, DefinicaoEstrategia, Dimensao, executarEstrategias, gerarCombinacoes, papelEstrategia, TIPOS_OTIMIZAVEIS,
@@ -50,41 +50,6 @@ interface Preparacao extends AjustesSimulacao {
   ativos: Map<string, Ativo>;
 }
 
-/** Apura IR sobre as operações simuladas com a mesma regra mensal usada pela carteira. */
-function aplicarImpostoEstimado(pontos: PontoCota[], operacoes: OperacaoVirtual[], ativos: Map<string, Ativo>): PontoCota[] {
-  const movs: Movimentacao[] = operacoes.flatMap((o) => {
-    if ((o.tipo !== 'COMPRA' && o.tipo !== 'VENDA') || !o.ticker || !o.preco) return [];
-    return [{
-      data: o.data, categoria: o.tipo, ticker: o.ticker, quantidade: o.quantidade, preco: o.preco,
-      valor: o.valor, taxas: o.taxas, entradaSaida: o.tipo === 'COMPRA' ? 'DEBITO' : 'CREDITO', simulada: true,
-    }];
-  });
-  if (!movs.length || !pontos.length) return pontos;
-  const vendas = calcularCarteira(movs, ativos, new Map()).vendas;
-  const apuracao = calcularIR(vendas, []);
-  const porMes = new Map(apuracao.meses.map((m) => [m.mes, m.darf]));
-  // O saldo abaixo do DARF mínimo continua sendo obrigação tributária no fechamento.
-  const ultimoMes = apuracao.meses.at(-1)?.mes;
-  if (ultimoMes && apuracao.meses.at(-1)!.saldoAcumuladoAbaixoMinimo > 0) {
-    porMes.set(ultimoMes, (porMes.get(ultimoMes) ?? 0) + apuracao.meses.at(-1)!.saldoAcumuladoAbaixoMinimo);
-  }
-  let acumulado = 0;
-  let fator = 1;
-  const ultimoDiaMes = new Map<string, string>();
-  for (const p of pontos) ultimoDiaMes.set(p.data.slice(0, 7), p.data);
-  return pontos.map((p) => {
-    const mes = p.data.slice(0, 7);
-    if (ultimoDiaMes.get(mes) === p.data) {
-      const imposto = porMes.get(mes) ?? 0;
-      if (imposto > 0) {
-        acumulado += imposto;
-        fator *= Math.max(0, (p.valor - imposto) / Math.max(p.valor, 1));
-      }
-    }
-    return { ...p, valor: round2(Math.max(0, p.valor - acumulado)), cota: p.cota * fator };
-  });
-}
-
 /** Fatias das estratégias de uma simulação (cada estratégia é o id i + 1, todas desde o início). */
 const fatiasSimulacao = (versoes: RowDataPacket[], inicio: string): Fatia[] =>
   versoes.flatMap((v, i) => (v.fatia ? [{ id: i + 1, desde: inicio, tipo: v.fatia.tipo, valor: v.fatia.valor }] : []));
@@ -104,7 +69,7 @@ function simulador(prep: Preparacao, inicio: string) {
       executarEstrategias({
         estrategias: estrategias.map((e, i) => ({ id: i + 1, definicao: e.definicao, parametros: e.parametros, ativosCompra: ativosPermitidos(e.parametros), memoria: null, desde: inicio })),
         operacoes: prep.ops0, cdi, cdiReferencia: prep.base.cdi100, precos: prep.base.precos, inicio, processadoAte: null, ate,
-        custoOperacaoPct: prep.custoPct, carenciaVendaDias: o.carencia ?? prep.carencia, valorMinimoOperacao: o.valorMinimo ?? prep.valorMinimo, fatias: o.fatias,
+        custoOperacaoPct: prep.custoPct, carenciaVendaDias: o.carencia ?? prep.carencia, valorMinimoOperacao: o.valorMinimo ?? prep.valorMinimo, cotaResidual: prep.cotaResidual, fatias: o.fatias,
       }),
     /** As estratégias salvas da simulação, cada uma com a sua fatia. */
     rodarVersoes: () => executarVersoes(),
@@ -115,7 +80,7 @@ function simulador(prep: Preparacao, inicio: string) {
     return executarEstrategias({
       estrategias: prep.versoes.map((v, i) => ({ id: i + 1, definicao: definicao(v.tipo), parametros: json(v.parametros), ativosCompra: ativosPermitidos(v.parametros), memoria: null, desde: inicio })),
       operacoes: prep.ops0, cdi, cdiReferencia: prep.base.cdi100, precos: prep.base.precos, inicio, processadoAte: null, ate,
-      custoOperacaoPct: prep.custoPct, carenciaVendaDias: prep.carencia, valorMinimoOperacao: prep.valorMinimo, fatias: fatiasSimulacao(prep.versoes, inicio),
+      custoOperacaoPct: prep.custoPct, carenciaVendaDias: prep.carencia, valorMinimoOperacao: prep.valorMinimo, cotaResidual: prep.cotaResidual, fatias: fatiasSimulacao(prep.versoes, inicio),
     });
   }
 }
@@ -429,7 +394,7 @@ export function backtestAnual(): Promise<BacktestAnual[]> {
       const buscados = [...buscasHistorico.values()].filter((b) => b.ate >= pregao).length;
       const lista = ativas(cv);
       const ops = await listarOps(cv.id);
-      const chave = JSON.stringify([pregao, buscados, cv.configBacktest, lista.map((e) => [e.versaoId, e.parametros, e.fatia]), ops.map((o) => [o.id, o.data, o.tipo, o.ticker, o.quantidade, o.preco, o.valor]), cv.caixaPctCdi, cv.custoOperacaoPct, cv.carenciaVendaDias, cv.valorMinimoOperacao]);
+      const chave = JSON.stringify([pregao, buscados, cv.configBacktest, lista.map((e) => [e.versaoId, e.parametros, e.fatia]), ops.map((o) => [o.id, o.data, o.tipo, o.ticker, o.quantidade, o.preco, o.valor]), cv.caixaPctCdi, cv.custoOperacaoPct, cv.carenciaVendaDias, cv.valorMinimoOperacao, cv.cotaResidual]);
       const salvo = cacheBacktestAnual.get(cv.id);
       if (salvo?.chave === chave) {
         out.push(salvo.r);
@@ -442,7 +407,7 @@ export function backtestAnual(): Promise<BacktestAnual[]> {
         const config = configDoCartao(cv);
         periodo = config.periodo ?? 'data';
         // o valor mínimo por operação é sempre o do cenário (mesmo partindo da carteira real ou de capital)
-        const b = await backtestResumido({ ...config, valorMinimoOperacao: cv.valorMinimoOperacao, inicio: resolverInicio(config) });
+        const b = await backtestResumido({ ...config, valorMinimoOperacao: cv.valorMinimoOperacao, cotaResidual: cv.cotaResidual, inicio: resolverInicio(config) });
         const m = b.com;
         r = {
           id: cv.id, inicio: b.inicio, fim: m?.fim ?? null, periodo, rentabilidade: m?.rentabilidade ?? null, semEstrategias: b.sem?.rentabilidade ?? null,
@@ -1209,7 +1174,7 @@ export async function conferirBacktests(): Promise<ConferenciaBacktest[]> {
       maiorDiferencaDia: 0, problemas: [], operacoes: [], ativos: [], saltos: [],
     };
     try {
-      const p = { ...config, valorMinimoOperacao: cv.valorMinimoOperacao, inicio: resolverInicio(config) };
+      const p = { ...config, valorMinimoOperacao: cv.valorMinimoOperacao, cotaResidual: cv.cotaResidual, inicio: resolverInicio(config) };
       linha.inicio = p.inicio;
       const prep = await prepararBacktest(p, ESPERA_TELA_MS);
       const { caixaPct, custoPct, ops0, base, todos } = prep;

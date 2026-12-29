@@ -32,6 +32,7 @@ export const GRUPOS_MENU: GrupoMenu[] = [
       { rota: '/laboratorio', rotulo: 'Laboratório', icone: 'laboratorio', atalho: true, busca: 'estratégias cenários backtest' },
       { rota: '/ordens', rotulo: 'Ordens do dia', icone: 'ordens', atalho: false, dentroDe: '/laboratorio', busca: 'sinais acatar oportunidades próximo pregão fila executadas estratégias' },
       { rota: '/comparador', rotulo: 'Comparar cenários', icone: 'comparar', atalho: false, dentroDe: '/laboratorio', busca: 'comparar estratégias comparador cenários' },
+      { rota: '/laboratorio/agente', rotulo: 'Agente de pesquisa', icone: 'buscar', atalho: false, dentroDe: '/laboratorio', busca: 'agente ia inteligência artificial pesquisa gemini openai claude gpt conversa estratégias' },
     ],
   },
   {
@@ -39,7 +40,7 @@ export const GRUPOS_MENU: GrupoMenu[] = [
     itens: [
       { rota: '/ir', rotulo: 'Imposto de renda', icone: 'recibo', atalho: false, busca: 'ir darf imposto' },
       { rota: '/importar', rotulo: 'Importar da B3', icone: 'importar', atalho: false, busca: 'planilha xlsx extrato' },
-      { rota: '/conta', rotulo: 'Ajustes', icone: 'configuracoes', atalho: false, busca: 'configurações tema claro escuro aparência conta senha usuário fontes cotações brapi yahoo token' },
+      { rota: '/conta', rotulo: 'Ajustes', icone: 'configuracoes', atalho: false, busca: 'configurações tema claro escuro aparência conta senha usuário fontes cotações brapi yahoo token agente ia chave gemini openai claude' },
     ],
   },
 ];
@@ -55,9 +56,8 @@ export function atalhoDaRota(url: string): string | null {
 /** Grupo e item da rota atual (para a trilha do topo). */
 export function ondeEstou(url: string): { grupo: GrupoMenu; item: ItemMenu } | null {
   const u = url.split('?')[0];
-  for (const grupo of GRUPOS_MENU) {
-    const item = grupo.itens.find((i) => u === i.rota || u.startsWith(i.rota + '/'));
-    if (item) return { grupo, item };
-  }
-  return null;
+  // a rota mais específica ganha: /laboratorio/agente não é o Laboratório
+  return GRUPOS_MENU.flatMap((grupo) => grupo.itens.map((item) => ({ grupo, item })))
+    .filter(({ item }) => u === item.rota || u.startsWith(item.rota + '/'))
+    .sort((a, b) => b.item.rota.length - a.item.rota.length)[0] ?? null;
 }

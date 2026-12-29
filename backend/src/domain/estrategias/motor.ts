@@ -13,7 +13,7 @@ import { round2, roundQ } from '../util';
 import { CarteiraFatiada, Fatia } from '../fatias';
 import { liberacaoDaVenda } from './calendario';
 import { n } from './textos';
-import { ordemTemValor } from '../ordens';
+import { ordemTemValor, quantidadeVendavel } from '../ordens';
 import { ContextoDecisao, DefinicaoEstrategia, Memoria, Ordem } from './tipos';
 
 /** Ordem de execução no pregão: o dinheiro novo entra primeiro, depois as vendas, por último as compras. */
@@ -97,6 +97,11 @@ export function executarEstrategias(a: {
    */
   valorMinimoOperacao?: number;
   /**
+   * Cotas de cada ativo que as estratégias nunca vendem (0 = sem). Conta a posição do cenário inteiro; ajustes de
+   * eventos da B3 e o que veio da carteira real não entram na regra.
+   */
+  cotaResidual?: number;
+  /**
    * Fatias do patrimônio (de todas as estratégias do cenário que têm uma, ativas ou não). Cada estratégia com fatia
    * decide e opera só com o caixa e as posições dela; as sem fatia dividem o resto (a parte livre).
    */
@@ -120,6 +125,7 @@ export function executarEstrategias(a: {
   const fatorCusto = 1 + a.custoOperacaoPct / 100;
   const carencia = a.carenciaVendaDias ?? 0;
   const minimo = a.valorMinimoOperacao ?? 0;
+  const residual = a.cotaResidual ?? 0;
   const vendas: { parte: number; libera: string; valor: number }[] = [];
   // Estratégias que estacionam o caixa num ativo: o valor estacionado conta como caixa para as outras da mesma parte
   const estac = est
@@ -209,7 +215,7 @@ export function executarEstrategias(a: {
       const livro = carteira.livroDe(x.id);
       for (const t of x.tickers) {
         if (!(falta > 0.005)) return;
-        const tem = livro.quantidade(t);
+        const tem = quantidadeVendavel(livro.quantidade(t), carteira.global.quantidade(t), residual);
         const preco = a.precos.exato(t, d);
         if (!(tem > 0) || preco === null) continue;
         const q = Math.min(tem, Math.ceil(falta / (preco * (1 - a.custoOperacaoPct / 100))));
@@ -309,7 +315,7 @@ export function executarEstrategias(a: {
         }
         const q =
           o.tipo === 'VENDA'
-            ? Math.min(o.quantidade, carteira.livroDe(e.id).quantidade(o.ticker)) // vender tudo pode envolver fração (carteira clonada)
+            ? quantidadeVendavel(Math.min(o.quantidade, carteira.livroDe(e.id).quantidade(o.ticker)), carteira.global.quantidade(o.ticker), residual) // vender tudo pode envolver fração (carteira clonada)
             : Math.min(Math.floor(o.quantidade), Math.floor(caixaLivre(d, e.id) / (preco * fatorCusto)));
         if (!(q > 0)) continue;
         const valor = round2(q * preco);
@@ -352,7 +358,11 @@ export function executarEstrategias(a: {
         rendimentoCdi: (de) => cdiRef.fator(de, d) - 1,
         rendimentoCdiEntre: (de, ate) => cdiRef.fator(de, ate <= d ? ate : d) - 1,
       };
-      const decididas = decidirComVendas(e.definicao, ctx, params, e.mem.estado);
+      const decididas = decidirComVendas(e.definicao, ctx, params, e.mem.estado).flatMap((o) => {
+        if (!(residual > 0) || o.tipo !== 'VENDA') return [o];
+        const quantidade = quantidadeVendavel(Math.min(o.quantidade, livro.quantidade(o.ticker)), carteira.global.quantidade(o.ticker), residual);
+        return quantidade > 0 ? [{ ...o, quantidade }] : [];
+      });
       e.mem.pendentes.push(...decididas.filter((o) =>
         (o.tipo !== 'COMPRA' || e.ativosCompra === null || e.ativosCompra.has(o.ticker.toUpperCase())) &&
         (minimo <= 0 || ordemTemValor(o.tipo, o.quantidade, ctx.preco(o.ticker), ctx.quantidade(o.ticker), minimo)),

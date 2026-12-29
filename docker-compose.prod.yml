@@ -49,6 +49,7 @@ services:
       COOKIE_CAMINHO: ${CAMINHO:-/}
       CONFIAR_PROXIES: "2"          # Caddy (ou nginx do servidor) + nginx do site
       CORS_ORIGIN: https://${DOMINIO}
+      AGENTE_HABILITADO: ${AGENTE_HABILITADO:-true}   # false esconde e para o agente de pesquisa para todos
       TZ: America/Sao_Paulo
 
   web:

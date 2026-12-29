@@ -65,7 +65,9 @@ export const sessaoExpiradaInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
   return next(req).pipe(
     catchError((e: unknown) => {
-      if (e instanceof HttpErrorResponse && e.status === 401 && req.url.startsWith(API) && !req.url.startsWith(`${API}/auth/`)) {
+      if (e instanceof HttpErrorResponse && e.status === 401 && req.url.startsWith(API) && !req.url.startsWith(`${API}/auth/`)
+        // o agente pede sessão mesmo com o login desligado: a tela explica, sem expulsar ninguém
+        && !(req.url.startsWith(`${API}/agente`) && auth.estado()?.exigido === false)) {
         auth.estado.set({ exigido: true, usuario: null });
         if (!router.url.startsWith('/login')) void router.navigate(['/login'], { queryParams: { voltar: router.url } });
       }

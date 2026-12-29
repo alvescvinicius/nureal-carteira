@@ -25,6 +25,7 @@ export function explicarCausa(s: SinalForaDaFila): string {
     case 'abaixo_do_minimo': return 'Valor abaixo do mínimo por operação do cenário';
     case 'sem_cotacao': return 'Sem cotação para estimar o valor';
     case 'posicao_insuficiente': return s.quantidadeAtual ? 'Maior que a posição da sua carteira real' : 'Sua carteira real não tem este ativo';
+    case 'cota_residual': return 'O cenário mantém uma quantidade mínima deste ativo';
     case 'desempate': return `No desempate de 12 meses, ficou a ordem de ${s.preferida ?? 'outra estratégia'}`;
   }
 }

@@ -310,6 +310,8 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
               <small class="suave">0 = na hora. Ex.: 30 = liquida em D+2 e fica 30 dias rendendo CDI (como num RDB, sem IOF) antes de as estratégias comprarem com ele.</small></div>
             <div class="campo" style="flex: 1 1 100%"><label for="ed-min">Valor mínimo por operação (R$)</label><input id="ed-min" type="number" inputmode="decimal" min="100" step="50" [value]="ed.valorMinimoOperacao" #emi (input)="edicao.set({ ...ed, valorMinimoOperacao: +emi.value, reprocessar: ed.reprocessar })" />
               <small class="suave">Mínimo de R$ 100, ajustável para cima. Compras e vendas parciais abaixo do limite são bloqueadas. Saída integral da posição é permitida. Vale também para o Backtest deste cenário.</small></div>
+            <div class="campo" style="flex: 1 1 100%"><label for="ed-res">Manter sempre ao menos (cotas de cada ativo)</label><input id="ed-res" type="number" inputmode="numeric" min="0" step="1" [value]="ed.cotaResidual" #ere (input)="edicao.set({ ...ed, cotaResidual: +ere.value })" />
+              <small class="suave">0 = as estratégias podem vender tudo. Com 1, por exemplo, toda venda deixa uma cota.</small></div>
           </div>
           @if (temAtivas()) {
             <label class="check" style="margin-top: 14px"><input type="checkbox" [checked]="ed.reprocessar" (change)="edicao.set({ ...ed, reprocessar: !ed.reprocessar })" /> Recalcular e substituir o histórico das estratégias com estes valores</label>
@@ -681,13 +683,13 @@ export class CenarioPage {
   /** Tudo de que depende um backtest que parte deste cenário. */
   protected readonly situacao = computed(() => {
     const v = this.res.value();
-    return v ? JSON.stringify([v.posicoes.map((p) => [p.ticker, p.quantidade, p.cotacao]), v.resumo.caixa, v.carteira.caixaPctCdi, v.carteira.custoOperacaoPct, v.carteira.valorMinimoOperacao ?? 0]) : '';
+    return v ? JSON.stringify([v.posicoes.map((p) => [p.ticker, p.quantidade, p.cotacao]), v.resumo.caixa, v.carteira.caixaPctCdi, v.carteira.custoOperacaoPct, v.carteira.valorMinimoOperacao ?? 0, v.carteira.cotaResidual ?? 0]) : '';
   });
 
   protected readonly descricao = computed(() => {
     const c = this.res.value()?.carteira;
     if (!c) return '';
-    return `${c.origem === 'CLONE' ? 'Cópia da carteira real' : 'Carteira criada do zero'} em ${dataTxt(c.dataInicio)}. Caixa a ${c.caixaPctCdi}% do CDI, custo de ${c.custoOperacaoPct}% por operação.${c.carenciaVendaDias ? ` Dinheiro de vendas volta a comprar ${c.carenciaVendaDias} dias após liquidar (D+2).` : ''}${c.valorMinimoOperacao ? ` Estratégias só operam a partir de ${fmtBRL(c.valorMinimoOperacao)} por operação.` : ''}`;
+    return `${c.origem === 'CLONE' ? 'Cópia da carteira real' : 'Carteira criada do zero'} em ${dataTxt(c.dataInicio)}. Caixa a ${c.caixaPctCdi}% do CDI, custo de ${c.custoOperacaoPct}% por operação.${c.carenciaVendaDias ? ` Dinheiro de vendas volta a comprar ${c.carenciaVendaDias} dias após liquidar (D+2).` : ''}${c.valorMinimoOperacao ? ` Estratégias só operam a partir de ${fmtBRL(c.valorMinimoOperacao)} por operação.` : ''}${c.cotaResidual ? ` Vendas deixam ao menos ${c.cotaResidual} ${c.cotaResidual === 1 ? 'cota' : 'cotas'} de cada ativo.` : ''}`;
   });
   protected readonly avisos = computed(() => [...new Set([...this.avisosCriacao(), ...(this.res.value()?.avisos ?? [])])]);
 
@@ -852,7 +854,7 @@ export class CenarioPage {
     return d ? { resumo: resumoParametros(this.tipos.value()?.find((t) => t.tipo === d.tipo), d.parametros), tipo: d.tipo } : null;
   });
 
-  protected readonly edicao = signal<{ nome: string; descricao: string; caixaPctCdi: number; custoOperacaoPct: number; carenciaVendaDias: number; valorMinimoOperacao: number; reprocessar: boolean } | null>(null);
+  protected readonly edicao = signal<{ nome: string; descricao: string; caixaPctCdi: number; custoOperacaoPct: number; carenciaVendaDias: number; valorMinimoOperacao: number; cotaResidual: number; reprocessar: boolean } | null>(null);
   protected readonly editandoEstr = signal<{ ceId: number; desde: string } | null>(null);
   protected readonly paramsEdicao = signal<Record<string, unknown>>({});
   protected readonly ativas = computed(() => (this.res.value()?.estrategias ?? []).filter((e) => e.ativa));
@@ -879,7 +881,7 @@ export class CenarioPage {
   protected abrirEdicao() {
     const c = this.res.value()?.carteira;
     if (!c) return;
-    this.edicao.set({ nome: c.nome, descricao: c.descricao ?? '', caixaPctCdi: c.caixaPctCdi, custoOperacaoPct: c.custoOperacaoPct, carenciaVendaDias: c.carenciaVendaDias ?? 0, valorMinimoOperacao: c.valorMinimoOperacao ?? 0, reprocessar: false });
+    this.edicao.set({ nome: c.nome, descricao: c.descricao ?? '', caixaPctCdi: c.caixaPctCdi, custoOperacaoPct: c.custoOperacaoPct, carenciaVendaDias: c.carenciaVendaDias ?? 0, valorMinimoOperacao: c.valorMinimoOperacao ?? 0, cotaResidual: c.cotaResidual ?? 0, reprocessar: false });
     this.folha.set('editar');
   }
 
@@ -891,7 +893,7 @@ export class CenarioPage {
       () => this.lab.atualizarCenario(Number(this.id()), {
         nome: ed.nome.trim(), descricao: ed.descricao.trim() || null, caixaPctCdi: ed.caixaPctCdi, custoOperacaoPct: ed.custoOperacaoPct,
         carenciaVendaDias: Math.max(0, Math.round(ed.carenciaVendaDias || 0)),
-        valorMinimoOperacao: Math.max(0, ed.valorMinimoOperacao || 0), reprocessar: ed.reprocessar,
+        valorMinimoOperacao: Math.max(0, ed.valorMinimoOperacao || 0), cotaResidual: Math.max(0, Math.round(ed.cotaResidual || 0)), reprocessar: ed.reprocessar,
       }),
       ed.reprocessar ? 'Cenário salvo e refeito com as novas configurações.' : 'Cenário salvo.',
     );

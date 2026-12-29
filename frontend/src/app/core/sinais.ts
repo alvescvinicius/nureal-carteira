@@ -33,7 +33,7 @@ export interface SinalEstrategia {
 /** Ordem gerada que não entra na fila da carteira real. */
 export interface SinalForaDaFila extends SinalEstrategia {
   previa: boolean;
-  causa: 'sem_cotacao' | 'posicao_insuficiente' | 'abaixo_do_minimo' | 'desempate';
+  causa: 'sem_cotacao' | 'posicao_insuficiente' | 'abaixo_do_minimo' | 'cota_residual' | 'desempate';
   preferida?: string;
 }
 export interface SituacaoCenarioOrdens {

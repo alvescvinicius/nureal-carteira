@@ -20,6 +20,7 @@ import { movimentosReaisDepois, planoClone, prepararRendaFixa, RendaFixaManual, 
 import { geraOrdens, ordensQueCaem, regrasAtivas, minimoOperacional, bloqueioDaOrdem, Bloqueio, estimarVenda } from '../domain/ordens';
 import { hojeISO, round2 } from '../domain/util';
 import type { ConfigBacktest } from '../domain/backtest';
+import { canonico } from '../domain/agente/contratos';
 import { carregarContexto } from './carteira.service';
 import { atualizarCdi, atualizarHistorico } from './cotacoes.service';
 import { temFonte } from './fontes.service';
@@ -71,6 +72,8 @@ export interface CarteiraVirtual {
   carenciaVendaDias: number;
   /** Valor mínimo (R$) de cada compra ou venda das estratégias; 0 = sem mínimo. */
   valorMinimoOperacao: number;
+  /** Cotas de cada ativo que as estratégias nunca vendem; 0 = sem cota residual. */
+  cotaResidual: number;
   processadoAte: string | null;
   criadoEm: string;
   ultimaExecucaoEm: string | null;
@@ -93,6 +96,7 @@ const mapCarteira = (r: RowDataPacket, estrategias: EstrategiaDoCenario[]): Cart
   custoOperacaoPct: Number(r.custo_operacao_pct),
   carenciaVendaDias: Number(r.carencia_venda_dias ?? 0),
   valorMinimoOperacao: minimoOperacional(Number(r.valor_minimo_operacao ?? 0)),
+  cotaResidual: Number(r.cota_residual ?? 0),
   processadoAte: dataStr(r.processado_ate),
   criadoEm: String(r.criado_em),
   ultimaExecucaoEm: r.ultima_execucao_em == null ? null : String(r.ultima_execucao_em),
@@ -190,7 +194,7 @@ export async function listarOps(carteiraId: number, conn: Conn = pool) {
   return rows.map(mapOp);
 }
 
-async function inserirOps(conn: Conn, carteiraId: number, ops: OperacaoVirtual[]) {
+export async function inserirOps(conn: Conn, carteiraId: number, ops: OperacaoVirtual[]) {
   const LOTE = 500;
   for (let i = 0; i < ops.length; i += LOTE) {
     const parte = ops.slice(i, i + LOTE);
@@ -205,7 +209,7 @@ async function inserirOps(conn: Conn, carteiraId: number, ops: OperacaoVirtual[]
   }
 }
 
-async function emTransacao<T>(fn: (c: PoolConnection) => Promise<T>): Promise<T> {
+export async function emTransacao<T>(fn: (c: PoolConnection) => Promise<T>): Promise<T> {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -778,6 +782,70 @@ async function gravarNovaCarteira(
   });
 }
 
+export interface CenarioExperimental {
+  nome: string;
+  /** Nome escolhido pela pessoa: se já existir, avisa em vez de numerar. */
+  nomeFixo?: boolean;
+  descricao: string;
+  politicas: { caixaPctCdi: number; custoOperacaoPct: number; carenciaVendaDias: number; valorMinimoOperacao: number; cotaResidual: number };
+  operacoes: OperacaoVirtual[];
+  estrategias: { tipo: string; parametros: Record<string, unknown>; fatia: ConfigFatia | null }[];
+  /** Vai no nome das estratégias novas. */
+  sufixo: string;
+}
+
+/**
+ * Cenário aprovado a partir de uma pesquisa: começa hoje e nunca nasce promovido. `preparar` roda na mesma transação,
+ * confere a aprovação e diz o que criar, ou devolve o cenário que ela já criou. Os parâmetros ficam locais no cenário;
+ * uma estratégia salva só é reaproveitada se for idêntica, e nenhuma existente é alterada.
+ */
+export async function criarCenarioExperimental(
+  preparar: (c: PoolConnection) => Promise<{ pronto: number | null } | { cenario: CenarioExperimental; aoCriar(id: number): Promise<void> }>,
+): Promise<{ id: number; novo: true } | { id: number | null; novo: false }> {
+  return emTransacao(async (c) => {
+    const r = await preparar(c);
+    if ('pronto' in r) return { id: r.pronto, novo: false as const };
+    const d = r.cenario;
+    const ef = validarFatias(d.estrategias.map((e) => e.fatia));
+    if (ef) throw erro(400, ef);
+    const livre = async (tabela: 'estrategias' | 'carteiras_virtuais', nome: string) => {
+      for (let n = 1; ; n++) {
+        const x = n > 1 ? `${nome.slice(0, 114)} (${n})` : nome.slice(0, 120);
+        const [dup] = await c.query<RowDataPacket[]>(`SELECT id FROM ${tabela} WHERE nome = ?`, [x]);
+        if (!dup.length) return x;
+        if (tabela === 'carteiras_virtuais' && d.nomeFixo) throw erro(409, `Já existe um cenário chamado "${nome}".`);
+      }
+    };
+    const hoje = hojeISO();
+    const [cen] = await c.query<ResultSetHeader>(
+      `INSERT INTO carteiras_virtuais (nome, descricao, origem, data_inicio, caixa_pct_cdi, custo_operacao_pct, carencia_venda_dias, valor_minimo_operacao, cota_residual, promovido)
+       VALUES (?,?,'ZERADA',?,?,?,?,?,?,0)`,
+      [await livre('carteiras_virtuais', d.nome), d.descricao, hoje, d.politicas.caixaPctCdi, d.politicas.custoOperacaoPct, d.politicas.carenciaVendaDias, minimoOperacional(d.politicas.valorMinimoOperacao), d.politicas.cotaResidual],
+    );
+    await inserirOps(c, cen.insertId, d.operacoes);
+    const [salvas] = await c.query<RowDataPacket[]>(
+      `SELECT v.id, e.tipo, v.parametros FROM estrategias e JOIN estrategia_versoes v ON v.id = (SELECT MAX(u.id) FROM estrategia_versoes u WHERE u.estrategia_id = e.id) WHERE e.ativa = 1`,
+    );
+    const usadas = new Set<number>();
+    for (const [ordem, e] of d.estrategias.entries()) {
+      const def = definicao(e.tipo);
+      const parametros = def.schema.parse(e.parametros) as Record<string, unknown>;
+      let versaoId = salvas.find((s) => s.tipo === e.tipo && !usadas.has(s.id) && canonico(json(s.parametros)) === canonico(parametros))?.id as number | undefined;
+      if (!versaoId) {
+        const [est] = await c.query<ResultSetHeader>('INSERT INTO estrategias (nome, tipo, descricao) VALUES (?,?,?)', [await livre('estrategias', `${def.nome} (${d.sufixo})`), e.tipo, d.descricao]);
+        const [v] = await c.query<ResultSetHeader>('INSERT INTO estrategia_versoes (estrategia_id, versao, parametros) VALUES (?,1,?)', [est.insertId, JSON.stringify(parametros)]);
+        versaoId = v.insertId;
+      }
+      usadas.add(versaoId);
+      await c.query('INSERT INTO cenario_estrategias (carteira_id, estrategia_versao_id, desde, ordem, fatia_tipo, fatia_valor, parametros, ativos_compra) VALUES (?,?,?,?,?,?,?,?)', [
+        cen.insertId, versaoId, hoje, ordem, e.fatia?.tipo ?? null, e.fatia?.valor ?? null, JSON.stringify(parametros), JSON.stringify(def.tickers(parametros)),
+      ]);
+    }
+    await r.aoCriar(cen.insertId);
+    return { id: cen.insertId, novo: true as const };
+  });
+}
+
 /**
  * Duplica um cenário exatamente como está: configuração, estratégias (com a versão, a data em que passaram a valer,
  * se estão ativas e a memória delas), todas as operações e até onde já foi processado. A cópia anda sozinha a partir daí.
@@ -797,9 +865,9 @@ export async function duplicarCarteira(id: number, nome?: string) {
       if (dup.length) throw erro(409, `Já existe um cenário chamado "${novoNome}".`);
     }
     const [r] = await c.query<ResultSetHeader>(
-      `INSERT INTO carteiras_virtuais (nome, descricao, origem, data_inicio, caixa_pct_cdi, custo_operacao_pct, carencia_venda_dias, valor_minimo_operacao, processado_ate)
-       VALUES (?,?,?,?,?,?,?,?,?)`,
-      [novoNome, cv.descricao, cv.origem, cv.dataInicio, cv.caixaPctCdi, cv.custoOperacaoPct, cv.carenciaVendaDias, cv.valorMinimoOperacao, cv.processadoAte],
+      `INSERT INTO carteiras_virtuais (nome, descricao, origem, data_inicio, caixa_pct_cdi, custo_operacao_pct, carencia_venda_dias, valor_minimo_operacao, cota_residual, processado_ate)
+       VALUES (?,?,?,?,?,?,?,?,?,?)`,
+      [novoNome, cv.descricao, cv.origem, cv.dataInicio, cv.caixaPctCdi, cv.custoOperacaoPct, cv.carenciaVendaDias, cv.valorMinimoOperacao, cv.cotaResidual, cv.processadoAte],
     );
     const novoId = r.insertId;
     // As operações das estratégias apontam para a estratégia do cenário: mapeia os ids antigos para os novos
@@ -825,6 +893,7 @@ export interface EdicaoCarteira {
   custoOperacaoPct?: number;
   carenciaVendaDias?: number;
   valorMinimoOperacao?: number;
+  cotaResidual?: number;
   /** Refaz as operações das estratégias desde o início com as novas configurações. */
   reprocessar?: boolean;
 }
@@ -845,9 +914,9 @@ export async function atualizarCarteira(id: number, d: EdicaoCarteira) {
     `UPDATE carteiras_virtuais SET nome = COALESCE(?, nome), descricao = IF(?, ?, descricao), arquivada = COALESCE(?, arquivada),
        caixa_pct_cdi = COALESCE(?, caixa_pct_cdi), custo_operacao_pct = COALESCE(?, custo_operacao_pct),
        carencia_venda_dias = COALESCE(?, carencia_venda_dias),
-       valor_minimo_operacao = COALESCE(?, valor_minimo_operacao) WHERE id = ?`,
+       valor_minimo_operacao = COALESCE(?, valor_minimo_operacao), cota_residual = COALESCE(?, cota_residual) WHERE id = ?`,
     [d.nome ?? null, d.descricao !== undefined, d.descricao ?? null, d.arquivada === undefined ? null : d.arquivada ? 1 : 0,
-      d.caixaPctCdi ?? null, d.custoOperacaoPct ?? null, d.carenciaVendaDias ?? null, d.valorMinimoOperacao === undefined ? null : minimoOperacional(d.valorMinimoOperacao), id],
+      d.caixaPctCdi ?? null, d.custoOperacaoPct ?? null, d.carenciaVendaDias ?? null, d.valorMinimoOperacao === undefined ? null : minimoOperacional(d.valorMinimoOperacao), d.cotaResidual ?? null, id],
   );
   return d.reprocessar ? reprocessar(id) : null;
 }
@@ -1090,7 +1159,7 @@ export async function executar(carteiraId: number, hoje = hojeISO()) {
       processadoAte: cv.processadoAte,
       ate,
       custoOperacaoPct: cv.custoOperacaoPct,
-      carenciaVendaDias: cv.carenciaVendaDias, valorMinimoOperacao: cv.valorMinimoOperacao,
+      carenciaVendaDias: cv.carenciaVendaDias, valorMinimoOperacao: cv.valorMinimoOperacao, cotaResidual: cv.cotaResidual,
       fatias: fatiasDo(cv),
     });
     await inserirOps(c, carteiraId, r.novas);
@@ -1195,7 +1264,7 @@ export async function previaSinais(agora = new Date()) {
         processadoAte: cv.processadoAte,
         ate: hoje,
         custoOperacaoPct: cv.custoOperacaoPct,
-        carenciaVendaDias: cv.carenciaVendaDias, valorMinimoOperacao: cv.valorMinimoOperacao,
+        carenciaVendaDias: cv.carenciaVendaDias, valorMinimoOperacao: cv.valorMinimoOperacao, cotaResidual: cv.cotaResidual,
         fatias: fatiasDo(cv),
       });
       if (r.processadoAte !== hoje) continue; // sem preço de hoje: nada a prever
@@ -1265,6 +1334,7 @@ export async function previaSinais(agora = new Date()) {
   const posicoesReais = new Map([...(carteiraReal?.posicoes ?? []), ...(carteiraReal?.encerradas ?? [])].map((p) => [p.ticker, p]));
   const valorCarteiraInvestida = carteiraReal?.totais.valorMercado ?? 0;
   const minimoPorCenario = new Map(promovidos.map((cv) => [cv.id, cv.valorMinimoOperacao]));
+  const residualPorCenario = new Map(promovidos.map((cv) => [cv.id, cv.cotaResidual]));
   const custoPorCenario = new Map(promovidos.map((cv) => [cv.id, cv.custoOperacaoPct]));
   const enriquecer = (s: SinalEstrategia): SinalEstrategia => {
     if (!s.ticker || s.tipo === 'APORTE') return { ...s, precoReferencia: null, valorEstimado: null, quantidadeAtual: 0, precoMedioAtual: null, valorPosicaoAtual: 0, percentualPosicao: null, percentualCarteira: null };
@@ -1285,7 +1355,7 @@ export async function previaSinais(agora = new Date()) {
     };
   };
   const validos = (sinais: SinalEstrategia[], ehPrevia: boolean) => sinais.map(enriquecer).filter((s) => {
-    const causa = bloqueioDaOrdem(s.tipo, s.quantidade, s.precoReferencia, s.quantidadeAtual, minimoPorCenario.get(s.cenarioId) ?? minimoOperacional());
+    const causa = bloqueioDaOrdem(s.tipo, s.quantidade, s.precoReferencia, s.quantidadeAtual, minimoPorCenario.get(s.cenarioId) ?? minimoOperacional(), residualPorCenario.get(s.cenarioId) ?? 0);
     if (causa) foraDaFila.push({ ...s, previa: ehPrevia, causa });
     return !causa;
   });
@@ -2237,7 +2307,7 @@ export async function conferirCenarios(): Promise<{ ultimoPregao: string; cdiAte
       const r = executarEstrategias({
         estrategias: lista.map((e) => ({ id: e.id, definicao: definicao(e.tipo), parametros: e.parametros, ativosCompra: e.ativosCompra, memoria: null, desde: e.desde })),
         operacoes: fixas, cdi, cdiReferencia: base.cdi100, precos: base.precos, inicio: cv.dataInicio, processadoAte: null,
-        ate: cv.processadoAte ?? ultimoPregao, custoOperacaoPct: cv.custoOperacaoPct, carenciaVendaDias: cv.carenciaVendaDias, valorMinimoOperacao: cv.valorMinimoOperacao, fatias: fatiasDo(cv),
+        ate: cv.processadoAte ?? ultimoPregao, custoOperacaoPct: cv.custoOperacaoPct, carenciaVendaDias: cv.carenciaVendaDias, valorMinimoOperacao: cv.valorMinimoOperacao, cotaResidual: cv.cotaResidual, fatias: fatiasDo(cv),
       });
       const chave = (o: OperacaoVirtual) => [o.data, o.tipo, o.ticker ?? '', round2(o.quantidade * 1e6) / 1e6, round2(o.valor)].join('|');
       const gravadas = ops.filter((o) => o.origem === 'ESTRATEGIA').map(chave).sort();

@@ -35,7 +35,7 @@ authRoutes.post('/senha', async (req, res) => {
   res.json({ ok: true });
 });
 
-async function sessaoDe(req: Request): Promise<auth.Sessao | null> {
+export async function sessaoDe(req: Request): Promise<auth.Sessao | null> {
   if (!env.auth.segredo) return null;
   const s = auth.lerToken(auth.lerCookie(req.headers.cookie, auth.COOKIE));
   return s && (await auth.sessaoValida(s)) ? s : null;

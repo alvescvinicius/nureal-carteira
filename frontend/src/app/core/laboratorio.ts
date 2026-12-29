@@ -208,6 +208,8 @@ export interface CenarioResumo {
   carenciaVendaDias?: number;
   /** Valor mínimo (R$) de cada compra ou venda parcial das estratégias do cenário. */
   valorMinimoOperacao?: number;
+  /** Cotas de cada ativo que as estratégias nunca vendem. */
+  cotaResidual?: number;
   processadoAte: string | null;
   criadoEm?: string;
   ultimaExecucaoEm?: string | null;
@@ -368,7 +370,7 @@ export class LaboratorioService {
   criarCenario(d: NovoCenario) {
     return firstValueFrom(this.http.post<{ id: number; avisos: string[]; execucao: Execucao | null }>(`${LAB}/carteiras`, d));
   }
-  atualizarCenario(id: number, d: { nome?: string; descricao?: string | null; arquivada?: boolean; caixaPctCdi?: number; custoOperacaoPct?: number; carenciaVendaDias?: number; valorMinimoOperacao?: number; reprocessar?: boolean }) {
+  atualizarCenario(id: number, d: { nome?: string; descricao?: string | null; arquivada?: boolean; caixaPctCdi?: number; custoOperacaoPct?: number; carenciaVendaDias?: number; valorMinimoOperacao?: number; cotaResidual?: number; reprocessar?: boolean }) {
     return firstValueFrom(this.http.put<DetalheCenario>(`${LAB}/carteiras/${id}`, d));
   }
   duplicarCenario(id: number, nome?: string) {
@@ -494,6 +496,8 @@ export interface ConfigBacktest {
   carenciaVendaDias?: number;
   /** Valor mínimo (R$) de cada compra ou venda das estratégias nesta simulação. */
   valorMinimoOperacao?: number;
+  /** Cotas de cada ativo que nunca são vendidas (padrão: o do cenário de partida ou 0). */
+  cotaResidual?: number;
   /** Parâmetros ajustados só nesta simulação, por id da estratégia. */
   parametros?: Record<string, unknown>;
   /** Ativos que cada estratégia pode comprar no teste; os demais seguem disponíveis às regras de venda. */

@@ -2,9 +2,9 @@ import { Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SinaisService } from '../core/sinais';
 
-export type AbaLab = 'ordens' | 'cenarios' | 'estrategias' | 'comparar';
+export type AbaLab = 'ordens' | 'cenarios' | 'estrategias' | 'comparar' | 'agente';
 
-/** As quatro áreas do Laboratório, iguais no topo de cada uma: o que decidir hoje, onde testar, as regras e a comparação. */
+/** As áreas do Laboratório, iguais no topo de cada uma: o que decidir hoje, onde testar, as regras, a comparação e as pesquisas do agente. */
 @Component({
   selector: 'app-lab-abas',
   imports: [RouterLink],
@@ -17,11 +17,12 @@ export type AbaLab = 'ordens' | 'cenarios' | 'estrategias' | 'comparar';
   `,
   styles: `
     :host { display: block; margin-bottom: 12px; }
-    .lab-abas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--cor-borda); }
+    .lab-abas { display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between; border-bottom: 1px solid var(--cor-borda); }
     a { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--cor-texto-suave); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; }
     a.ativo { color: var(--cor-texto); border-color: var(--cor-acao); }
     a:focus-visible { outline: 2px solid var(--cor-acao-forte); outline-offset: -2px; }
-    @media (min-width: 900px) { .lab-abas { display: flex; gap: 28px; } a { font-size: 14px; } }
+    @media (max-width: 360px) { a { font-size: 12px; } }
+    @media (min-width: 900px) { .lab-abas { display: flex; justify-content: flex-start; gap: 28px; } a { font-size: 14px; } }
   `,
 })
 export class LabAbasComponent {
@@ -33,5 +34,6 @@ export class LabAbasComponent {
     { id: 'cenarios', rotulo: 'Cenários', rota: '/laboratorio' },
     { id: 'estrategias', rotulo: 'Estratégias', rota: '/laboratorio', q: { ver: 'estrategias' } },
     { id: 'comparar', rotulo: 'Comparar', rota: '/comparador' },
+    { id: 'agente', rotulo: 'Agente', rota: '/laboratorio/agente' },
   ];
 }

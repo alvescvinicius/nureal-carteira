@@ -130,6 +130,28 @@ Endpoints em `/api/laboratorio`: `estrategias[/tipos|/:id]`, `carteiras[/:id]`, 
 Ibovespa (IBOV) e o CDI a um percentual (100%, 110%…). Atalhos de período (1, 3, 6, 12 meses, no ano, tudo) ou data
 livre; a seleção fica salva no navegador. O histórico de ativos que faltar é buscado na brapi (3 meses no plano gratuito).
 
+## Agente de pesquisa (IA)
+
+**Laboratório → Agente.** A pessoa descreve o que quer descobrir, confere o plano e o gasto máximo, e o servidor pesquisa
+sozinho: o modelo escolhe regras do catálogo, o motor do Laboratório simula, e o relatório mostra o que passou e o que não passou.
+
+- **Vem desligado.** Em Ajustes → Agente de pesquisa: escolher Gemini, OpenAI ou Claude, informar a chave de API, testar e ligar.
+  Exige login sempre, mesmo com `LOGIN_OBRIGATORIO=false`. `AGENTE_HABILITADO=false` desliga no servidor inteiro.
+- **Chaves**: cifradas (AES-256-GCM) com uma chave derivada de `SESSAO_SEGREDO`; só entram, nunca voltam. Trocar `SESSAO_SEGREDO` obriga a informá-las de novo.
+  Os endereços dos provedores são fixos no código.
+- **Protocolo**: 60% treino, 20% validação, 20% teste final. O servidor só abre o teste final depois que a seleção é congelada.
+  As cotações usadas ficam congeladas com a pesquisa, então cada experimento pode ser refeito igual.
+- **Gasto**: antes de cada chamada, o pior custo possível é reservado contra o limite da pesquisa e o do mês. Os preços ficam em
+  `domain/agente/politicas.ts`; modelo sem preço conhecido conta por um valor alto.
+- **O que ele não faz**: enviar ordens, promover cenários, mudar ou excluir estratégias, executar código, SQL ou endereços livres.
+  Um cenário só nasce quando a pessoa aprova a proposta, e nasce sem enviar ordens.
+- **Fila**: uma pesquisa por vez, no MySQL. Se o servidor reiniciar, ela continua do último ponto salvo. A tela acompanha por consultas periódicas.
+
+Onde mexer: `domain/agente/` (plano, simulação, validação, limites), `services/agente/` (fila, ferramentas, provedores, propostas, conversa),
+`routes/agente.routes.ts`; no frontend, `core/agente.ts`, `pages/agente.ts` e `pages/pesquisa.ts`.
+Provedor novo: um adaptador do contrato em `services/agente/provedores/`, registrado em `registro.ts` e `politicas.ts`.
+`AGENTE_SIMULADO=true` acrescenta um provedor de mentira, sem rede e sem custo, usado nos testes.
+
 ## Estratégias e backtest: onde mexer
 
 ```

@@ -35,7 +35,7 @@
           <div class="grupo-menu" [class.so-desktop]="g.itens.every(i => i.atalho)">
             <span class="rotulo-grupo">{{ g.rotulo }}</span>
             @for (item of g.itens; track item.rota) {
-              <a [routerLink]="item.rota" routerLinkActive="ativo" (click)="menuAberto.set(false)" [class.so-desktop]="item.atalho">
+              <a [routerLink]="item.rota" [class.ativo]="itemAtual() === item.rota" [attr.aria-current]="itemAtual() === item.rota ? 'page' : null" (click)="menuAberto.set(false)" [class.so-desktop]="item.atalho">
                 <svg [appIcone]="item.icone"></svg><span>{{ item.rotulo }}</span>@if (item.rota === '/ordens' && sinais.semDecisao(); as n) { <b class="selo-contagem lateral">{{ n }}</b> }
               </a>
             }

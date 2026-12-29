@@ -5,6 +5,7 @@ import { cadastrosRoutes } from './routes/cadastros.routes';
 import { fontesRoutes } from './routes/fontes.routes';
 import { carteiraRoutes } from './routes/carteira.routes';
 import { tratarErros } from './routes/http';
+import { agenteRoutes } from './routes/agente.routes';
 import { authRoutes, exigirLogin } from './routes/auth.routes';
 import { importacaoRoutes } from './routes/importacao.routes';
 import { irRoutes } from './routes/ir.routes';
@@ -25,6 +26,7 @@ export function criarApp() {
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
   app.use('/api/auth', authRoutes);
   app.use('/api', exigirLogin); // com LOGIN_OBRIGATORIO=true, o resto da API só com sessão
+  app.use('/api/agente', agenteRoutes); // sessão sempre obrigatória, conferida na própria rota
   app.use('/api/importacoes', importacaoRoutes);
   app.use('/api', carteiraRoutes);
   app.use('/api', irRoutes);

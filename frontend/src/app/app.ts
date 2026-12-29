@@ -123,6 +123,7 @@ export class App {
     if (/^\/carteira\/./.test(u)) return u.split('/')[2]?.toUpperCase() ?? 'Ativo';
     return this.menu.find((m) => u.startsWith(m.rota))?.rotulo ?? 'Nureal';
   });
+  protected readonly itemAtual = computed(() => ondeEstou(this.url())?.item.rota ?? null);
   protected readonly atalhoAtual = computed(() => atalhoDaRota(this.url()));
   protected readonly foraDosAtalhos = computed(() => this.atalhoAtual() === null);
   /** Destino de retorno das telas de detalhe, disponível no menu. */

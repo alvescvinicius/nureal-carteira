@@ -13,11 +13,12 @@ describe('configuração do backtest', () => {
 
   it('ajustes: o pedido vence, depois o cenário, depois o padrão', () => {
     expect(ajustesDaSimulacao({})).toEqual({
-      caixaPct: PADRAO_BACKTEST.caixaPctCdi, custoPct: PADRAO_BACKTEST.custoOperacaoPct, carencia: PADRAO_BACKTEST.carenciaVendaDias, valorMinimo: PADRAO_BACKTEST.valorMinimoOperacao,
+      caixaPct: PADRAO_BACKTEST.caixaPctCdi, custoPct: PADRAO_BACKTEST.custoOperacaoPct, carencia: PADRAO_BACKTEST.carenciaVendaDias, valorMinimo: PADRAO_BACKTEST.valorMinimoOperacao, cotaResidual: 0,
     });
     expect(ajustesDaSimulacao({ valorMinimoOperacao: 0 }).valorMinimo).toBe(100);
     const cenario = { caixaPctCdi: 110, custoOperacaoPct: 0.3, carenciaVendaDias: 30, valorMinimoOperacao: 500 };
-    expect(ajustesDaSimulacao({ custoOperacaoPct: 0 }, cenario)).toEqual({ caixaPct: 110, custoPct: 0, carencia: 30, valorMinimo: 500 });
+    expect(ajustesDaSimulacao({ custoOperacaoPct: 0 }, cenario)).toEqual({ caixaPct: 110, custoPct: 0, carencia: 30, valorMinimo: 500, cotaResidual: 0 });
+    expect(ajustesDaSimulacao({}, { ...cenario, cotaResidual: 1 }).cotaResidual).toBe(1);
   });
 
   it('início pela janela ou pela data', () => {

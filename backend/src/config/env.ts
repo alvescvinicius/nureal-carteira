@@ -35,6 +35,13 @@ export const env = {
     /** Desde quando baixar (AAAA ou AAAA-MM-DD). Vazio: desde o que a carteira e os cenários usam, com 1 ano de folga. */
     desde: ((v) => (/^\d{4}$/.test(v) ? `${v}-01-01` : /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''))((process.env.B3_HISTORICO_DESDE ?? '').trim()),
   },
+  /** Agente de pesquisa (IA). Cada pessoa ainda precisa ativar em Ajustes e informar a própria chave. */
+  agente: {
+    /** AGENTE_HABILITADO=false tira o agente do ar por completo. */
+    habilitado: process.env.AGENTE_HABILITADO !== 'false',
+    /** Provedor de mentira, só para testes. */
+    simulado: process.env.AGENTE_SIMULADO === 'true',
+  },
   auth: {
     /** Exige login em toda a API (ligue ao publicar na internet). */
     obrigatorio: process.env.LOGIN_OBRIGATORIO === 'true',

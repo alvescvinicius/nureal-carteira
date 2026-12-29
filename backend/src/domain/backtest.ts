@@ -37,6 +37,8 @@ export const PADRAO_BACKTEST = {
   carenciaVendaDias: 0,
   /** Compras e vendas das estratégias menores que isto (R$) são descartadas. */
   valorMinimoOperacao: MINIMO_OPERACAO_PADRAO,
+  /** Cotas de cada ativo que as estratégias nunca vendem. */
+  cotaResidual: 0,
   /** Janela usada no backtest do cartão do cenário quando ele não tem configuração salva. */
   periodo: '1a' as PeriodoBacktest,
 };
@@ -59,6 +61,8 @@ export const CONFIG_BACKTEST = z
     carenciaVendaDias: z.number().int().min(0).max(365).optional(),
     /** Valor mínimo (R$) de cada compra ou venda das estratégias. Com partida em cenário, padrão = o do cenário. */
     valorMinimoOperacao: z.number().min(0).max(1_000_000).optional(),
+    /** Cotas de cada ativo que as estratégias nunca vendem. Com partida em cenário, padrão = a do cenário. */
+    cotaResidual: z.number().int().min(0).max(1_000_000).optional(),
     /** Parâmetros ajustados só nesta simulação, por id (versaoId) da estratégia; a estratégia salva não muda. */
     parametros: z.record(z.string(), z.unknown()).optional(),
     /** Fatia do patrimônio de cada estratégia, por id (versaoId); sem entrada = divide a parte livre. */
@@ -81,18 +85,20 @@ export interface AjustesSimulacao {
   custoPct: number;
   carencia: number;
   valorMinimo: number;
+  cotaResidual: number;
 }
 
-type AjustesCenario = Pick<ConfigBacktest, 'caixaPctCdi' | 'custoOperacaoPct' | 'carenciaVendaDias' | 'valorMinimoOperacao'>;
+type AjustesCenario = Pick<ConfigBacktest, 'caixaPctCdi' | 'custoOperacaoPct' | 'carenciaVendaDias' | 'valorMinimoOperacao' | 'cotaResidual'>;
 
 /** O que o pedido trouxer vale; o que faltar vem do cenário de partida (se houver) ou de `PADRAO_BACKTEST`. */
-export function ajustesDaSimulacao(c: AjustesCenario, cenario?: Required<AjustesCenario>): AjustesSimulacao {
-  const base = cenario ?? PADRAO_BACKTEST;
+export function ajustesDaSimulacao(c: AjustesCenario, cenario?: Required<Omit<AjustesCenario, 'cotaResidual'>> & Pick<AjustesCenario, 'cotaResidual'>): AjustesSimulacao {
+  const base = cenario ? { ...cenario, cotaResidual: cenario.cotaResidual ?? 0 } : PADRAO_BACKTEST;
   return {
     caixaPct: c.caixaPctCdi ?? base.caixaPctCdi,
     custoPct: c.custoOperacaoPct ?? base.custoOperacaoPct,
     carencia: c.carenciaVendaDias ?? base.carenciaVendaDias,
     valorMinimo: minimoOperacional(c.valorMinimoOperacao ?? base.valorMinimoOperacao),
+    cotaResidual: c.cotaResidual ?? base.cotaResidual,
   };
 }
 
