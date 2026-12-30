@@ -7,12 +7,14 @@ import { fmtBRL, FORMATOS, sinalClasse } from '../core/formatos';
 import { FolhaComponent } from '../ui/folha.component';
 import { GraficoComponent } from './grafico.component';
 import { GRAFICO, paleta } from '../core/tema';
+import { linhasOperacoes, LinhaOperacao } from './operacoes-backtest';
+import { OperacoesBacktestComponent } from './operacoes-backtest.component';
 import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosComponent } from './evolucao-ativos.component';
 
 /** Resultado de um backtest: indicadores, gráfico, estratégias, operações e conferência dos dados. */
 @Component({
   selector: 'app-resultado-backtest',
-  imports: [FolhaComponent, GraficoComponent, EvolucaoAtivosComponent, ResultadoAtivosComponent, PrecosOperacoesComponent, ...FORMATOS],
+  imports: [FolhaComponent, GraficoComponent, EvolucaoAtivosComponent, ResultadoAtivosComponent, PrecosOperacoesComponent, OperacoesBacktestComponent, ...FORMATOS],
   template: `
       @if (r(); as r) {
         @if (verificacoes(); as v) { @if (v.falhas) {
@@ -37,7 +39,7 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
 
         <nav class="abas" aria-label="Seções do resultado">
           @for (a of abas(); track a.id) {
-            <button class="aba" type="button" [class.ativa]="aba() === a.id" (click)="aba.set(a.id)">{{ a.rotulo }}@if (a.id === 'operacoes') { <span class="contador">{{ r.operacoes.length }}</span> }@if (a.id === 'precisao' && alertasDados()) { <span class="contador" style="background: var(--cor-alerta-suave); color: var(--cor-alerta)">{{ alertasDados() }}</span> }</button>
+            <button class="aba" type="button" [class.ativa]="aba() === a.id" (click)="aba.set(a.id)">{{ a.rotulo }}@if (a.id === 'operacoes') { <span class="contador so-desktop">{{ r.operacoes.length }}</span> }@if (a.id === 'precisao' && alertasDados()) { <span class="contador" style="background: var(--cor-alerta-suave); color: var(--cor-alerta)">{{ alertasDados() }}</span> }</button>
           }
         </nav>
 
@@ -185,43 +187,7 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
         </div>
           }
           @case ('operacoes') {
-        <div class="painel-operacoes">
-          <ul class="lista lista-operacoes so-movel">
-            @for (o of operacoesExibidas(); track o.id) {
-              <li><details class="operacao-movel"><summary class="item">
-                <span class="t">{{ nomeOp[o.tipo] ?? o.tipo }} {{ o.ticker }}</span><span class="v">{{ o.valor | brl }}</span>
-                <span class="s">{{ o.data | dataBr }}@if (o.estrategia) { · {{ o.estrategia }} }</span>
-                <span class="x" [class.pos]="o.lucro !== null && o.lucro > 0" [class.neg]="o.lucro !== null && o.lucro < 0">@if (o.lucro !== null) { {{ o.lucro | brl: true }} }</span>
-              </summary>
-              <div class="operacao-detalhe pequeno">
-                @if (o.quantidade && o.preco !== null) { <span>{{ o.quantidade | qtd }} × {{ o.preco | brl }}</span> }
-                @if (o.taxas) { <span>Custos {{ o.taxas | brl }}</span> }
-                @if (o.lucro !== null) { @let percentual = percentualLucro(o); <span>{{ o.lucro >= 0 ? 'Lucro' : 'Prejuízo' }} realizado {{ o.lucro | brl: true }}@if (percentual !== null) { · {{ percentual | pct: true }} }</span> }
-                @if (o.motivo) { <span>{{ o.motivo }}</span> }
-              </div></details></li>
-            } @empty { <li class="sem-nada">As regras não dispararam no período.</li> }
-          </ul>
-          <div class="tabela-wrap rolagem so-desktop"><table>
-            <thead><tr><th>Data</th><th>Operação</th><th>Ativo</th><th class="num">Quantidade</th><th class="num">Preço unitário</th><th class="num">Valor da operação</th><th class="num">Custos</th><th class="num">Lucro realizado</th><th>Feita por</th></tr></thead>
-            <tbody>
-              @for (o of operacoesExibidas(); track o.id) {
-                <tr>
-                  <td>{{ o.data | dataBr }}</td><td>{{ nomeOp[o.tipo] ?? o.tipo }}</td><td>{{ o.ticker }}</td>
-                  <td class="num">{{ o.quantidade ? (o.quantidade | qtd) : '' }}</td><td class="num">{{ o.preco ? (o.preco | brl) : '' }}</td><td class="num">{{ o.valor | brl }}</td>
-                  <td class="num">{{ o.taxas ? (o.taxas | brl) : '' }}</td>
-                  <td class="num resultado-op" [class]="cls(o.lucro)">
-                    @if (o.lucro !== null) {
-                      @let percentual = percentualLucro(o);
-                      <strong>{{ o.lucro >= 0 ? 'Lucro' : 'Prejuízo' }} <span class="valor-resultado" [class.pos-resultado]="o.lucro > 0" [class.neg-resultado]="o.lucro < 0">{{ o.lucro | brl: true }}</span></strong>
-                      @if (percentual !== null) { <div class="pequeno"><strong class="valor-resultado" [class.pos-resultado]="percentual > 0" [class.neg-resultado]="percentual < 0">{{ percentual | pct: true }}</strong> sobre o custo da posição</div> }
-                    }
-                  </td>
-                  <td>@if (o.estrategia) { <span class="badge regra-op">Regra: {{ o.estrategia }}</span> }@if (o.motivo) { <div class="pequeno suave">{{ o.motivo }}</div> }</td>
-                </tr>
-              } @empty { <tr><td colspan="9" class="suave">Nenhuma operação: as regras não dispararam no período.</td></tr> }
-            </tbody>
-          </table></div>
-        </div>
+        <app-operacoes-backtest [r]="r" />
           }
           @case ('precisao') {
         <p class="pequeno suave resultado-periodo" style="margin: 0 0 10px">{{ r.inicio | dataBr }} a {{ r.fim | dataBr }} · nada foi gravado
@@ -333,6 +299,7 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
     :host { display:flex; flex-direction:column; width:100%; min-width:0; min-height:0; overflow:hidden; }
     .resultado-painel-conteudo { flex:1 1 auto; min-width:0; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior-x:none; overscroll-behavior-y:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; padding:0 2px 8px; }
     .resultado-painel-conteudo > *:first-child { margin-top:0; }
+    .abas { flex:none; }
     .aviso-verificacao { flex:none; align-self:flex-start; margin:0 0 5px; text-align:left; }
     .conferencia-lista { list-style:none; margin:0; padding:0; }
     .conferencia-lista li { padding:10px 0; border-bottom:1px solid var(--cor-borda); }
@@ -351,38 +318,19 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
     .resultado-relatorio-acoes summary { list-style:none; cursor:pointer; }
     .resultado-relatorio-acoes summary::-webkit-details-marker { display:none; }
     .resultado-relatorio-acoes[open] .acoes { position:absolute; right:0; top:calc(100% + 5px); z-index:20; display:grid; min-width:160px; padding:7px; margin:0; border:1px solid var(--cor-borda); border-radius:12px; background:var(--cor-superficie); box-shadow:var(--sombra); }
-    .regra-op { background: var(--cor-acao-bolsa-fundo); color: var(--cor-acao-bolsa-texto); font-weight: 700; }
-    .resultado-op { font-variant-numeric: tabular-nums; }
-    .valor-resultado.pos-resultado { color: var(--cor-positivo); }
-    .valor-resultado.neg-resultado { color: var(--cor-negativo); }
-    .operacao-movel { padding:0; }
-    .operacao-movel summary { list-style:none; cursor:pointer; }
-    .operacao-movel summary::-webkit-details-marker { display:none; }
-    .operacao-movel summary .v::after { content:'⌄'; margin-left:5px; color:var(--cor-texto-suave); font-size:11px; }
-    .operacao-detalhe { display:grid; gap:3px; padding:0 8px 10px; color:var(--cor-texto-suave); }
     @media (max-width:600px) {
       .resultado-painel-conteudo .tabela-wrap { width:100%; max-width:100%; margin:0; padding:0; overflow-x:hidden; touch-action:pan-y; }
       .resultado-painel-conteudo .tabela-wrap table { width:100%; max-width:100%; table-layout:fixed; }
       .resultado-painel-conteudo .tabela-wrap th,.resultado-painel-conteudo .tabela-wrap td { padding:6px 4px; white-space:normal; overflow-wrap:anywhere; font-size:11px; }
       .resultado-painel-conteudo .tabela-wrap th:first-child,.resultado-painel-conteudo .tabela-wrap td:first-child { position:static; max-width:none; box-shadow:none; }
-      .resultado-painel-conteudo:has(.painel-operacoes) { display:flex; flex-direction:column; overflow:hidden; }
-      .resultado-painel-conteudo:has(.painel-operacoes) > .painel-operacoes { display:flex; flex:1 1 auto; flex-direction:column; min-height:0; overflow:hidden; margin:0!important; }
-      .painel-operacoes > .lista-operacoes { flex:1 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior-y:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
       .barra-relatorio { flex:none; padding:4px 8px; margin-bottom:3px; }
       .barra-relatorio > span { font-size:11px; }
       .barra-relatorio > span > .suave { display:none; }
       .resultado-periodo { margin-bottom:3px!important; font-size:11px; }
-      .lista-operacoes > li { padding:0; margin:7px 0; border:1px solid var(--cor-borda); border-radius:var(--raio-item); background:var(--fundo-item); }
-      .lista-operacoes > li:last-child { border-bottom:1px solid var(--cor-borda); }
-      .lista-operacoes .item { padding:8px; }
-      .lista-operacoes .item { min-height:52px; padding:7px 6px; gap:0 8px; }
-      .lista-operacoes .item .t,.lista-operacoes .item .v { font-size:13px; }
-      .lista-operacoes .item .s,.lista-operacoes .item .x { font-size:11px; }
-      .operacao-detalhe { padding:0 6px 8px; }
       .abas { flex:none; overflow-x:auto; scrollbar-width:none; }
       .abas::-webkit-scrollbar { display:none; }
       .abas .aba { min-height:44px; flex:none; }
-      .abas { display:grid; grid-template-columns:repeat(auto-fit,minmax(60px,1fr)); gap:2px; width:100%; max-width:100%; overflow:hidden; touch-action:pan-y; }
+      .abas { display:grid; grid-template-columns:repeat(auto-fit,minmax(54px,1fr)); gap:2px; width:100%; max-width:100%; overflow:hidden; touch-action:pan-y; }
       .abas .aba { min-width:0; min-height:42px; padding:4px 2px; font-size:11px; white-space:normal; }
       .abas .contador { margin-left:2px; padding:1px 4px; font-size:11px; }
       .grid.kpis { flex:none; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:6px 0; }
@@ -459,17 +407,20 @@ export class ResultadoBacktestComponent {
   protected readonly copiado = signal<string | null>(null);
   protected readonly nomeOp: Record<string, string> = { COMPRA: 'Compra', VENDA: 'Venda', APORTE: 'Aporte', RETIRADA: 'Retirada', PROVENTO: 'Provento' };
 
-  private readonly colunas: Coluna<ResultadoBacktest['operacoes'][number]>[] = [
-    { titulo: 'Data', valor: (o) => dataTxt(o.data) },
-    { titulo: 'Operação', valor: (o) => this.nomeOp[o.tipo] ?? o.tipo },
-    { titulo: 'Ativo', valor: (o) => o.ticker },
-    { titulo: 'Quantidade', valor: (o) => (o.quantidade ? numBr(o.quantidade, 4).replace(/,?0+$/, '') : '') },
-    { titulo: 'Preço', valor: (o) => numBr(o.preco) },
-    { titulo: 'Valor', valor: (o) => numBr(o.valor) },
-    { titulo: 'Custos', valor: (o) => numBr(o.taxas) },
-    { titulo: 'Lucro', valor: (o) => numBr(o.lucro) },
-    { titulo: 'Estratégia', valor: (o) => o.estrategia },
-    { titulo: 'Motivo', valor: (o) => o.motivo },
+  private readonly colunas: Coluna<LinhaOperacao<ResultadoBacktest['operacoes'][number]>>[] = [
+    { titulo: 'Data', valor: (l) => dataTxt(l.op.data) },
+    { titulo: 'Operação', valor: (l) => this.nomeOp[l.op.tipo] ?? l.op.tipo },
+    { titulo: 'Ativo', valor: (l) => l.op.ticker },
+    { titulo: 'Quantidade', valor: (l) => (l.op.quantidade ? numBr(l.op.quantidade, 4).replace(/,?0+$/, '') : '') },
+    { titulo: 'Preço', valor: (l) => numBr(l.op.preco) },
+    { titulo: 'Preço médio de compra', valor: (l) => numBr(l.precoCompra) },
+    { titulo: 'Valor', valor: (l) => numBr(l.op.valor) },
+    { titulo: 'Custos', valor: (l) => numBr(l.op.taxas) },
+    { titulo: 'Lucro', valor: (l) => numBr(l.op.lucro) },
+    { titulo: 'Lucro %', valor: (l) => (l.percentual === null ? '' : numBr(l.percentual * 100)) },
+    { titulo: 'Lucro acumulado', valor: (l) => (l.op.lucro === null ? '' : numBr(l.acumulado)) },
+    { titulo: 'Estratégia', valor: (l) => l.op.estrategia },
+    { titulo: 'Motivo', valor: (l) => l.op.motivo },
   ];
 
   private avisar(texto: string) {
@@ -478,7 +429,7 @@ export class ResultadoBacktestComponent {
   }
   /** Do mais antigo para o mais novo (melhor para analisar). */
   private ops() {
-    return [...(this.r()?.operacoes ?? [])].sort((a, b) => a.data.localeCompare(b.data) || (a.id ?? 0) - (b.id ?? 0));
+    return linhasOperacoes(this.r()?.operacoes ?? []);
   }
   protected async copiarTabela() {
     this.avisar((await copiarTexto(tabelaTSV(this.ops(), this.colunas))) ? 'Copiado ✓ — cole no Excel/Sheets' : 'Não consegui copiar');
@@ -523,13 +474,6 @@ export class ResultadoBacktestComponent {
     this.avisar('CSV baixado ✓');
   }
   protected readonly cls = sinalClasse;
-  protected readonly operacoesExibidas = computed(() => this.r()?.operacoes ?? []);
-  /** Lucro líquido da venda dividido pelo custo médio da quantidade vendida. */
-  protected percentualLucro(o: ResultadoBacktest['operacoes'][number]): number | null {
-    if (o.lucro === null) return null;
-    const custo = o.valor - o.taxas - o.lucro;
-    return custo > 0 ? o.lucro / custo : null;
-  }
   protected readonly aba = signal<'resumo' | 'estrategias' | 'ativos' | 'operacoes' | 'precisao'>('resumo');
   protected readonly abas = computed(() => [
     { id: 'resumo' as const, rotulo: 'Resumo' },
