@@ -1,4 +1,4 @@
-import { Component, computed, effect, input, signal, untracked } from '@angular/core';
+import { Component, computed, input, signal } from '@angular/core';
 import { valoresOcultos } from '../core/privacidade';
 import { baixarArquivo, Coluna, copiarTexto, dataBr as dataTxt, nomeArquivo, numBr, tabelaCSV, tabelaTSV } from './exportar';
 import { NOME_PARTIDA, ResultadoBacktest } from '../core/laboratorio';
@@ -9,6 +9,7 @@ import { GraficoComponent } from './grafico.component';
 import { GRAFICO, paleta } from '../core/tema';
 import { linhasOperacoes, LinhaOperacao } from './operacoes-backtest';
 import { OperacoesBacktestComponent } from './operacoes-backtest.component';
+import { barras, sinaisDoTeste } from './veredito-backtest';
 import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosComponent } from './evolucao-ativos.component';
 
 /** Resultado de um backtest: indicadores, gráfico, estratégias, operações e conferência dos dados. */
@@ -17,9 +18,6 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
   imports: [FolhaComponent, GraficoComponent, EvolucaoAtivosComponent, ResultadoAtivosComponent, PrecosOperacoesComponent, OperacoesBacktestComponent, ...FORMATOS],
   template: `
       @if (r(); as r) {
-        @if (verificacoes(); as v) { @if (v.falhas) {
-          <button class="btn-link pequeno neg aviso-verificacao" type="button" (click)="verConferencia.set(true)">{{ v.falhas }} verificações para revisar · Ver detalhes</button>
-        } }
         @if (verConferencia()) {
           <app-folha titulo="Conferência da simulação" (fechar)="verConferencia.set(false)">
             <p class="pequeno suave">Estas verificações comparam os dados da própria simulação; não comprovam os preços de mercado nem garantem resultados futuros.</p>
@@ -37,63 +35,66 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
           <app-folha titulo="Avisos da simulação" (fechar)="verAvisos.set(false)"><ul class="lista">@for (a of r.avisos; track $index) { <li style="padding: 12px 0">{{ a }}</li> }</ul></app-folha>
         }
 
-        <nav class="abas" aria-label="Seções do resultado">
-          @for (a of abas(); track a.id) {
-            <button class="aba" type="button" [class.ativa]="aba() === a.id" (click)="aba.set(a.id)">{{ a.rotulo }}@if (a.id === 'operacoes') { <span class="contador so-desktop">{{ r.operacoes.length }}</span> }@if (a.id === 'precisao' && alertasDados()) { <span class="contador" style="background: var(--cor-alerta-suave); color: var(--cor-alerta)">{{ alertasDados() }}</span> }</button>
-          }
-        </nav>
+        @if (comEstrategias()) {
+          <section class="card veredito" aria-label="Resultado do teste">
+            <p class="frase">As estratégias renderam</p>
+            <p class="destaque-num" [class]="cls(diferenca())">{{ pp(abs(diferenca() ?? 0), false) }} <span>{{ (diferenca() ?? 0) >= 0 ? 'a mais' : 'a menos' }} que não mexer</span></p>
+            <div class="barras">
+              @for (b of comparacao(); track b.rotulo) {
+                <span>{{ b.rotulo }}</span><i><b [class]="b.classe" [style.margin-left.%]="b.esquerda" [style.width.%]="b.largura"></b></i><strong [class]="cls(b.valor)">{{ b.valor | pct: true }}</strong>
+              }
+            </div>
+            <p class="de-para">{{ r.capitalInicial | brl }} → <b>{{ r.patrimonioFinal | brl }}</b>@if (r.precisao.aportesEstrategias) { <span> com {{ r.precisao.aportesEstrategias | brl }} de aportes</span> }</p>
+          </section>
 
-        <div class="resultado-painel-conteudo">
-        @switch (aba()) {
-          @case ('resumo') {
-        @if (!comEstrategias()) {
-          <div class="grid kpis">
-            <div class="card kpi"><div class="rotulo">Partida</div><div class="valor">{{ r.capitalInicial | brl }}</div><div class="sub">{{ nomePartida[r.partida] }}</div></div>
-            <div class="card kpi"><div class="rotulo">Rentabilidade no período</div>
-              <div class="valor" [class]="cls(r.semEstrategias.metricas?.rentabilidade)">{{ r.semEstrategias.metricas?.rentabilidade | pct: true }}</div>
-              <div class="sub">final {{ r.patrimonioFinal | brl }}</div></div>
-            <div class="card kpi"><div class="rotulo">CDI no período</div>
-              <div class="valor">{{ r.semEstrategias.metricas?.cdiPeriodo | pct: true }}</div>
-              <div class="sub">a carteira fez {{ r.semEstrategias.metricas?.percentualCdi | pct }} do CDI</div></div>
-            <div class="card kpi"><div class="rotulo">Maior queda</div>
-              <div class="valor neg">{{ r.semEstrategias.metricas?.drawdownMaximo | pct }}</div>
-              <div class="sub">volatilidade {{ r.semEstrategias.metricas?.volatilidadeAnual | pct }} a.a.</div></div>
-          </div>
+          <section class="card sinais" aria-label="Sinais para decidir">
+            <div class="cab"><h2>Vale usar?</h2><strong>{{ aFavor() }} de {{ sinais().length }} a favor</strong></div>
+            <ul>
+              @for (s of sinais(); track s.id) {
+                <li [class.ok]="s.ok"><span class="marca" [attr.aria-label]="s.ok ? 'A favor' : 'Contra'">{{ s.ok ? '✓' : '✕' }}</span><span>{{ s.rotulo }}</span>
+                  <strong>@switch (s.id) {
+                    @case ('queda') { {{ s.com | pct }} <small>contra {{ s.ref | pct }}</small> }
+                    @case ('metades') { {{ pp(s.com) }} <small>e</small> {{ pp(s.ref) }} }
+                    @default { {{ pp(s.com - s.ref) }} }
+                  }</strong></li>
+              }
+            </ul>
+            @if (vendas() < 10) { <p class="atencao">Só {{ vendas() | plural: 'venda' : 'vendas' }} no período: amostra pequena. Teste um período maior.</p> }
+            @if (verificacoes(); as v) { @if (v.falhas) { <button class="btn-link pequeno" type="button" (click)="verConferencia.set(true)">{{ v.falhas | plural: 'verificação dos dados' : 'verificações dos dados' }} para revisar ›</button> } }
+          </section>
         } @else {
-        <div class="grid kpis">
-          <div class="card kpi"><div class="rotulo">Partida</div><div class="valor">{{ r.capitalInicial | brl }}</div><div class="sub">{{ nomePartida[r.partida] }}</div></div>
-          <div class="card kpi"><div class="rotulo">Com as estratégias</div>
-            <div class="valor" [class]="cls(r.comEstrategias.metricas?.rentabilidade)">{{ r.comEstrategias.metricas?.rentabilidade | pct: true }}</div>
-            <div class="sub">final {{ r.patrimonioFinal | brl }}@if (r.precisao.aportesEstrategias) { (com {{ r.precisao.aportesEstrategias | brl }} de aportes, que aumentam o patrimônio mas não contam como rentabilidade) } · maior queda {{ r.comEstrategias.metricas?.drawdownMaximo | pct }}</div></div>
-          <div class="card kpi"><div class="rotulo">Sem estratégias (manter)</div>
-            <div class="valor" [class]="cls(r.semEstrategias.metricas?.rentabilidade)">{{ r.semEstrategias.metricas?.rentabilidade | pct: true }}</div>
-            <div class="sub">maior queda {{ r.semEstrategias.metricas?.drawdownMaximo | pct }}</div></div>
-          <div class="card kpi"><div class="rotulo">Diferença das estratégias</div>
-            <div class="valor" [class]="cls(diferenca())">{{ diferenca() === null ? '—' : ((diferenca()! * 100).toFixed(2).replace('.', ',') + ' p.p.') }}</div>
-            <div class="sub">CDI no período {{ r.comEstrategias.metricas?.cdiPeriodo | pct }}</div></div>
-        </div>
+          <section class="card veredito" aria-label="Resultado do teste">
+            <p class="frase">Sem estratégias, a carteira rendeu</p>
+            <p class="destaque-num" [class]="cls(r.semEstrategias.metricas?.rentabilidade)">{{ r.semEstrategias.metricas?.rentabilidade | pct: true }}</p>
+            <div class="barras">
+              @for (b of comparacao(); track b.rotulo) {
+                <span>{{ b.rotulo }}</span><i><b [class]="b.classe" [style.margin-left.%]="b.esquerda" [style.width.%]="b.largura"></b></i><strong [class]="cls(b.valor)">{{ b.valor | pct: true }}</strong>
+              }
+            </div>
+            <p class="de-para">{{ r.capitalInicial | brl }} → <b>{{ r.patrimonioFinal | brl }}</b></p>
+          </section>
         }
 
-            <div class="grid principal">
-              <div>
-                <div class="cab-grafico"><h3>Evolução</h3>
+        <section class="card evolucao" aria-label="Evolução">
+                <div class="cab-grafico"><h2>Evolução</h2>
                   <div class="modo" role="group" aria-label="Mostrar o gráfico em">
-                    <button type="button" [class.ativo]="modoGrafico() === 'pct'" [attr.aria-pressed]="modoGrafico() === 'pct'" (click)="modoGrafico.set('pct')">Rentabilidade %</button>
-                    <button type="button" [class.ativo]="modoGrafico() === 'brl'" [attr.aria-pressed]="modoGrafico() === 'brl'" (click)="modoGrafico.set('brl')">Patrimônio R$</button>
+                    <button type="button" [class.ativo]="modoGrafico() === 'pct'" [attr.aria-pressed]="modoGrafico() === 'pct'" (click)="modoGrafico.set('pct')">%</button>
+                    <button type="button" [class.ativo]="modoGrafico() === 'brl'" [attr.aria-pressed]="modoGrafico() === 'brl'" (click)="modoGrafico.set('brl')">R$</button>
                   </div></div>
-        @if (grafico(); as cfg) { <app-grafico [config]="cfg" [altura]="280" /> }
-                <p class="pequeno suave" style="margin: 6px 0 0">{{ modoGrafico() === 'pct'
-                  ? 'Rentabilidade acumulada desde a partida: aportes e retiradas não contam como ganho (por isso o % pode ser diferente do patrimônio).'
-                  : 'Patrimônio em reais, com os mesmos aportes nas três linhas: quanto o mesmo dinheiro teria virado com as estratégias, parado ou no CDI.' }}</p>
-              </div>
-              <div>
-                <h3>Resultado final por ativo</h3>
-                <app-resultado-ativos [dados]="r.evolucaoAtivos" />
-              </div>
-            </div>
-          }
-          @case ('estrategias') {
-        <h3>Por estratégia</h3>
+        @if (grafico(); as cfg) { <app-grafico [config]="cfg" [altura]="240" /> }
+        </section>
+
+        @if (r.operacoes.length) {
+          <section class="historia" aria-label="Operações"><app-operacoes-backtest [r]="r" /></section>
+        } @else if (comEstrategias()) { <p class="card vazio">As regras não dispararam nenhuma operação no período.</p> }
+
+        <section class="detalhes" aria-label="Detalhes do teste">
+          @for (s of secoes(); track s.id) {
+            <div class="card secao">
+              <button type="button" class="secao-cab" [attr.aria-expanded]="aberta() === s.id" (click)="aberta.set(aberta() === s.id ? null : s.id)"><strong>{{ s.rotulo }}</strong><span>{{ s.resumo }}</span><i aria-hidden="true">⌄</i></button>
+              @if (aberta() === s.id) { <div class="secao-corpo">
+                @switch (s.id) {
+                  @case ('estrategias') {
         <p class="pequeno suave">Ordenado pelo lucro realizado nas vendas. Não inclui valorização das posições ainda em carteira e não mede o desempenho isolado de cada estratégia.</p>
         <div class="tabela-wrap so-desktop"><table>
           <thead><tr><th>Estratégia</th><th class="num">Operações</th><th class="num">Lucro realizado</th><th>Ordens que ficariam para o próximo pregão</th></tr></thead>
@@ -120,9 +121,11 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
           } @empty { <li class="pequeno suave">Nenhuma estratégia nesta simulação.</li> }
         </ul>
 
-          }
-          @case ('ativos') {
-            <h3>Preço e operações</h3>
+                  }
+                  @case ('ativos') {
+            <h3>Resultado final</h3>
+            <app-resultado-ativos [dados]="r.evolucaoAtivos" />
+            <h3 style="margin-top: 16px">Preço e operações</h3>
             <app-precos-operacoes [dados]="r.evolucaoAtivos" [operacoes]="r.operacoes" />
             <h3 style="margin-top: 16px">Evolução por ativo</h3>
             <app-evolucao-ativos [dados]="r.evolucaoAtivos" [altura]="320" />
@@ -185,11 +188,8 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
             </tbody>
           </table>
         </div>
-          }
-          @case ('operacoes') {
-        <app-operacoes-backtest [r]="r" />
-          }
-          @case ('precisao') {
+                  }
+                  @case ('precisao') {
         <p class="pequeno suave resultado-periodo" style="margin: 0 0 10px">{{ r.inicio | dataBr }} a {{ r.fim | dataBr }} · nada foi gravado
           @if (r.avisos.length) { <button class="btn-link" type="button" (click)="verAvisos.set(true)">{{ r.avisos.length | plural: 'aviso' : 'avisos' }}</button> }</p>
         <div class="barra-relatorio">
@@ -290,17 +290,44 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
             }
           </ul>
         </details>
+                  }
+                }
+              </div> }
+            </div>
           }
-        }
-        </div>
+        </section>
       }
   `,
   styles: `
-    :host { display:flex; flex-direction:column; width:100%; min-width:0; min-height:0; overflow:hidden; }
-    .resultado-painel-conteudo { flex:1 1 auto; min-width:0; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior-x:none; overscroll-behavior-y:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; padding:0 2px 8px; }
-    .resultado-painel-conteudo > *:first-child { margin-top:0; }
-    .abas { flex:none; }
-    .aviso-verificacao { flex:none; align-self:flex-start; margin:0 0 5px; text-align:left; }
+    :host { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; min-width:0; }
+    @media (min-width:900px) {
+      :host { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+      .evolucao,.historia,.detalhes,.vazio { grid-column:1 / -1; }
+    }
+    .card { margin:0; min-width:0; }
+    h2 { margin:0; font-size:15px; }
+    .veredito p { margin:0; }
+    .frase,.de-para { color:var(--cor-texto-suave); font-size:13px; } .de-para b { color:var(--cor-texto); }
+    .destaque-num { font-size:28px; font-weight:750; line-height:1.2; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+    .destaque-num span { font-size:14px; font-weight:500; letter-spacing:0; color:var(--cor-texto-medio); }
+    .barras { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:8px 10px; margin:12px 0 10px; font-size:13px; }
+    .barras span { color:var(--cor-texto-medio); } .barras strong { text-align:right; font-variant-numeric:tabular-nums; }
+    .barras i { display:block; height:10px; border-radius:3px; background:var(--cor-neutro-suave); overflow:hidden; }
+    .barras b { display:block; height:100%; border-radius:3px; }
+    .barras .com { background:var(--grafico-1); } .barras .sem { background:var(--grafico-referencia); } .barras .cdi { background:var(--grafico-cdi); }
+    .sinais .cab { display:flex; justify-content:space-between; align-items:baseline; gap:8px; } .sinais .cab strong { font-size:13px; color:var(--cor-texto-medio); }
+    .sinais ul { list-style:none; margin:6px 0 0; padding:0; }
+    .sinais li { display:grid; grid-template-columns:20px minmax(0,1fr) auto; align-items:center; gap:8px; padding:8px 0; font-size:13px; }
+    .sinais li + li { border-top:1px solid var(--cor-borda); }
+    .sinais li strong { text-align:right; font-variant-numeric:tabular-nums; } .sinais small { font-weight:400; color:var(--cor-texto-suave); font-size:11px; }
+    .marca { display:grid; place-items:center; width:20px; height:20px; border-radius:50%; font-size:11px; font-weight:800; background:var(--cor-negativo-suave); color:var(--cor-negativo-texto); }
+    .ok .marca { background:var(--cor-positivo-suave); color:var(--cor-positivo-texto); }
+    .atencao { margin:6px 0 0; padding:7px 10px; border-radius:var(--raio-p); background:var(--cor-alerta-suave); color:var(--cor-atencao-texto); font-size:12px; }
+    .detalhes { display:grid; gap:8px; min-width:0; } .secao { padding:0; overflow:hidden; }
+    .secao-cab { display:flex; align-items:center; gap:10px; width:100%; min-height:48px; padding:8px 14px; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+    .secao-cab span { flex:1; min-width:0; text-align:right; color:var(--cor-texto-suave); font-size:12px; } .secao-cab i { font-style:normal; color:var(--cor-texto-suave); transition:transform .15s; }
+    .secao-cab[aria-expanded=true] i { transform:rotate(180deg); }
+    .secao-corpo { padding:4px 14px 14px; min-width:0; }
     .conferencia-lista { list-style:none; margin:0; padding:0; }
     .conferencia-lista li { padding:10px 0; border-bottom:1px solid var(--cor-borda); }
     .conferencia-lista p { margin:4px 0 0; color:var(--cor-texto-suave); font-size:12px; }
@@ -319,23 +346,14 @@ import { EvolucaoAtivosComponent, PrecosOperacoesComponent, ResultadoAtivosCompo
     .resultado-relatorio-acoes summary::-webkit-details-marker { display:none; }
     .resultado-relatorio-acoes[open] .acoes { position:absolute; right:0; top:calc(100% + 5px); z-index:20; display:grid; min-width:160px; padding:7px; margin:0; border:1px solid var(--cor-borda); border-radius:12px; background:var(--cor-superficie); box-shadow:var(--sombra); }
     @media (max-width:600px) {
-      .resultado-painel-conteudo .tabela-wrap { width:100%; max-width:100%; margin:0; padding:0; overflow-x:hidden; touch-action:pan-y; }
-      .resultado-painel-conteudo .tabela-wrap table { width:100%; max-width:100%; table-layout:fixed; }
-      .resultado-painel-conteudo .tabela-wrap th,.resultado-painel-conteudo .tabela-wrap td { padding:6px 4px; white-space:normal; overflow-wrap:anywhere; font-size:11px; }
-      .resultado-painel-conteudo .tabela-wrap th:first-child,.resultado-painel-conteudo .tabela-wrap td:first-child { position:static; max-width:none; box-shadow:none; }
+      .secao-corpo .tabela-wrap { width:100%; max-width:100%; margin:0; padding:0; overflow-x:hidden; touch-action:pan-y; }
+      .secao-corpo .tabela-wrap table { width:100%; max-width:100%; table-layout:fixed; }
+      .secao-corpo .tabela-wrap th,.resultado-painel-conteudo .tabela-wrap td { padding:6px 4px; white-space:normal; overflow-wrap:anywhere; font-size:11px; }
+      .secao-corpo .tabela-wrap th:first-child,.resultado-painel-conteudo .tabela-wrap td:first-child { position:static; max-width:none; box-shadow:none; }
       .barra-relatorio { flex:none; padding:4px 8px; margin-bottom:3px; }
       .barra-relatorio > span { font-size:11px; }
       .barra-relatorio > span > .suave { display:none; }
       .resultado-periodo { margin-bottom:3px!important; font-size:11px; }
-      .abas { flex:none; overflow-x:auto; scrollbar-width:none; }
-      .abas::-webkit-scrollbar { display:none; }
-      .abas .aba { min-height:44px; flex:none; }
-      .abas { display:grid; grid-template-columns:repeat(auto-fit,minmax(54px,1fr)); gap:2px; width:100%; max-width:100%; overflow:hidden; touch-action:pan-y; }
-      .abas .aba { min-width:0; min-height:42px; padding:4px 2px; font-size:11px; white-space:normal; }
-      .abas .contador { margin-left:2px; padding:1px 4px; font-size:11px; }
-      .grid.kpis { flex:none; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:6px 0; }
-      .grid.kpis .card { padding:8px; margin:0; }
-      .grid.kpis .valor { font-size:1.1rem; }
     }
   `,
 })
@@ -474,26 +492,35 @@ export class ResultadoBacktestComponent {
     this.avisar('CSV baixado ✓');
   }
   protected readonly cls = sinalClasse;
-  protected readonly aba = signal<'resumo' | 'estrategias' | 'ativos' | 'operacoes' | 'precisao'>('resumo');
-  protected readonly abas = computed(() => [
-    { id: 'resumo' as const, rotulo: 'Resumo' },
-    ...(this.comEstrategias() ? [{ id: 'estrategias' as const, rotulo: 'Estratégias' }] : []),
-    { id: 'ativos' as const, rotulo: 'Por ativo' },
-    ...((this.r()?.operacoes.length ?? 0) ? [{ id: 'operacoes' as const, rotulo: 'Operações' }] : []),
-    { id: 'precisao' as const, rotulo: 'Dados' },
-  ]);
+  protected readonly aberta = signal<'estrategias' | 'ativos' | 'precisao' | null>(null);
+  protected readonly secoes = computed(() => {
+    const r = this.r();
+    const n = (x: number, um: string, varios: string) => `${x} ${x === 1 ? um : varios}`;
+    return [
+      ...(this.comEstrategias() ? [{ id: 'estrategias' as const, rotulo: 'Por estratégia', resumo: n(r!.estrategias.length, 'estratégia', 'estratégias') }] : []),
+      { id: 'ativos' as const, rotulo: 'Por ativo', resumo: n(r?.precisao.porAtivo.length ?? 0, 'ativo', 'ativos') },
+      { id: 'precisao' as const, rotulo: 'Dados e exportação', resumo: this.alertasDados() ? n(this.alertasDados(), 'alerta de cotação', 'alertas de cotação') : 'custos, conferência, CSV' },
+    ];
+  });
+  protected readonly sinais = computed(() => (this.r() ? sinaisDoTeste(this.r()!) : []));
+  protected readonly aFavor = computed(() => this.sinais().filter((s) => s.ok).length);
+  protected readonly vendas = computed(() => (this.r()?.operacoes ?? []).filter((o) => o.lucro !== null).length);
+  /** Os três caminhos do mesmo dinheiro no período. */
+  protected readonly comparacao = computed(() => {
+    const com = this.r()?.comEstrategias.metricas;
+    const sem = this.r()?.semEstrategias.metricas;
+    const l = [
+      ...(this.comEstrategias() ? [{ rotulo: 'Com estratégias', classe: 'com', valor: com?.rentabilidade ?? 0 }] : []),
+      { rotulo: this.comEstrategias() ? 'Não mexer' : 'Carteira', classe: 'sem', valor: sem?.rentabilidade ?? 0 },
+      { rotulo: 'CDI', classe: 'cdi', valor: (com ?? sem)?.cdiPeriodo ?? 0 },
+    ];
+    const b = barras(l.map((x) => x.valor));
+    return l.map((x, i) => ({ ...x, ...b[i] }));
+  });
   /** Saltos e lacunas nas cotações (aparecem como alerta na aba). */
   protected readonly alertasDados = computed(() => (this.r()?.auditoria.saltos.length ?? 0) + (this.r()?.auditoria.lacunas.length ?? 0));
   protected readonly abs = Math.abs;
   protected readonly nomePartida = NOME_PARTIDA;
-
-  constructor() {
-    // Continua na mesma seção a cada nova simulação; só sai dela se deixar de existir
-    effect(() => {
-      const abas = this.abas();
-      if (!abas.some((a) => a.id === untracked(this.aba))) this.aba.set('resumo');
-    });
-  }
 
   /** Houve estratégias na simulação (senão é só a carteira de partida mantida). */
   protected readonly estrategiasOrdenadas = computed(() => [...(this.r()?.estrategias ?? [])].sort((a, b) => b.lucroRealizado - a.lucroRealizado));
@@ -505,8 +532,8 @@ export class ResultadoBacktestComponent {
     return ops.length ? ops.map((o) => o.data).sort()[0] : null;
   });
 
-  protected pp(x: number): string {
-    return `${x >= 0 ? '+' : ''}${(x * 100).toFixed(2).replace('.', ',')} p.p.`;
+  protected pp(x: number, sinal = true): string {
+    return `${sinal && x >= 0 ? '+' : ''}${(x * 100).toFixed(2).replace('.', ',')} p.p.`;
   }
 
   protected readonly diferenca = computed(() => {
@@ -551,7 +578,7 @@ export class ResultadoBacktestComponent {
           ...(this.comEstrategias()
             ? [
                 { label: 'Com as estratégias', data: mapa(r.comEstrategias.pontos), borderColor: paleta()[0], backgroundColor: paleta()[0], borderWidth: 3, pointRadius: 0, tension: 0.1 },
-                { label: 'Sem estratégias (manter)', data: mapa(r.semEstrategias.pontos), borderColor: GRAFICO.referencia, backgroundColor: GRAFICO.referencia, borderWidth: 2, pointRadius: 0, tension: 0.1, borderDash: [6, 3] },
+                { label: 'Não mexer', data: mapa(r.semEstrategias.pontos), borderColor: GRAFICO.referencia, backgroundColor: GRAFICO.referencia, borderWidth: 2, pointRadius: 0, tension: 0.1, borderDash: [6, 3] },
               ]
             : [{ label: 'Carteira', data: mapa(r.semEstrategias.pontos), borderColor: paleta()[0], backgroundColor: paleta()[0], borderWidth: 3, pointRadius: 0, tension: 0.1 }]),
           { label: 'CDI', data: mapa(r.cdi), borderColor: GRAFICO.cdi, backgroundColor: GRAFICO.cdi, borderWidth: 1.5, pointRadius: 0, tension: 0.1, borderDash: [2, 3], spanGaps: true },

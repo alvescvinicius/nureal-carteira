@@ -91,6 +91,7 @@ type Filtro = 'todas' | 'vendas' | 'compras';
         } @empty { <tr><td colspan="10" class="suave">Nenhuma operação deste tipo no período.</td></tr> }
       </tbody>
     </table></div>
+    @if (!todas() && filtradas().length > exibidas().length) { <button class="btn ver-todas" type="button" (click)="todas.set(true)">Ver todas as {{ filtradas().length }}</button> }
     <p class="nota-calculo">Lucro e prejuízo sobre o preço médio de compra, já com os custos e antes do imposto de renda.</p>
   `,
   styles: `
@@ -104,14 +105,16 @@ type Filtro = 'todas' | 'vendas' | 'compras';
     .resumo path { fill:none; stroke:currentColor; stroke-width:2; stroke-linejoin:round; vector-effect:non-scaling-stroke; }
     .resumo line { stroke:var(--cor-borda-forte); stroke-dasharray:3 3; vector-effect:non-scaling-stroke; }
     .resumo p { grid-column:1 / -1; margin:0; }
-    .abertas { margin-top:8px; padding:8px 12px; border:1px solid var(--cor-borda); border-radius:var(--raio-item); }
+    .ver-todas { width:100%; margin-top:8px; }
+    .tabela-wrap { border:1px solid var(--cor-borda); border-radius:var(--raio-item); background:var(--cor-superficie-solida); }
+    .abertas { background:var(--fundo-item); margin-top:8px; padding:8px 12px; border:1px solid var(--cor-borda); border-radius:var(--raio-item); }
     .abertas h3 { margin:0 0 2px; font-size:11px; font-weight:500; color:var(--cor-texto-suave); }
     .abertas .linha { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:1px 8px; padding:4px 0; }
     .abertas small { color:var(--cor-texto-suave); font-weight:400; }
-    .controles { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:6px; padding:8px 0 6px; background:var(--cor-superficie-solida); }
+    .controles { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:6px; padding:8px 0 6px; background:var(--cor-fundo); }
     .controles app-segmentos { flex:1; min-width:0; margin:0; max-width:420px; }
     .controles .btn { flex:none; margin-left:auto; white-space:nowrap; }
-    .historico { list-style:none; margin:0; padding:0; border:1px solid var(--cor-borda); border-radius:var(--raio-item); overflow:hidden; }
+    .historico { background:var(--fundo-item); list-style:none; margin:0; padding:0; border:1px solid var(--cor-borda); border-radius:var(--raio-item); overflow:hidden; }
     .historico li { border-left:3px solid var(--cor-borda-forte); color:inherit; }
     .historico li + li { border-top:1px solid var(--cor-borda); }
     .historico li.venda.pos { border-left-color:var(--cor-positivo); } .historico li.venda.neg { border-left-color:var(--cor-negativo); }
@@ -153,7 +156,9 @@ export class OperacoesBacktestComponent {
       { id: 'compras' as const, rotulo: `Compras ${n('COMPRA')}` },
     ];
   });
-  protected readonly exibidas = computed(() => {
+  protected readonly todas = signal(false);
+  protected readonly exibidas = computed(() => (this.todas() ? this.filtradas() : this.filtradas().slice(0, 8)));
+  protected readonly filtradas = computed(() => {
     const f = this.filtro();
     const l = this.linhas().filter((x) => f === 'todas' || x.op.tipo === (f === 'vendas' ? 'VENDA' : 'COMPRA'));
     return this.antigasPrimeiro() ? l : l.reverse();
