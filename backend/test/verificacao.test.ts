@@ -61,6 +61,7 @@ const CONFIGS: Cfg[] = ESTRATEGIAS.map((e) => {
   if (e.tipo === 'COMPRA_EM_QUEDAS') p.aportePorCompra = 500;
   if (e.tipo === 'VENDA_ESCALONADA') Object.assign(p, { recompraQueda: 5, montarPosicao: 10 });
   if (e.tipo === 'IFR_CURTO') p.filtroMedia = 50;
+  if (e.tipo === 'GARANTIR_LUCRO') p.lucro = 1; // as cotações sorteadas sobem pouco: não chegam aos 10% do padrão
   return { tipo: e.tipo, parametros: p };
 });
 

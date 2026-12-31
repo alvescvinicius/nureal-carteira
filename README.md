@@ -83,8 +83,8 @@ Telas **Laboratório** e **Comparador** no menu. Nada aqui mexe na carteira real
   Fechamentos oficiais são buscados de novo uma vez por dia (corrige dias sem cotação e preços do meio do pregão) e o
   CDI vem do Banco Central (SGS 12, grátis, sem limite de período; a brapi fica de reserva).
 - **Estratégia** = regras com parâmetros: Buy and Hold, Rebalanceamento (banda/mensal/trimestral), Compra em quedas,
-  Venda escalonada (degraus sobre o preço médio, reinício e recompra opcionais), Realizar o que passar do CDI e Sair na
-  queda do pico / voltar na subida do fundo, **Força da queda e da alta** (compra ou realiza quando a variação em N pregões é
+  Venda escalonada (degraus sobre o preço médio, reinício e recompra opcionais), Realizar o que passar do CDI, Garantir o lucro da carteira
+  (lucro de X% do patrimônio → vende o lucro e recomeça a contagem) e Sair na queda do pico / voltar na subida do fundo, **Força da queda e da alta** (compra ou realiza quando a variação em N pregões é
   grande e também forte: variação ÷ oscilação normal do ativo, medida nos pregões anteriores) e **Aportes** (mensal e estratégico: num mês do ano, numa data ou na queda de
   um ativo; o dinheiro fica em caixa, compra pela alocação ou o que está mais abaixo do alvo). Compra em quedas também
   pode aportar dinheiro novo a cada compra. Aportes não contam como rentabilidade. **Sem versões**: editar muda a estratégia em todos os cenários e simulações

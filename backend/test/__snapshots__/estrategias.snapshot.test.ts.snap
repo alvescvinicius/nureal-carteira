@@ -402,6 +402,59 @@ exports[`snapshot das estratégias > FORCA_MOVIMENTO: padrão e valores sugerido
 }
 `;
 
+exports[`snapshot das estratégias > GARANTIR_LUCRO: padrão e valores sugeridos 1`] = `
+{
+  "lucro=10": {
+    "hash": "f03cd21bbf54af7b",
+    "operacoes": 3,
+  },
+  "lucro=15": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+  "lucro=20": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+  "lucro=3": {
+    "hash": "bcfecff26cae9c29",
+    "operacoes": 6,
+  },
+  "lucro=30": {
+    "hash": "da39a3ee5e6b4b0d",
+    "operacoes": 0,
+  },
+  "lucro=5": {
+    "hash": "dc590c170361f2ca",
+    "operacoes": 4,
+  },
+  "lucro=8": {
+    "hash": "7f054939add41e43",
+    "operacoes": 3,
+  },
+  "padrao": {
+    "hash": "f03cd21bbf54af7b",
+    "operacoes": 3,
+  },
+  "parte=100": {
+    "hash": "f03cd21bbf54af7b",
+    "operacoes": 3,
+  },
+  "parte=25": {
+    "hash": "ffa0cead3e858baa",
+    "operacoes": 3,
+  },
+  "parte=50": {
+    "hash": "0d7208f3d5d7b4a2",
+    "operacoes": 3,
+  },
+  "parte=75": {
+    "hash": "c30366b60f3c5d07",
+    "operacoes": 3,
+  },
+}
+`;
+
 exports[`snapshot das estratégias > IFR_CURTO: padrão e valores sugeridos 1`] = `
 {
   "entrada=10": {
