@@ -13,6 +13,7 @@ import { forcaDoMovimento } from './catalogo/forcaDoMovimento';
 import { vendaEscalonada } from './catalogo/vendaEscalonada';
 import { realizarAcimaCdi } from './catalogo/realizarAcimaCdi';
 import { garantirLucro } from './catalogo/garantirLucro';
+import { carneiro } from './catalogo/carneiro';
 import { seguirTendencia } from './catalogo/seguirTendencia';
 import { aportes } from './catalogo/aportes';
 import { mediaMovel } from './catalogo/mediaMovel';
@@ -29,7 +30,7 @@ import { momentoAcelerado } from './catalogo/momentoAcelerado';
 
 /** A ordem é a das telas. */
 export const ESTRATEGIAS: DefinicaoEstrategia<any>[] = [ // eslint-disable-line @typescript-eslint/no-explicit-any
-  buyAndHold, rebalanceamento, compraEscalonada, vendaEscalonadaPura, compraEmQuedas, forcaDoMovimento, vendaEscalonada, realizarAcimaCdi, garantirLucro, seguirTendencia, aportes,
+  buyAndHold, rebalanceamento, compraEscalonada, vendaEscalonadaPura, compraEmQuedas, forcaDoMovimento, vendaEscalonada, realizarAcimaCdi, garantirLucro, carneiro, seguirTendencia, aportes,
   mediaMovel, momentoAbsoluto, rotacaoMomento, volatilidadeAlvo, ifrCurto, estacionarCaixa,
   tendenciaMeses, momentoDuplo, volCarteira, paridadeRisco, momentoAcelerado,
 ];
@@ -38,7 +39,7 @@ export const ESTRATEGIAS: DefinicaoEstrategia<any>[] = [ // eslint-disable-line 
 export type PapelEstrategia = 'COMPRA' | 'VENDA' | 'COMPRA_E_VENDA' | 'GESTAO' | 'APORTE';
 const PAPEIS: Record<string, PapelEstrategia> = {
   BUY_AND_HOLD: 'GESTAO', REBALANCEAMENTO: 'GESTAO', COMPRA_ESCALONADA: 'COMPRA', VENDA_ESCALONADA_PURA: 'VENDA', COMPRA_EM_QUEDAS: 'COMPRA',
-  FORCA_MOVIMENTO: 'COMPRA_E_VENDA', VENDA_ESCALONADA: 'COMPRA_E_VENDA', REALIZAR_ACIMA_CDI: 'VENDA', GARANTIR_LUCRO: 'VENDA',
+  FORCA_MOVIMENTO: 'COMPRA_E_VENDA', VENDA_ESCALONADA: 'COMPRA_E_VENDA', REALIZAR_ACIMA_CDI: 'VENDA', GARANTIR_LUCRO: 'VENDA', CARNEIRO: 'COMPRA_E_VENDA',
   SEGUIR_TENDENCIA: 'COMPRA_E_VENDA', APORTES: 'APORTE', MEDIA_MOVEL: 'COMPRA_E_VENDA',
   MOMENTO_ABSOLUTO: 'COMPRA_E_VENDA', ROTACAO_MOMENTO: 'GESTAO', VOLATILIDADE_ALVO: 'GESTAO',
   IFR_CURTO: 'COMPRA_E_VENDA', ESTACIONAR_CAIXA: 'GESTAO', TENDENCIA_MESES: 'GESTAO',

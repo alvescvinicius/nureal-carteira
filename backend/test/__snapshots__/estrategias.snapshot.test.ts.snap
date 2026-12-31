@@ -78,6 +78,87 @@ exports[`snapshot das estratégias > BUY_AND_HOLD: padrão e valores sugeridos 1
 }
 `;
 
+exports[`snapshot das estratégias > CARNEIRO: padrão e valores sugeridos 1`] = `
+{
+  "abertas=1": {
+    "hash": "7c2cac8c4ad34694",
+    "operacoes": 7,
+  },
+  "abertas=2": {
+    "hash": "5d611d6763a733a9",
+    "operacoes": 9,
+  },
+  "abertas=3": {
+    "hash": "59bbd763fb6ab55d",
+    "operacoes": 11,
+  },
+  "abertas=5": {
+    "hash": "56bb4f1927e314b0",
+    "operacoes": 15,
+  },
+  "agua=10": {
+    "hash": "5e007ea17abf6afc",
+    "operacoes": 9,
+  },
+  "agua=2": {
+    "hash": "96af75d76d71d9e8",
+    "operacoes": 11,
+  },
+  "agua=20": {
+    "hash": "a2ac4711e0cf3596",
+    "operacoes": 8,
+  },
+  "agua=5": {
+    "hash": "59bbd763fb6ab55d",
+    "operacoes": 11,
+  },
+  "padrao": {
+    "hash": "59bbd763fb6ab55d",
+    "operacoes": 11,
+  },
+  "queda=10": {
+    "hash": "fa04103d621055bd",
+    "operacoes": 6,
+  },
+  "queda=15": {
+    "hash": "3f0c5ebf3fa83328",
+    "operacoes": 4,
+  },
+  "queda=3": {
+    "hash": "88e03f4eff9a0373",
+    "operacoes": 14,
+  },
+  "queda=5": {
+    "hash": "59bbd763fb6ab55d",
+    "operacoes": 11,
+  },
+  "queda=8": {
+    "hash": "b6c2a244f7327735",
+    "operacoes": 9,
+  },
+  "subida=10": {
+    "hash": "59bbd763fb6ab55d",
+    "operacoes": 11,
+  },
+  "subida=15": {
+    "hash": "e160bda0d9b8b134",
+    "operacoes": 9,
+  },
+  "subida=20": {
+    "hash": "40ffc6dc0a8e724e",
+    "operacoes": 9,
+  },
+  "subida=5": {
+    "hash": "f1fcefb423082f01",
+    "operacoes": 11,
+  },
+  "subida=8": {
+    "hash": "b3731d3573464b67",
+    "operacoes": 11,
+  },
+}
+`;
+
 exports[`snapshot das estratégias > COMPRA_EM_QUEDAS: padrão e valores sugeridos 1`] = `
 {
   "aportePorCompra=0": {
@@ -1374,6 +1455,7 @@ exports[`snapshot das estratégias > combinações do otimizador 1`] = `
 {
   "APORTES": 5,
   "BUY_AND_HOLD": 1,
+  "CARNEIRO": 50,
   "COMPRA_EM_QUEDAS": 30,
   "COMPRA_ESCALONADA": 50,
   "ESTACIONAR_CAIXA": 50,
