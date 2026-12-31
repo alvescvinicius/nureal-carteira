@@ -1378,6 +1378,7 @@ exports[`snapshot das estratégias > combinações do otimizador 1`] = `
   "COMPRA_ESCALONADA": 50,
   "ESTACIONAR_CAIXA": 50,
   "FORCA_MOVIMENTO": 50,
+  "GARANTIR_LUCRO": 28,
   "IFR_CURTO": 50,
   "MEDIA_MOVEL": 50,
   "MOMENTO_ABSOLUTO": 12,
