@@ -7,7 +7,7 @@ export interface Sinal { id: 'manter' | 'cdi' | 'custo' | 'queda' | 'metades'; r
 function metades(r: Entrada): [number, number] | null {
   const com = r.comEstrategias.pontos;
   const sem = new Map(r.semEstrategias.pontos.map((p) => [p.data, p.cota]));
-  if (com.length < 5) return null;
+  if (com.length < 3) return null;
   const [a, m, f] = [com[0], com[Math.floor((com.length - 1) / 2)], com[com.length - 1]];
   const [sa, sm, sf] = [a, m, f].map((p) => sem.get(p.data));
   if (!sa || !sm || !sf || !a.cota || !m.cota) return null;

@@ -43,8 +43,8 @@ export const PADRAO_BACKTEST = {
   periodo: '1a' as PeriodoBacktest,
 };
 
-/** Configuração de uma simulação (é o que fica salvo). O fim é sempre o último pregão. */
-export const CONFIG_BACKTEST = z
+/** Configuração de uma simulação (é o que fica salvo, ver `CONFIG_BACKTEST`). O fim é sempre o último pregão. */
+const CAMPOS_CONFIG = z
   .object({
     /** Janela até hoje (ex.: '6m'); 'data' usa `inicio`. Salvo como janela, a simulação "anda" junto com o tempo. */
     periodo: z.enum(PERIODOS).optional(),
@@ -72,8 +72,11 @@ export const CONFIG_BACKTEST = z
      * simulação). Vazio = cada estratégia usa a sua. Os outros ativos da carteira continuam entrando nas regras de venda.
      */
     ativos: z.array(tickerB3).max(60).optional(),
-  })
-  .refine((c) => (c.periodo && c.periodo !== 'data') || c.inicio, { message: 'informe a data de início', path: ['inicio'] })
+  });
+/** Base das buscas (otimizador e combinador): as estratégias vêm à parte, então a partida só em caixa vale sem nenhuma. */
+export const CONFIG_BUSCA = CAMPOS_CONFIG
+  .refine((c) => (c.periodo && c.periodo !== 'data') || c.inicio, { message: 'informe a data de início', path: ['inicio'] });
+export const CONFIG_BACKTEST = CONFIG_BUSCA
   .refine((c) => c.partida !== 'CAPITAL' || c.versaoIds.length > 0, { message: 'com capital só em caixa, escolha ao menos uma estratégia', path: ['versaoIds'] });
 
 export type ConfigBacktest = z.output<typeof CONFIG_BACKTEST>;

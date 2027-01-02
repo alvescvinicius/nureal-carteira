@@ -4,6 +4,7 @@ import { recurso } from '../core/atualizacao';
 import {
   Campo, CenarioResumo, ConfigBacktest, ConfigFatia, Estrategia, EstrategiaDoCenario, LAB, LaboratorioService, ResultadoBacktest, resumoParametros, TipoEstrategia,
 } from '../core/laboratorio';
+import { BuscasLaboratorioService } from '../core/buscas-laboratorio';
 import { MESES_BACKTEST, Opcao } from '../core/periodo';
 import { TelaService } from '../core/tela.service';
 import { ExplicacaoComponent } from './explicacao.component';
@@ -53,12 +54,19 @@ function comAtivos(p: Params, ativos: string[]): Params {
   return JSON.stringify(x) === JSON.stringify(p) ? p : x;
 }
 
+/** Iguais sem contar a ordem das chaves (o banco devolve os parâmetros em outra ordem). */
+const mesmosParametros = (a: Params, b: Params) => {
+  const texto = (p: Params) => JSON.stringify(Object.entries(p).sort(([x], [y]) => x.localeCompare(y)));
+  return texto(a) === texto(b);
+};
+
 /** Espera depois da última mudança antes de simular de novo. */
 const ESPERA_MS = 800;
 
 /**
- * Backtest do cenário: uma visão isolada. Parte das estratégias ativas do cenário e recalcula sozinha quando uma
- * estratégia é ligada, desligada, adicionada ou tem os parâmetros alterados. Nada muda no cenário até "Aplicar ao cenário".
+ * A bancada do Simulador: monta um grupo de estratégias, testa, busca combinações melhores e salva com um nome. Recalcula
+ * sozinha quando uma estratégia é ligada, desligada, adicionada ou tem os parâmetros alterados. Com um cenário, parte das
+ * estratégias ativas dele e pode levar o resultado para ele; nada muda no cenário até "Usar no cenário".
  */
 @Component({
   selector: 'app-backtest',
@@ -73,23 +81,32 @@ const ESPERA_MS = 800;
       <div class="historia">
         <button class="testando" type="button" (click)="montando.set(true)" aria-label="Mudar o que está sendo testado">
           <span class="quais">
-            @for (e of cartoes(); track e.versaoId) { @if (e.ligada) { <span class="regra"><b>E{{ e.id }}</b> {{ e.nome }}@if (e.ajustada) { <i>alterada</i> }</span> } }
+            @for (e of cartoes(); track e.versaoId) { @if (e.ligada) { <span class="regra"><b>E{{ e.id }}</b> {{ e.nome }}@if (e.ajustada) { <i>&ngsp;alterada</i> }</span> } }
             @if (!ligadasCount()) { <span class="suave">Nenhuma estratégia ligada</span> }
           </span>
           <span class="contexto-teste">{{ partida() === 'CENARIO' ? 'Cenário atual' : partida() === 'REAL' ? 'Carteira real' : 'Capital em caixa' }} desde {{ inicio() | dataBr }}@if (ativosCompra().length) { · {{ ativosCompra().join(', ') }} }</span>
           <span class="mudar" aria-hidden="true">Mudar ›</span>
         </button>
+        @if (livre() && carregado() && !ligadasCount()) {
+          <section class="card comecar"><h2>O que você quer testar?</h2>
+            <p class="suave">Escolha as estratégias ou deixe a busca achar uma combinação.</p>
+            <div class="acoes-inline"><button class="btn btn-primario" type="button" (click)="montando.set(true)">Escolher estratégias</button><button class="btn" type="button" (click)="etapa.set('busca')">Buscar combinação</button></div></section>
+        }
         @if (rodando() && !r()) { <p role="status" class="card vazio">Simulando…</p> }
-        @if (!config() && carregado()) { <p class="card vazio">Ligue ao menos uma estratégia e confira a data e o capital.</p> }
+        @if (!config() && carregado() && !(livre() && !ligadasCount())) { <p class="card vazio">Ligue ao menos uma estratégia e confira a data e o capital.</p> }
         @if (erro(); as e) { <div class="aviso aviso-erro">{{ e }}</div> }
         @if (r()) {
           @if (velho()) { <p class="recalculando" role="status">Recalculando…</p> }
           <app-resultado-backtest [class.velho]="velho()" [r]="r()" [contexto]="contextoRelatorio()" />
+          @if (!livre() && ligadasCount()) { <button class="btn" type="button" (click)="abrirSalvar()" [disabled]="ocupado() || velho()">Salvar como simulação</button> }
         }
       </div>
       <div class="decidir" role="group" aria-label="Próximo passo">
-        <button class="btn" type="button" [class.btn-primario]="!temMudancas()" (click)="etapa.set('busca')">{{ temMudancas() ? 'Buscar melhor' : 'Buscar combinação melhor' }}</button>
-        @if (temMudancas()) { <button class="btn" type="button" (click)="descartar()" [disabled]="ocupado()">Descartar</button>
+        @if (livre()) {
+          <button class="btn" type="button" (click)="etapa.set('busca')">Buscar melhor</button>
+          <button class="btn btn-primario" type="button" (click)="abrirSalvar()" [disabled]="ocupado() || velho() || !r() || !ligadasCount()">Salvar simulação</button>
+        } @else { <button class="btn" type="button" [class.btn-primario]="!temMudancas()" (click)="etapa.set('busca')">{{ temMudancas() ? 'Buscar melhor' : 'Buscar combinação melhor' }}</button> }
+        @if (!livre() && temMudancas()) { <button class="btn" type="button" (click)="descartar()" [disabled]="ocupado()">Descartar</button>
           <button class="btn btn-primario" type="button" (click)="abrirAplicar()" [disabled]="ocupado()">Usar no cenário</button> }
       </div>
     </section>
@@ -113,10 +130,10 @@ const ESPERA_MS = 800;
               <label class="chave"><input type="checkbox" role="switch" [checked]="e.ligada" (change)="alternar(e.versaoId)" [attr.aria-label]="'Usar ' + e.nome + ' no teste'" /><span></span></label>
               <button class="item" type="button" (click)="alternarEdicao(e.versaoId)">
                 <span class="t">@if (e.id) { <span class="codigo">E{{ e.id }}</span> }{{ e.nome }}</span><span class="v seta">›</span>
-                <span class="s etiquetas" style="grid-column: 1 / -1">@if (!e.ativa) { <span class="badge badge-neg">Desativada</span> } @if (!e.noCenario) { <span class="badge badge-ok">Só no teste</span> } @if (e.ajustada) { <span class="badge badge-aviso">Alterada</span> } {{ motivoBr(e.resumo) }}</span>
+                <span class="s etiquetas" style="grid-column: 1 / -1">@if (!e.ativa) { <span class="badge badge-neg">Desativada</span> } @if (!livre() && !e.noCenario) { <span class="badge badge-ok">Só no teste</span> } @if (e.ajustada) { <span class="badge badge-aviso">Alterada</span> } {{ motivoBr(e.resumo) }}</span>
               </button>
             </li>
-          } @empty { <li class="sem-nada">Nenhuma estratégia no cenário.</li> }
+          } @empty { <li class="sem-nada">{{ livre() ? 'Nenhuma estratégia escolhida.' : 'Nenhuma estratégia no cenário.' }}</li> }
         </ul>
         <button class="btn" type="button" style="margin: 8px 0 18px" (click)="alternarAdicionar()">+ Adicionar estratégia</button>
         <div class="campo"><label for="bt-ativos">Ativos para compra</label><input id="bt-ativos" type="text" style="text-transform: uppercase" placeholder="Os de cada estratégia" [value]="ativosCompra().join(', ')" #ac (change)="setAtivosCompra(ac.value)" /></div>
@@ -125,11 +142,24 @@ const ESPERA_MS = 800;
       </app-folha>
     }
 
+    @if (salvando(); as s) {
+      <app-folha titulo="Salvar simulação" (fechar)="salvando.set(null)">
+        <div class="campo"><label for="bt-nome-sim">Nome</label><input id="bt-nome-sim" type="text" maxlength="120" placeholder="ex.: Queda + garantir lucro" [value]="s.nome" #ns (input)="salvando.set({ nome: ns.value })" /></div>
+        <p class="pequeno suave">Guarda as estratégias com estes parâmetros e o resultado do teste. Depois é só escolher pelo nome ao criar um cenário.</p>
+        @if (s.erro) { <div class="aviso aviso-erro" role="alert">{{ s.erro }}</div> }
+        <div rodape class="acoes">
+          @if (simulacao()) { <button class="btn" type="button" (click)="salvarSimulacao(false)" [disabled]="ocupado()">Salvar como nova</button>
+            <button class="btn btn-primario" type="button" (click)="salvarSimulacao(true)" [disabled]="ocupado()">{{ ocupado() ? 'Salvando…' : 'Atualizar' }}</button> }
+          @else { <button class="btn btn-primario" type="button" (click)="salvarSimulacao(false)" [disabled]="ocupado()">{{ ocupado() ? 'Salvando…' : 'Salvar' }}</button> }
+        </div>
+      </app-folha>
+    }
+
     @if (partindo()) {
       <app-folha [telaCheia]="true" titulo="Ponto de partida" (fechar)="partindo.set(false)">
         <div class="campo"><label for="bt-partida">Começar com</label>
           <select id="bt-partida" #pa (change)="partida.set($any(pa.value))">
-            @for (p of partidas; track p) { <option [value]="p" [selected]="partida() === p">{{ rotuloPartida[p] }}</option> }
+            @for (p of partidas(); track p) { <option [value]="p" [selected]="partida() === p">{{ rotuloPartida[p] }}</option> }
           </select></div>
         @if (partida() === 'CAPITAL') {
           <div class="campo"><label for="bt-cap">Capital (R$)</label><input id="bt-cap" type="number" inputmode="decimal" min="0" step="1000" [value]="capital()" #cp (input)="capital.set(+cp.value)" /></div>
@@ -177,7 +207,7 @@ const ESPERA_MS = 800;
         }
         @if (e.ligada) {
           <div style="margin-top: 14px"><app-fatia id="bt-fatia" [valor]="e.fatia" (valorChange)="ajustarFatia(e.versaoId, $event)" /></div>
-          <p class="pequeno suave">A fatia é deste cenário (não muda a estratégia salva). Ao aplicar a simulação, ela vai junto.</p>
+          <p class="pequeno suave">A fatia não muda a estratégia salva. {{ livre() ? 'Ao salvar a simulação' : 'Ao aplicar a simulação' }}, ela vai junto.</p>
           @if (parteDe(e.versaoId); as pt) {
             <p class="pequeno" style="margin-top: 6px">Na simulação, a fatia recebeu {{ pt.recebido | brl }} e terminou com {{ pt.patrimonio | brl }}
               (<span [class]="cls(pt.resultado)">{{ pt.resultado | brl: true }}@if (pt.metricas) { · {{ pt.metricas.rentabilidade | pct: true }} }</span>).</p>
@@ -333,6 +363,7 @@ const ESPERA_MS = 800;
     .recalculando { position:sticky; top:0; z-index:3; justify-self:center; margin:0; padding:5px 12px; border-radius:999px; background:var(--cor-alerta-suave); color:var(--cor-atencao-texto); font-size:12px; font-weight:600; }
     #bt-ativos::placeholder { text-transform:none; }
     .historia > .card { margin:0; }
+    .comecar h2 { font-size:16px; } .comecar p { margin:4px 0 8px; }
     .decidir { display:flex; gap:8px; flex:none; padding:8px 0 2px; border-top:1px solid var(--cor-borda); } .decidir .btn { flex:1; min-width:0; min-height:44px; padding-inline:8px; white-space:nowrap; }
     .voltar-teste { flex:none; align-self:flex-start; min-height:40px; font-weight:600; }
     @media (min-width:900px) { .decidir { justify-content:flex-end; } .decidir .btn { flex:none; padding-inline:18px; } }
@@ -381,13 +412,22 @@ const ESPERA_MS = 800;
 })
 export class BacktestComponent {
   readonly rascunhoChange = output<boolean>();
-  readonly cenarioId = input.required<number>();
+  /** Cenário que está sendo otimizado; null = Simulador livre (não depende de nenhum cenário). */
+  readonly cenarioId = input<number | null>(null);
+  /** Simulação salva de onde começar. */
+  readonly inicial = input<ConfigBacktest | null>(null);
+  readonly simulacao = input<{ id: number; nome: string } | null>(null);
+  readonly abrirBusca = input(false);
+  /** Uma simulação foi salva (id). */
+  readonly salvou = output<number>();
+  protected readonly livre = computed(() => this.cenarioId() === null);
   /** Estratégias ativas no cenário: de onde a simulação parte. */
   readonly doCenario = input<EstrategiaDoCenario[]>([]);
   /** Retrato do cenário (posições, caixa, custo, cotações): quando muda, a simulação que parte dele é refeita. */
   readonly situacao = input('');
 
   private readonly lab = inject(LaboratorioService);
+  private readonly buscas = inject(BuscasLaboratorioService);
   private readonly estrategias = recurso<Estrategia[]>(() => `${LAB}/estrategias`);
   private readonly cenarios = recurso<CenarioResumo[]>(() => `${LAB}/carteiras`);
   protected readonly tipos = recurso<TipoEstrategia[]>(() => `${LAB}/estrategias/tipos`);
@@ -408,9 +448,9 @@ export class BacktestComponent {
   protected readonly aplicando = signal(false);
   protected readonly aberta = computed(() => this.cartoes().find((c) => c.versaoId === this.editando()) ?? null);
   protected readonly ligadasCount = computed(() => this.cartoes().filter((e) => e.ligada).length);
-  protected readonly partidas: Partida[] = ['CENARIO', 'REAL', 'CAPITAL'];
+  protected readonly partidas = computed<Partida[]>(() => (this.livre() ? ['REAL', 'CAPITAL'] : ['CENARIO', 'REAL', 'CAPITAL']));
   protected readonly rotuloPartida: Record<Partida, string> = {
-    CENARIO: 'as posições atuais deste cenário', REAL: 'a carteira real naquela data, só com os ativos que você ainda tem', CAPITAL: 'capital em caixa',
+    CENARIO: 'as posições atuais do cenário', REAL: 'a carteira real naquela data, só com os ativos que você ainda tem', CAPITAL: 'capital em caixa',
   };
 
   protected readonly inicio = signal(this.dataDe(MESES_BACKTEST));
@@ -419,7 +459,7 @@ export class BacktestComponent {
   /** Ativos em que todas as estratégias podem comprar nesta simulação (guardado por cenário neste aparelho). */
   protected readonly ativosCompra = signal<string[]>([]);
   private chaveAtivos() {
-    return `backtest-ativos-${this.cenarioId()}`;
+    return `backtest-ativos-${this.cenarioId() ?? 'livre'}`;
   }
   protected setAtivosCompra(texto: string) {
     const l = [...new Set(texto.split(/[,;\s]+/).map((t) => t.trim().toUpperCase()).filter(Boolean))];
@@ -462,7 +502,7 @@ export class BacktestComponent {
     };
   });
 
-  protected readonly modosBusca: Opcao<'combinar' | 'parametros'>[] = [{ id: 'combinar', rotulo: 'Combinar minhas estratégias' }, { id: 'parametros', rotulo: 'Ajustar parâmetros' }];
+  protected readonly modosBusca: Opcao<'combinar' | 'parametros'>[] = [{ id: 'combinar', rotulo: 'Combinar as minhas' }, { id: 'parametros', rotulo: 'Ajustar parâmetros' }];
   protected readonly modoBusca = signal<'combinar' | 'parametros'>('combinar');
   protected readonly idsCenario = computed(() => this.doCenario().map((e) => e.versaoId));
   private readonly chaveCenario = computed(() => [...this.idsCenario()].sort((a, b) => a - b).join(','));
@@ -613,7 +653,7 @@ export class BacktestComponent {
     if (!this.inicio() || (this.partida() === 'CAPITAL' && !(this.capital() > 0))) return null;
     return {
       inicio: this.inicio(), partida: this.partida(),
-      cenarioId: this.partida() === 'CENARIO' ? this.cenarioId() : undefined,
+      cenarioId: this.partida() === 'CENARIO' ? (this.cenarioId() ?? undefined) : undefined,
       capital: this.partida() === 'CAPITAL' ? this.capital() : undefined,
       ativos: this.ativosCompra().length ? this.ativosCompra() : undefined,
       // valor mínimo por operação e carência das vendas: os do cenário (qualquer que seja a partida), ou os que a busca encontrou
@@ -646,9 +686,42 @@ export class BacktestComponent {
   protected readonly ativos = computed(() => this.r()?.evolucaoAtivos ? this.r()!.posicoesFinais.map((p) => p.ticker) : []);
 
   private pedido = 0;
+  /** A configuração de partida já foi carregada (daqui em diante o rascunho pode ser gravado). */
+  private readonly pronta = signal(false);
+
+  /** Liga só estas estratégias; as do cenário que não estão na lista ficam desligadas. */
+  private escolherSo(versaoIds: number[]) {
+    const noCenario = new Set(this.idsCenario());
+    this.trazidas.set(versaoIds.filter((v) => !noCenario.has(v)));
+    this.ligadas.set([...versaoIds]);
+  }
+
+  /* Rascunho: no Simulador livre fica no aparelho; num cenário, só enquanto o app está aberto e as estratégias dele não mudam. */
+  private rascunhoEm() {
+    return this.livre() ? { onde: localStorage, chave: 'simulador-rascunho' } : { onde: sessionStorage, chave: `simulador-rascunho-${this.cenarioId()}` };
+  }
+  private lerRascunho(): ConfigBacktest | null {
+    try {
+      const { onde, chave } = this.rascunhoEm();
+      const r = JSON.parse(onde.getItem(chave) ?? 'null') as { cenario: string; config: ConfigBacktest } | null;
+      return r && r.cenario === this.chaveCenario() ? r.config : null;
+    } catch {
+      return null;
+    }
+  }
+  private gravarRascunho(config: ConfigBacktest | null) {
+    try {
+      const { onde, chave } = this.rascunhoEm();
+      if (config) onde.setItem(chave, JSON.stringify({ cenario: this.chaveCenario(), config }));
+      else onde.removeItem(chave);
+    } catch {
+      /* sem armazenamento: o rascunho vale só nesta tela */
+    }
+  }
 
   constructor() {
     effect(() => this.rascunhoChange.emit(this.temMudancas()));
+    effect(() => { if (this.abrirBusca()) untracked(() => { this.etapa.set('busca'); if (this.buscas.atual()?.tipo === 'parametros') this.modoBusca.set('parametros'); }); });
     let relogio: ReturnType<typeof setTimeout> | undefined;
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(relogio);
@@ -671,18 +744,39 @@ export class BacktestComponent {
       const lista = this.cenarios.value();
       if (restaurado || !lista) return;
       restaurado = true;
-      const cfg = lista.find((c) => c.id === this.cenarioId())?.configBacktest;
-      if (!cfg) return;
       untracked(() => {
-        this.configGuardada = JSON.stringify(cfg);
-        if (cfg.partida === 'CENARIO' || cfg.partida === 'REAL' || cfg.partida === 'CAPITAL') this.partida.set(cfg.partida);
+        if (this.livre()) this.partida.set('REAL');
+        const exata = this.inicial() ?? this.lerRascunho();
+        const cfg = exata ?? lista.find((c) => c.id === this.cenarioId())?.configBacktest;
+        if (!cfg) return;
+        if (!exata) this.configGuardada = JSON.stringify(cfg);
+        if (this.partidas().some((p) => p === cfg.partida)) this.partida.set(cfg.partida as Partida);
         if (cfg.capital) this.capital.set(cfg.capital);
         const meses = cfg.periodo ? MESES_DO_PERIODO[cfg.periodo] : undefined;
         if (meses) this.inicio.set(this.dataDe(meses));
         else if (cfg.inicio) this.inicio.set(cfg.inicio);
-        if (cfg.ativos) this.ativosCompra.set(cfg.ativos);
+        if (cfg.ativos || exata) this.ativosCompra.set(cfg.ativos ?? []);
         if (cfg.parametros) this.ajustes.set(Object.fromEntries(Object.entries(cfg.parametros).map(([k, v]) => [Number(k), v as Params])));
+        if (!exata) return;
+        // Simulação salva ou rascunho: exatamente as estratégias, fatias e regras dela
+        this.escolherSo(cfg.versaoIds);
+        this.fatiasAjuste.set(Object.fromEntries(cfg.versaoIds.map((v) => [v, formDaFatia(cfg.fatias?.[String(v)] ?? null)])));
+        const regras = { valorMinimoOperacao: cfg.valorMinimoOperacao ?? 0, carenciaVendaDias: cfg.carenciaVendaDias ?? 0 };
+        const atual = this.cenarioAtual();
+        if (regras.valorMinimoOperacao !== atual.valorMinimoOperacao || regras.carenciaVendaDias !== atual.carenciaVendaDias) this.ajusteCenario.set(regras);
       });
+      this.pronta.set(true);
+    });
+    // Trocar de tela não perde o que está sendo montado
+    effect(() => {
+      const b = this.base();
+      if (!this.pronta() || !b) return;
+      const ligadas = this.cartoes().filter((e) => e.ligada);
+      const config: ConfigBacktest = this.comPeriodo({
+        ...b, versaoIds: this.ligadas(), parametros: Object.fromEntries(Object.entries(this.ajustes())),
+        fatias: Object.fromEntries(ligadas.map((e) => [String(e.versaoId), fatiaDoForm(e.fatia)])),
+      });
+      this.gravarRascunho(config);
     });
     // Segue o cenário quando as estratégias ativas dele mudam, sem perder o que foi ligado, desligado ou trazido aqui
     let antes: number[] = [];
@@ -789,32 +883,37 @@ export class BacktestComponent {
   protected usarOtimizada(o: { tipo: string; nome: string; parametros: Params; regras?: { tipo: string; nomeTipo: string; parametros: Params }[] }) {
     return this.gravar(async () => {
       this.etapa.set('teste');
+      // No Simulador livre o teste passa a ser só o que a busca achou, para os números baterem com os dela
+      if (this.livre()) { this.escolherSo([]); this.ajustes.set({}); this.fatiasAjuste.set({}); }
       if (o.regras?.length) {
         for (const r of o.regras) await this.criarETrazer({
-          nome: `${r.tipo === o.regras[0].tipo ? 'Compra' : 'Venda'} otimizada · ${r.nomeTipo}`.slice(0, 120), tipo: r.tipo, parametros: r.parametros,
+          nome: `${r.tipo === o.regras[0].tipo ? 'Compra' : 'Venda'} otimizada · ${r.nomeTipo}`.slice(0, 120), tipo: r.tipo, parametros: r.parametros, automatico: true,
         });
         return `Par de compra e venda criado e incluído na simulação.`;
       }
-      await this.criarETrazer(o);
+      await this.criarETrazer({ ...o, automatico: true });
       return `"${o.nome}" criada e incluída na simulação.`;
     });
   }
   /** Põe na simulação exatamente a combinação escolhida (com os ativos da carteira, se trocados) e abre "Aplicar ao cenário". */
   protected usarCombinacao(c: CombinacaoEscolhida) {
-    const noCenario = new Set(this.idsCenario());
-    this.trazidas.set(c.versaoIds.filter((v) => !noCenario.has(v)));
-    this.ligadas.set([...c.versaoIds]);
+    this.escolherSo(c.versaoIds);
     this.ajustes.set(Object.fromEntries(Object.entries(c.parametros).map(([v, p]) => [Number(v), p])));
     this.ajusteCenario.set(c.cenario ?? null);
     // A busca compara estratégias sem fatias; reproduzir a mesma hipótese no backtest.
     this.fatiasAjuste.set(Object.fromEntries(c.versaoIds.map(v => [v, { ...SEM_FATIA }])));
     this.editando.set(null);
     this.etapa.set('teste');
-    this.tela.avisar('Combinação carregada para simulação, sem alterar o cenário.');
+    this.tela.avisar(this.livre() ? 'Combinação carregada na simulação.' : 'Combinação carregada para simulação, sem alterar o cenário.');
   }
-  private async criarETrazer(d: { nome: string; tipo: string; parametros: Params }) {
-    const criada = await this.lab.criarEstrategia({ nome: d.nome.trim(), tipo: d.tipo, parametros: d.parametros });
-    this.incluir(criada.versaoId);
+  private async criarETrazer(d: { nome: string; tipo: string; parametros: Params; automatico?: boolean }) {
+    // Já existe uma igual (mesma regra e parâmetros): usa ela em vez de criar outra
+    const igual = this.catalogo().find((e) => e.ativa && e.tipo === d.tipo && mesmosParametros(e.parametros, d.parametros));
+    const nomes = new Set((this.estrategias.value() ?? []).map((e) => e.nome.toLocaleLowerCase('pt-BR')));
+    let nome = d.nome.trim();
+    for (let n = 2; d.automatico && nomes.has(nome.toLocaleLowerCase('pt-BR')); n++) nome = `${d.nome.trim().slice(0, 112)} (${n})`;
+    const versaoId = d.automatico && igual ? igual.versaoId : (await this.lab.criarEstrategia({ nome, tipo: d.tipo, parametros: d.parametros })).versaoId;
+    this.incluir(versaoId);
     this.criando.set(false);
     this.adicionando.set(false);
   }
@@ -829,6 +928,33 @@ export class BacktestComponent {
       this.desfazer(v);
       return `Parâmetros salvos em "${e.nome}".`;
     });
+  }
+
+  /* ---------- Salvar como simulação ---------- */
+
+  protected readonly salvando = signal<{ nome: string; erro?: string } | null>(null);
+  protected abrirSalvar() {
+    this.salvando.set({ nome: this.simulacao()?.nome ?? '' });
+  }
+  protected async salvarSimulacao(atualizar: boolean) {
+    const c = this.config();
+    const nome = this.salvando()?.nome.trim();
+    if (!c || this.ocupado()) return;
+    if (!nome) return this.salvando.set({ nome: '', erro: 'Dê um nome à simulação.' });
+    this.ocupado.set(true);
+    try {
+      const config = this.comPeriodo(c);
+      const s = this.simulacao();
+      const r = atualizar && s ? await this.lab.atualizarSimulacao(s.id, { nome, config }) : await this.lab.salvarSimulacao(nome, config);
+      this.salvando.set(null);
+      this.tela.avisar(`Simulação "${nome}" salva. Ela já aparece ao criar um cenário.`);
+      if (this.livre()) { this.pronta.set(false); this.gravarRascunho(null); }
+      this.salvou.emit(r.id);
+    } catch (e) {
+      this.salvando.set({ nome, erro: msgErro(e) });
+    } finally {
+      this.ocupado.set(false);
+    }
   }
 
   protected abrirAplicar() {
@@ -863,6 +989,7 @@ export class BacktestComponent {
     const itens = this.itensAplicar();
     const desde = this.desde();
     const id = this.cenarioId();
+    if (id === null) return;
     const ceId = (v: number) => {
       const ce = this.doCenario().find((e) => e.versaoId === v);
       if (!ce) throw new Error('A estratégia não está mais ativa neste cenário. Recarregue a tela.');
@@ -988,13 +1115,19 @@ export class BacktestComponent {
 
   /** O cartão do cenário mostra o mesmo backtest que esta tela: guarda a configuração da última simulação. */
   private configGuardada: string | null = null;
-  private guardarConfig(c: ConfigBacktest) {
+  /** Com uma janela (12M, 2A…), guarda a janela e não a data: a simulação acompanha o tempo. */
+  private comPeriodo(c: ConfigBacktest): ConfigBacktest {
     const periodo = PERIODO_DA_JANELA[this.janela()] ?? 'data';
-    const salvar: ConfigBacktest = { ...c, periodo, inicio: periodo === 'data' ? c.inicio : undefined };
+    return { ...c, periodo, inicio: periodo === 'data' ? c.inicio : undefined };
+  }
+  private guardarConfig(c: ConfigBacktest) {
+    const id = this.cenarioId();
+    if (id === null) return;
+    const salvar = this.comPeriodo(c);
     const texto = JSON.stringify(salvar);
     if (texto === this.configGuardada) return;
     this.configGuardada = texto;
-    this.lab.salvarConfigBacktest(this.cenarioId(), salvar).catch(() => (this.configGuardada = null));
+    this.lab.salvarConfigBacktest(id, salvar).catch(() => (this.configGuardada = null));
   }
 
   protected async simular() {

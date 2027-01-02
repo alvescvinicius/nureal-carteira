@@ -159,7 +159,8 @@ import { ehFragil } from './veredito-backtest';
 })
 export class OtimizadorComponent {
   private readonly buscaFundo = inject(BuscasLaboratorioService);
-  readonly cenarioId = input.required<number>();
+  /** null = Simulador livre, sem cenário. */
+  readonly cenarioId = input<number | null>(null);
   /** Partida e período da simulação (sem estratégias). */
   readonly config = input<ConfigBacktest | null>(null);
   /** Retrato do cenário de partida: se mudar, o que foi encontrado deixa de valer. */
@@ -223,6 +224,17 @@ export class OtimizadorComponent {
   }
 
   constructor() {
+    // Voltou pelo aviso de busca: marca de novo o que foi pedido, para encontrar o resultado
+    let retomada = false;
+    effect(() => {
+      if (retomada || !this.tipos().length) return;
+      retomada = true;
+      const b = this.buscaFundo.atual();
+      if (b?.tipo !== 'parametros' || b.cenarioId !== this.cenarioId()) return;
+      const [, , , escolhidos, ativos] = JSON.parse(b.chave);
+      this.escolhidos.set(escolhidos);
+      this.ativosEditados.set(ativos.join(', '));
+    });
     effect(() => {
       const chave = this.chaveBusca();
       const busca = this.buscaFundo.encontrar(chave, 'parametros');

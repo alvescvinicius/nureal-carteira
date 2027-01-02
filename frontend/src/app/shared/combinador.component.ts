@@ -60,14 +60,14 @@ export interface CombinacaoEscolhida {
         <h2 id="comb-opcoes-titulo">Opções da busca</h2>
         @if (!config()?.ativos?.length) { <label><input type="checkbox" [checked]="aplicarAosAtivos()" (change)="aplicarAosAtivos.set(!aplicarAosAtivos())" /> <span><strong>Usar ativos da carteira</strong><small>Aplicar os ativos da carteira às estratégias.</small></span></label> }
         <label><input type="checkbox" [checked]="ajustarParametros()" (change)="ajustarParametros.set(!ajustarParametros())" /> <span><strong>Ajustar parâmetros</strong><small>Busca adicional de até 20 minutos.</small></span></label>
-        <label><input type="checkbox" [checked]="ajustarCenario()" (change)="ajustarCenario.set(!ajustarCenario())" /> <span><strong>Ajustar regras do cenário</strong><small>Testa valores mínimos e carência das vendas.</small></span></label>
+        <label><input type="checkbox" [checked]="ajustarCenario()" (change)="ajustarCenario.set(!ajustarCenario())" /> <span><strong>Ajustar regras de operação</strong><small>Testa valores mínimos e carência das vendas.</small></span></label>
       </section>
       <div class="comb-acao">
         <p>{{ escolhidas().length }} {{ escolhidas().length === 1 ? 'estratégia selecionada' : 'estratégias selecionadas' }} · {{ combinacoes() }} {{ combinacoes() === 1 ? 'combinação' : 'combinações' }}</p>
+        @if (erro(); as e) { <div class="aviso aviso-erro" role="alert">{{ e }}</div> }
         <button class="btn btn-primario bt-busca-executar" type="button" (click)="procurar()" [disabled]="rodando() || !config() || !escolhidas().length">{{ rodando() ? 'Testando…' : 'Testar combinações' }}</button>
         @if (rodando() && andamento(); as a) { <div role="status" class="pequeno">{{ a.fase }}@if (a.total) { · {{ a.feitas }} de {{ a.total }} }</div>@if (a.total) { <progress [value]="a.feitas" [max]="a.total" style="width:100%"></progress> } }
         @if (!config()) { <p class="pequeno suave">Confira a data de início e o ponto de partida antes de testar.</p> }
-        @if (erro(); as e) { <div class="aviso aviso-erro" role="alert">{{ e }}</div> }
       </div>
     </div>
     }
@@ -225,7 +225,8 @@ export interface CombinacaoEscolhida {
 })
 export class CombinadorComponent {
   private readonly buscaFundo = inject(BuscasLaboratorioService);
-  readonly cenarioId = input.required<number>();
+  /** null = Simulador livre, sem cenário. */
+  readonly cenarioId = input<number | null>(null);
   /** Partida e período da simulação (sem estratégias). */
   readonly config = input<ConfigBacktest | null>(null);
   /** Retrato do cenário de partida: se mudar, o que foi encontrado deixa de valer. */
@@ -283,6 +284,19 @@ export class CombinadorComponent {
     this.cenarioId(), this.config(), this.situacao(), this.escolhidas(), this.atuais(), this.aplicarAosAtivos(), this.ajustarParametros(), this.ajustarCenario(),
   ]));
   constructor() {
+    // Voltou pelo aviso de busca: marca de novo o que foi pedido, para encontrar o resultado
+    let retomada = false;
+    effect(() => {
+      if (retomada || !this.estrategias().length) return;
+      retomada = true;
+      const b = this.buscaFundo.atual();
+      if (b?.tipo !== 'combinacoes' || b.cenarioId !== this.cenarioId()) return;
+      const [, , , escolhidas, , ativos, parametros, cenario] = JSON.parse(b.chave);
+      this.marcadas.set(escolhidas);
+      this.aplicarAosAtivos.set(ativos);
+      this.ajustarParametros.set(parametros);
+      this.ajustarCenario.set(cenario);
+    });
     effect(() => {
       const chave = this.chaveBusca();
       const busca = this.buscaFundo.encontrar(chave, 'combinacoes');
@@ -331,7 +345,7 @@ export class CombinadorComponent {
       return [`${e.codigo}: ${resumoParametros(this.tipos().find((t) => t.tipo === e.tipo), par)}`];
     });
     if (this.mudaCenario(c)) {
-      l.push(`Cenário: mínimo de ${c.valorMinimo ? 'R$ ' + c.valorMinimo.toLocaleString('pt-BR') : 'R$ 0 (sem mínimo)'} por operação; ` +
+      l.push(`Regras: mínimo de ${c.valorMinimo ? 'R$ ' + c.valorMinimo.toLocaleString('pt-BR') : 'R$ 0 (sem mínimo)'} por operação; ` +
         (c.carencia ? `dinheiro das vendas volta a comprar ${c.carencia} dias após liquidar` : 'dinheiro das vendas volta a comprar ao liquidar'));
     }
     return l;

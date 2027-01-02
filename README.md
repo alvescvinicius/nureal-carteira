@@ -75,7 +75,10 @@ Telas **Laboratório** e **Comparador** no menu. Nada aqui mexe na carteira real
 - **Editar cenário**: nome, descrição, % do CDI do caixa e custo por operação (opcional: refazer as operações das
   estratégias com as novas configurações). "Editar parâmetros" altera a própria estratégia (vale em todos os cenários
   que a usam); por padrão os cenários são refeitos desde o começo. A data de início não muda — use o backtest.
-- **Backtest (simulação)**: na tela do cenário, escolha a data de início (1/3/6/12 meses ou qualquer data), as
+- **Simulador** (`/laboratorio/simulador`): testa grupos de estratégias fora dos cenários, busca a melhor combinação ou os
+  melhores parâmetros e salva o teste com nome (tabela `simulacoes`: configuração congelada e resultado). O "Novo
+  cenário" parte de uma simulação salva, e "Otimizar para este cenário" abre o Simulador com as posições dele.
+- **Backtest (simulação)**: no Simulador, escolha a data de início (1/3/6/12 meses ou qualquer data), as
   estratégias e o ponto de partida (posições do cenário, carteira real na data ou capital fictício). Mostra com ×
   sem estratégias × CDI, resultado por estratégia e as operações que teriam sido feitas. **Nada é gravado.**
   A **Conferência dos dados** lista os dias de maior variação com o ativo responsável e os fechamentos usados (para
@@ -163,6 +166,7 @@ backend/src/domain/estrategias/
   motor.ts                   o laço pregão a pregão (backtest e acompanhamento)
 backend/src/domain/backtest.ts       formato da configuração, padrões (custo, carência, CDI…) e limites das buscas
 backend/src/services/backtest.service.ts   backtest, cartão dos cenários, otimizador e combinador
+backend/src/services/simulacoes.service.ts simulações salvas do Simulador
 ```
 
 - **Mudar um parâmetro** (rótulo, padrão, limites, valores que o otimizador testa): só no arquivo da estratégia.

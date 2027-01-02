@@ -460,6 +460,10 @@ export async function excluirEstrategia(id: number) {
     'SELECT COUNT(*) n FROM cenario_estrategias ce JOIN estrategia_versoes v ON v.id = ce.estrategia_versao_id WHERE v.estrategia_id = ?', [id],
   );
   if (Number(uso.n) > 0) throw erro(409, 'A estratégia está em uso por cenários. Exclua ou arquive os cenários antes.');
+  const [sims] = await pool.query<RowDataPacket[]>(
+    `SELECT DISTINCT s.nome FROM simulacoes s JOIN estrategia_versoes v ON JSON_CONTAINS(s.config, CAST(v.id AS JSON), '$.versaoIds') WHERE v.estrategia_id = ?`, [id],
+  );
+  if (sims.length) throw erro(409, `A estratégia faz parte de simulações salvas: ${sims.map((s) => s.nome).join(', ')}. Exclua as simulações antes ou use Desativar.`);
   await pool.query('DELETE FROM estrategias WHERE id = ?', [id]);
 }
 
@@ -527,6 +531,9 @@ export interface NovaCarteira {
   estrategiaVersaoId?: number | null;
   /** Fatia de cada estratégia, pelo id da versão (sem entrada = sem fatia). */
   fatias?: Record<string, ConfigFatia | null>;
+  /** Parâmetros só deste cenário, pelo id da versão (sem entrada = os salvos na estratégia). */
+  parametros?: Record<string, unknown>;
+  cotaResidual?: number;
   incluirRendaFixa?: boolean;
   buscarCotacoes?: boolean;
   /**
@@ -549,13 +556,13 @@ export async function fatiasPorVersao(pedido: Record<string, ConfigFatia | null 
 }
 
 /** Tipo e parâmetros das versões de estratégia (valida que existem). */
-async function configDasVersoes(versaoIds: number[]): Promise<{ tipo: string; parametros: unknown }[]> {
+async function configDasVersoes(versaoIds: number[], locais = new Map<number, unknown>()): Promise<{ id: number; tipo: string; parametros: unknown }[]> {
   if (!versaoIds.length) return [];
   const [rows] = await pool.query<RowDataPacket[]>(
     'SELECT v.id, v.parametros, e.tipo FROM estrategia_versoes v JOIN estrategias e ON e.id = v.estrategia_id WHERE v.id IN (?)', [versaoIds],
   );
   if (rows.length !== new Set(versaoIds).size) throw erro(400, 'Versão de estratégia não encontrada.');
-  return rows.map((v) => ({ tipo: v.tipo as string, parametros: definicao(v.tipo).schema.parse(json(v.parametros)) }));
+  return rows.map((v) => ({ id: Number(v.id), tipo: v.tipo as string, parametros: definicao(v.tipo).schema.parse(locais.get(Number(v.id)) ?? json(v.parametros)) }));
 }
 const tickersDe = (l: { tipo: string; parametros: unknown }[]) => l.flatMap((e) => definicao(e.tipo).tickers(e.parametros));
 
@@ -567,7 +574,9 @@ export async function criarCarteira(d: NovaCarteira) {
 
   const versoes = await versoesAtuais([...new Set([...(d.estrategiaVersaoIds ?? []), ...(d.estrategiaVersaoId ? [d.estrategiaVersaoId] : [])])]);
   await exigirAtivas(versoes);
-  const configs = await configDasVersoes(versoes);
+  const locais = new Map<number, unknown>();
+  for (const [k, v] of Object.entries(d.parametros ?? {})) for (const atual of await versoesAtuais([Number(k)])) if (versoes.includes(atual)) locais.set(atual, v);
+  const configs = await configDasVersoes(versoes, locais);
   const tickersEstrategia = tickersDe(configs);
 
   // Backtest no passado: garante o histórico antes de montar a carteira
@@ -606,7 +615,8 @@ export async function criarCarteira(d: NovaCarteira) {
   }
 
   const fatias = await fatiasPorVersao(d.fatias);
-  const id = await gravarNovaCarteira({ ...d, dataInicio }, ops, versoes, fatias);
+  const validados = new Map(configs.filter((c) => locais.has(c.id)).map((c) => [c.id, c.parametros]));
+  const id = await gravarNovaCarteira({ ...d, dataInicio }, ops, versoes, fatias, validados);
   const execucao = versoes.length ? await executar(id, hoje) : null;
   return { id, avisos, execucao, conferencia: conferencia && { cenario: conferencia.cenario, real: conferencia.real, diferenca: conferencia.diferenca } };
 }
@@ -757,7 +767,7 @@ export async function acompanharTodosClonesDaReal() {
 
 /** Grava um cenário novo com as operações iniciais e as estratégias (todas valendo desde a data de início). */
 async function gravarNovaCarteira(
-  d: { nome: string; descricao?: string | null; origem: 'ZERADA' | 'CLONE'; dataInicio: string; caixaPctCdi?: number; custoOperacaoPct?: number; carenciaVendaDias?: number; valorMinimoOperacao?: number },
+  d: { nome: string; descricao?: string | null; origem: 'ZERADA' | 'CLONE'; dataInicio: string; caixaPctCdi?: number; custoOperacaoPct?: number; carenciaVendaDias?: number; valorMinimoOperacao?: number; cotaResidual?: number },
   ops: OperacaoVirtual[], versoes: number[], fatias: Map<number, ConfigFatia> = new Map(), parametros: Map<number, unknown> = new Map(), ativosCompra: Map<number, string[] | null> = new Map(),
 ): Promise<number> {
   const e = validarFatias(versoes.map((v) => fatias.get(v)));
@@ -766,9 +776,9 @@ async function gravarNovaCarteira(
     const [dup] = await c.query<RowDataPacket[]>('SELECT id FROM carteiras_virtuais WHERE nome = ?', [d.nome]);
     if (dup.length) throw erro(409, `Já existe um cenário chamado "${d.nome}".`);
     const [r] = await c.query<ResultSetHeader>(
-      `INSERT INTO carteiras_virtuais (nome, descricao, origem, data_inicio, caixa_pct_cdi, custo_operacao_pct, carencia_venda_dias, valor_minimo_operacao)
-       VALUES (?,?,?,?,?,?,?,?)`,
-      [d.nome, d.descricao ?? null, d.origem, d.dataInicio, d.caixaPctCdi ?? 100, d.custoOperacaoPct ?? 0, d.carenciaVendaDias ?? 0, minimoOperacional(d.valorMinimoOperacao)],
+      `INSERT INTO carteiras_virtuais (nome, descricao, origem, data_inicio, caixa_pct_cdi, custo_operacao_pct, carencia_venda_dias, valor_minimo_operacao, cota_residual)
+       VALUES (?,?,?,?,?,?,?,?,?)`,
+      [d.nome, d.descricao ?? null, d.origem, d.dataInicio, d.caixaPctCdi ?? 100, d.custoOperacaoPct ?? 0, d.carenciaVendaDias ?? 0, minimoOperacional(d.valorMinimoOperacao), d.cotaResidual ?? 0],
     );
     await inserirOps(c, r.insertId, ops);
     for (const [ordem, v] of versoes.entries()) {

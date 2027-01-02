@@ -13,7 +13,7 @@
       }
       <span class="titulo-movel">{{ tituloAtual() }}</span>
       @if (buscas.atual(); as busca) {
-        <a class="busca-status" [routerLink]="['/laboratorio', busca.cenarioId, 'otimizador']" [attr.aria-label]="busca.pronta ? 'Busca concluída. Abrir resultado' : 'Busca em segundo plano. Abrir acompanhamento'" [title]="busca.progresso.fase">
+        <a class="busca-status" routerLink="/laboratorio/simulador/nova" [queryParams]="{ cenario: busca.cenarioId, busca: 1 }" [attr.aria-label]="busca.pronta ? 'Busca concluída. Abrir resultado' : 'Busca em segundo plano. Abrir acompanhamento'" [title]="busca.progresso.fase">
           <span class="busca-status-icone" [class.concluida]="busca.pronta">{{ busca.pronta ? (busca.erro ? '!' : '✓') : '↗' }}</span>
         </a>
       }
@@ -71,7 +71,7 @@
           <svg appIcone="buscar"></svg><span>Buscar ativo, tela ou operação…</span><kbd>{{ ehMac ? '⌘' : 'Ctrl' }} K</kbd>
         </button>
         @if (buscas.atual(); as busca) {
-          <a class="busca-status" [routerLink]="['/laboratorio', busca.cenarioId, 'otimizador']" [attr.aria-label]="busca.pronta ? 'Busca concluída. Abrir resultado' : 'Busca em segundo plano. Abrir acompanhamento'" [title]="busca.progresso.fase + (busca.progresso.total ? ' · ' + busca.progresso.feitas + ' de ' + busca.progresso.total : '')">
+          <a class="busca-status" routerLink="/laboratorio/simulador/nova" [queryParams]="{ cenario: busca.cenarioId, busca: 1 }" [attr.aria-label]="busca.pronta ? 'Busca concluída. Abrir resultado' : 'Busca em segundo plano. Abrir acompanhamento'" [title]="busca.progresso.fase + (busca.progresso.total ? ' · ' + busca.progresso.feitas + ' de ' + busca.progresso.total : '')">
             <span class="busca-status-icone" [class.concluida]="busca.pronta">{{ busca.pronta ? (busca.erro ? '!' : '✓') : '↗' }}</span>
             <span class="busca-status-texto"><strong>{{ busca.pronta ? 'Busca concluída' : 'Busca ativa' }}</strong><small>{{ busca.progresso.fase }}@if (busca.progresso.total) { · {{ busca.progresso.feitas }}/{{ busca.progresso.total }} }</small></span>
           </a>

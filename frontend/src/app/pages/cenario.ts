@@ -14,7 +14,6 @@ import { SegmentosComponent } from '../ui/segmentos.component';
 import { AcompanhamentoCenarioComponent } from '../shared/acompanhamento-cenario.component';
 import { RentabilidadeComponent } from '../shared/rentabilidade.component';
 import { ParametrosComponent } from '../shared/parametros.component';
-import { BacktestComponent } from '../shared/backtest.component';
 import { FatiaComponent, FatiaForm, fatiaDoForm, formDaFatia, SEM_FATIA } from '../shared/fatia.component';
 import { fmtBRL, fmtPct, FORMATOS, hojeISO, sinalClasse } from '../core/formatos';
 import { eixoPct, GraficoComponent } from '../shared/grafico.component';
@@ -30,9 +29,9 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
 
 @Component({
   selector: 'app-cenario',
-  imports: [PainelRecolhivelComponent, RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, GraficoComponent, RentabilidadeComponent, ParametrosComponent, BacktestComponent, FatiaComponent, EvolucaoAtivosComponent, PrecosOperacoesComponent, ListaGenericaComponent, AcompanhamentoCenarioComponent, ...FORMATOS],
+  imports: [PainelRecolhivelComponent, RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, PaginacaoComponent, GraficoComponent, RentabilidadeComponent, ParametrosComponent, FatiaComponent, EvolucaoAtivosComponent, PrecosOperacoesComponent, ListaGenericaComponent, AcompanhamentoCenarioComponent, ...FORMATOS],
   template: `
-    <div class="lab-stage" [class.lab-stage-backtest]="modulo() === 'backtest'">
+    <div class="lab-stage">
     <app-estado [carregando]="res.isLoading() && !res.value()" [erro]="res.error()" />
     @if (res.value(); as v) {
       <header class="page-header so-desktop">
@@ -74,7 +73,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
           <section class="cenario-modulos" aria-label="Funções do cenário">
             <button class="modulo-card modulo-estrategias" type="button" (click)="abrirLista('estrategias')"><span class="modulo-icon" aria-hidden="true">◉</span><span class="modulo-copy"><strong>Estratégias</strong><small>{{ resumoEstrategias() }}</small></span><span class="modulo-open" aria-hidden="true">›</span></button>
             <button class="modulo-card modulo-ativos" type="button" (click)="abrirLista('ativos')"><span class="modulo-icon" aria-hidden="true">◫</span><span class="modulo-copy"><strong>Ativos</strong><small>{{ resumoAtivos() }}</small></span><span class="modulo-open" aria-hidden="true">›</span></button>
-            <button class="modulo-card modulo-backtest" type="button" (click)="abrirModulo('backtest')"><span class="modulo-icon" aria-hidden="true">⚗</span><span class="modulo-copy"><strong>Otimizador</strong><small>Configurar e executar busca</small></span><span class="modulo-open" aria-hidden="true">›</span></button>
+            <button class="modulo-card modulo-backtest" type="button" (click)="otimizar()"><span class="modulo-icon" aria-hidden="true">⚗</span><span class="modulo-copy"><strong>Otimizar para este cenário</strong><small>Abre o Simulador com estas posições</small></span><span class="modulo-open" aria-hidden="true">›</span></button>
             <button class="modulo-card modulo-resultados" type="button" (click)="abrirModulo('resumo')"><span class="modulo-icon" aria-hidden="true">▤</span><span class="modulo-copy"><strong>Resultados</strong><small>{{ v.resumo.patrimonio | brl }} · {{ avisos().length }} avisos</small></span><span class="modulo-open" aria-hidden="true">›</span></button>
           </section>
             @if (v.monitoramento; as m) {
@@ -87,7 +86,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
             }
         </section>
       } @else {
-      @if (modulo() !== 'backtest' && modulo() !== 'rentabilidade') { <app-segmentos [opcoes]="periodos" [(valor)]="periodo" /> }
+      @if (modulo() !== 'rentabilidade') { <app-segmentos [opcoes]="periodos" [(valor)]="periodo" /> }
       @switch (aba()) {
         @case ('resumo') {
           <nav class="cenario-subnav" aria-label="Painéis de resultado">
@@ -211,10 +210,6 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
         }
         @case ('rentabilidade') { <app-rentabilidade [serie]="v.carteira.id" /> }
       }
-      }
-      <!-- Fica montado depois da primeira visita: trocar de aba não perde o que está sendo testado -->
-      @if (backtestAberto()) {
-        <div class="backtest-page" [hidden]="aba() !== 'backtest'"><app-backtest [cenarioId]="v.carteira.id" [doCenario]="ativas()" [situacao]="situacao()" (rascunhoChange)="rascunho.set($event)" /></div>
       }
       @if (listaTipo()) {
         <app-lista-generica [titulo]="listaTitulo()" [itens]="itensLista()" [filtros]="filtrosLista()" [primaria]="primariaLista()" [acoesLote]="acoesLista()" (fechar)="listaTipo.set(null)" (acao)="acaoLista($event)" />
@@ -383,7 +378,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
                 <option value="inicio">Desde o começo (refaz o cenário)</option>
                 <option value="hoje">Daqui para frente</option>
               </select></div>
-            <p class="pequeno suave" style="margin-top: 8px">A mudança vale somente neste cenário. Para testar outros parâmetros, use o Backtest.</p>
+            <p class="pequeno suave" style="margin-top: 8px">A mudança vale somente neste cenário. Para testar outros parâmetros, use "Testar".</p>
             <div style="margin-top: 16px"><app-fatia id="ep-fatia" [(valor)]="fatiaEdicao" /></div>
             <button class="btn" style="margin-top: 8px" type="button" (click)="salvarFatia()" [disabled]="ocupado()">Salvar fatia (refaz o cenário)</button>
           } @else {
@@ -401,7 +396,7 @@ const NOME_ORIGEM: Record<OperacaoVirtual['origem'], string> = { MANUAL: 'Manual
           </ul>
           <div rodape class="acoes">
             @if (e.ativa) {
-              <button class="btn" type="button" (click)="editandoEstr.set(null); abrirAba('backtest')">Testar</button>
+              <button class="btn" type="button" (click)="otimizar()">Testar</button>
               <button class="btn btn-primario" type="button" (click)="salvarParametros()" [disabled]="ocupado()">{{ ocupado() ? 'Salvando…' : 'Salvar' }}</button>
             } @else { <button class="btn" type="button" (click)="editandoEstr.set(null)">Fechar</button> }
           </div>
@@ -500,8 +495,7 @@ export class CenarioPage {
   protected readonly nomeOrigem = NOME_ORIGEM;
   protected readonly tiposOp: Opcao<TipoOpVirtual>[] = (['COMPRA', 'VENDA', 'APORTE', 'RETIRADA', 'PROVENTO'] as const).map((id) => ({ id, rotulo: NOME_OP[id] }));
   protected readonly ocupado = signal(false);
-  protected readonly modulo = signal<'inicio' | 'resumo' | 'estrategias' | 'backtest' | 'operacoes' | 'ativos' | 'rentabilidade'>('inicio');
-  protected readonly rascunho = signal(false);
+  protected readonly modulo = signal<'inicio' | 'resumo' | 'estrategias' | 'operacoes' | 'ativos' | 'rentabilidade'>('inicio');
   protected readonly listaTipo = signal<'estrategias' | 'ativos' | 'operacoes' | null>(null);
   protected readonly periodosCenario: Opcao<PeriodoTela>[] = PERIODOS_TELA;
   protected readonly listaTitulo = computed(() => ({ estrategias: 'Estratégias', ativos: 'Ativos do cenário', operacoes: this.filtroLivro() === 'ESTRATEGIA' ? 'Operações automáticas' : 'Operações' }[this.listaTipo() ?? 'ativos']));
@@ -517,7 +511,7 @@ export class CenarioPage {
   private readonly sinais = inject(SinaisService);
 
   protected readonly abas = [
-    { id: 'resumo', rotulo: 'Resultados' }, { id: 'estrategias', rotulo: 'Estratégias' }, { id: 'backtest', rotulo: 'Otimizador' },
+    { id: 'resumo', rotulo: 'Resultados' }, { id: 'estrategias', rotulo: 'Estratégias' },
     { id: 'operacoes', rotulo: 'Operações' }, { id: 'ativos', rotulo: 'Ativos' }, { id: 'rentabilidade', rotulo: 'Rentabilidade' },
   ] as const;
   protected readonly aba = signal<(typeof this.abas)[number]['id']>('resumo');
@@ -547,7 +541,7 @@ export class CenarioPage {
       this.listaTipo.set(null);
       if (tipoLista === 'estrategias') this.abrirAdicionar();
       else if (tipoLista === 'operacoes') this.abrirOperar();
-      else this.abrirModulo('backtest');
+      else this.otimizar();
       return;
     }
     if (evento.tipo === 'abrir' && evento.ids.length) {
@@ -560,11 +554,11 @@ export class CenarioPage {
     }
     if (evento.tipo === 'Exportar CSV') void this.baixarLivro();
     else if (evento.tipo === 'Editar parâmetros') { this.listaTipo.set(null); const e = this.estrategias().find((x) => evento.ids.includes(x.id)); if (e) this.abrirEstrategia(e); }
-    else if (evento.tipo === 'Configurar compras') { this.listaTipo.set(null); this.abrirModulo('backtest'); }
+    else if (evento.tipo === 'Configurar compras') { this.listaTipo.set(null); this.otimizar(); }
   }
-  protected readonly backtestAberto = signal(false);
+  /** O Simulador, já com as posições, o caixa e as estratégias deste cenário. */
+  protected otimizar() { return this.router.navigate(['/laboratorio/simulador/nova'], { queryParams: { cenario: this.id() } }); }
   protected abrirAba(id: (typeof this.abas)[number]['id']) {
-    if (id === 'backtest') this.backtestAberto.set(true);
     this.modulo.set(id);
     this.aba.set(id);
     window.scrollTo({ top: 0 });
@@ -680,12 +674,6 @@ export class CenarioPage {
       };
     }),
   );
-  /** Tudo de que depende um backtest que parte deste cenário. */
-  protected readonly situacao = computed(() => {
-    const v = this.res.value();
-    return v ? JSON.stringify([v.posicoes.map((p) => [p.ticker, p.quantidade, p.cotacao]), v.resumo.caixa, v.carteira.caixaPctCdi, v.carteira.custoOperacaoPct, v.carteira.valorMinimoOperacao ?? 0, v.carteira.cotaResidual ?? 0]) : '';
-  });
-
   protected readonly descricao = computed(() => {
     const c = this.res.value()?.carteira;
     if (!c) return '';
@@ -700,7 +688,6 @@ export class CenarioPage {
       const secao = this.secao();
       if (secao === 'operacoes') this.listaTipo.set('operacoes');
       else if (secao === 'estrategias') this.listaTipo.set('estrategias');
-      else if (secao === 'otimizador') this.abrirAba('backtest');
       else if (secao === 'ativos') this.abrirAba('ativos');
       else if (secao === 'resultados') this.abrirAba('resumo');
       else if (secao === 'rentabilidade') this.abrirAba('rentabilidade');
@@ -712,12 +699,9 @@ export class CenarioPage {
     this.tela.usar({
       titulo: () => this.tituloCabecalho(),
       voltar: () => ({ rotulo: this.modulo() === 'inicio' && !this.listaTipo() ? 'Voltar para Laboratório' : 'Voltar ao cenário', fn: () => this.modulo() === 'inicio' && !this.listaTipo() ? this.router.navigate(['/laboratorio']) : this.voltarHub() }),
-      estado: () => ({ texto: this.rascunho() ? 'Não salvo' : 'Salvo', salvo: !this.rascunho() }),
       atalhos: () => this.aba() === 'resumo' || this.aba() === 'estrategias'
-        ? [{ rotulo: 'Abrir backtest', icone: 'laboratorio', fn: () => this.abrirAba('backtest') }]
-        : this.aba() === 'backtest'
-          ? [{ rotulo: 'Ver estratégias', icone: 'ajustes', fn: () => this.abrirAba('estrategias') }]
-          : [{ rotulo: 'Editar cenário', icone: 'editar', fn: () => this.abrirEdicao() }],
+        ? [{ rotulo: 'Otimizar para este cenário', icone: 'laboratorio', fn: () => this.otimizar() }]
+        : [{ rotulo: 'Editar cenário', icone: 'editar', fn: () => this.abrirEdicao() }],
       menu: () => this.menu(),
       principal: () =>
         this.aba() === 'estrategias' ? { rotulo: 'Estratégia', fn: () => this.abrirAdicionar() }

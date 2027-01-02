@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ajustesDaSimulacao, CONFIG_BACKTEST, indiceDoCorte, PADRAO_BACKTEST, resolverInicio } from '../src/domain/backtest';
+import { ajustesDaSimulacao, CONFIG_BACKTEST, CONFIG_BUSCA, indiceDoCorte, PADRAO_BACKTEST, resolverInicio } from '../src/domain/backtest';
 
 describe('configuração do backtest', () => {
   it('valida e completa o pedido', () => {
@@ -8,6 +8,7 @@ describe('configuração do backtest', () => {
     expect(c.ativos).toEqual(['BOVA11']);
     expect(CONFIG_BACKTEST.safeParse({ partida: 'REAL' }).success).toBe(false); // sem período nem data
     expect(CONFIG_BACKTEST.safeParse({ periodo: '1a', partida: 'CAPITAL', capital: 1000 }).success).toBe(false); // capital sem estratégia
+    expect(CONFIG_BUSCA.safeParse({ periodo: '1a', partida: 'CAPITAL', capital: 1000 }).success).toBe(true); // na busca elas vêm à parte
     expect(CONFIG_BACKTEST.safeParse({ periodo: '1a', partida: 'REAL', fatias: { 1: { tipo: 'PCT', valor: 120 } } }).success).toBe(false);
   });
 

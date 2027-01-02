@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { TIPOS_OP_VIRTUAL } from '../domain/laboratorio';
-import { BUSCA, CONFIG_BACKTEST, FATIA } from '../domain/backtest';
+import { BUSCA, CONFIG_BACKTEST, CONFIG_BUSCA, FATIA } from '../domain/backtest';
 import { TIPOS_OTIMIZAVEIS } from '../domain/estrategias';
 import * as lab from '../services/laboratorio.service';
 import * as bt from '../services/backtest.service';
+import * as sim from '../services/simulacoes.service';
 import { validar } from './http';
 
 export const laboratorioRoutes = Router();
@@ -131,6 +132,8 @@ laboratorioRoutes.post('/carteiras', async (req, res) => {
       estrategiaVersaoId: z.number().int().positive().nullish(),
       estrategiaVersaoIds: z.array(z.number().int().positive()).max(20).optional(),
       fatias: z.record(z.string(), fatia.nullable()).optional(),
+      parametros: z.record(z.string(), z.unknown()).optional(),
+      cotaResidual: z.number().int().min(0).max(1_000_000).optional(),
       incluirRendaFixa: z.boolean().optional(),
       buscarCotacoes: z.boolean().optional(),
       acompanharReal: z.boolean().optional(),
@@ -277,6 +280,32 @@ laboratorioRoutes.post('/backtest', async (req, res) => {
   res.json(await bt.backtest({ ...c, inicio: bt.resolverInicio(c) }));
 });
 
+/* ---------- Simulações salvas (Simulador) ---------- */
+
+laboratorioRoutes.get('/simulacoes', async (_req, res) => {
+  res.json(await sim.listarSimulacoes());
+});
+
+laboratorioRoutes.get('/simulacoes/:id', async (req, res) => {
+  res.json(await sim.detalheSimulacao(validar(id, req.params.id)));
+});
+
+/** Roda o teste e guarda a configuração e o resultado com um nome. Não mexe em nenhum cenário. */
+laboratorioRoutes.post('/simulacoes', async (req, res) => {
+  const b = validar(z.object({ nome, config: configBacktest }), req.body);
+  res.status(201).json(await sim.salvarSimulacao(b.nome, b.config));
+});
+
+laboratorioRoutes.put('/simulacoes/:id', async (req, res) => {
+  const b = validar(z.object({ nome: nome.optional(), config: configBacktest.optional(), recalcular: z.boolean().optional() }), req.body);
+  res.json(await sim.atualizarSimulacao(validar(id, req.params.id), b));
+});
+
+laboratorioRoutes.delete('/simulacoes/:id', async (req, res) => {
+  await sim.excluirSimulacao(validar(id, req.params.id));
+  res.status(204).end();
+});
+
 /** Guarda a configuração da tela de backtest do cenário (usada no backtest do cartão). */
 laboratorioRoutes.put('/carteiras/:id/config-backtest', async (req, res) => {
   const c = validar(configBacktest, req.body);
@@ -288,7 +317,7 @@ laboratorioRoutes.put('/carteiras/:id/config-backtest', async (req, res) => {
 laboratorioRoutes.post('/otimizar', async (req, res) => {
   const b = validar(
     z.object({
-      config: configBacktest,
+      config: CONFIG_BUSCA,
       tipos: z.array(z.string()).min(1).max(TIPOS_OTIMIZAVEIS.length),
       ativos: z.array(z.string().trim().toUpperCase().min(2).max(20)).min(1).max(10),
       maximoPorTipo: z.number().int().min(10).max(1000).optional(),
@@ -302,7 +331,7 @@ laboratorioRoutes.post('/otimizar', async (req, res) => {
 laboratorioRoutes.post('/combinar', async (req, res) => {
   const b = validar(
     z.object({
-      config: configBacktest,
+      config: CONFIG_BUSCA,
       versaoIds: z.array(z.number().int().positive()).min(1).max(BUSCA.maximoCombinar),
       aplicarAosAtivos: z.boolean().default(true),
       ajustarParametros: z.boolean().default(true),

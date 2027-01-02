@@ -1,7 +1,7 @@
 /* Telas do Laboratório no celular. */
 @media (max-width: 600px) {
-  /* Só o otimizador (backtest) é uma área de trabalho de altura fixa; as outras telas rolam com a página. */
-  .conteudo:has(.backtest-page:not([hidden])) > app-cenario { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow: hidden; }
+  /* Só a bancada (Simulador) é uma área de trabalho de altura fixa; as outras telas rolam com a página. */
+  .conteudo:has(.backtest-page:not([hidden])) > app-simulador { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow: hidden; }
 
   .lab-stage {
     display: flex;

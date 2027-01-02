@@ -4,7 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { msgErro } from '../core/api.service';
-import { BacktestAnual, CenarioResumo, Estrategia, LAB, LaboratorioService, resumoParametros, ROTULO_EVIDENCIA, ROTULO_PAPEL_ESTRATEGIA, TipoEstrategia } from '../core/laboratorio';
+import { BacktestAnual, CenarioResumo, Estrategia, LAB, LaboratorioService, SimulacaoResumo, resumoParametros, ROTULO_EVIDENCIA, ROTULO_PAPEL_ESTRATEGIA, TipoEstrategia } from '../core/laboratorio';
 import { NOME_PERIODO, Opcao, PERIODO_PADRAO, PERIODOS_TELA, PeriodoTela } from '../core/periodo';
 import { TelaService } from '../core/tela.service';
 import { EstadoComponent } from '../ui/estado.component';
@@ -16,13 +16,14 @@ import { ExplicacaoComponent } from '../shared/explicacao.component';
 
 import { AcompanhamentoCenarioComponent } from '../shared/acompanhamento-cenario.component';
 import { PreferenciasPaineis } from '../core/preferencias-paineis';
+import { FolhaSimulacaoComponent, LinhaSimulacaoComponent } from '../shared/simulacao.component';
 import { LabAbasComponent } from '../shared/lab-abas.component';
 import { IconeComponent } from '../ui/icone.component';
 import { SinaisService } from '../core/sinais';
 import { resumoExecucao } from '../core/ordens-dia';
 @Component({
   selector: 'app-laboratorio',
-  imports: [LabAbasComponent, IconeComponent, RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, ParametrosComponent, ExplicacaoComponent, AcompanhamentoCenarioComponent, ...FORMATOS],
+  imports: [LabAbasComponent, LinhaSimulacaoComponent, FolhaSimulacaoComponent, IconeComponent, RouterLink, EstadoComponent, FolhaComponent, SegmentosComponent, ParametrosComponent, ExplicacaoComponent, AcompanhamentoCenarioComponent, ...FORMATOS],
   template: `
     <header class="page-header so-desktop">
       <div><h1>Laboratório</h1><p class="suave">Carteiras virtuais com cotações reais. Nada aqui mexe na sua carteira.</p></div>
@@ -75,7 +76,7 @@ import { resumoExecucao } from '../core/ordens-dia';
                   <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'operacoes']">Operações</a>
                   <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'resultados']">Resultados</a>
                   <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'estrategias']">Estratégias</a>
-                  <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'otimizador']">Otimizador</a>
+                  <a class="atalho-cenario" routerLink="/laboratorio/simulador/nova" [queryParams]="{ cenario: c.id }">Otimizar</a>
                   <a class="atalho-cenario" [routerLink]="['/laboratorio', c.id, 'ativos']">Ativos</a>
                 </nav>
                 <div class="linha-dupla pequeno suave"><span>{{ c.arquivada ? 'Arquivado' : ativasDe(c).length ? (ativasDe(c).length | plural: 'estratégia' : 'estratégias') : 'Operado à mão' }}</span><span><b [class]="cls(noPeriodo(c)?.resultado)">{{ noPeriodo(c)?.resultado | brl: true }}</b> {{ desdeQuando(c) }}</span></div>
@@ -155,7 +156,15 @@ import { resumoExecucao } from '../core/ordens-dia';
           <label class="check" style="margin-top: 12px"><input type="checkbox" [checked]="nc().real" (change)="setNc('real', !nc().real)" /> Trazer o que a carteira fez depois do início (compras, vendas e eventos da B3)</label>
           <label class="check" style="margin-top: 8px"><input type="checkbox" [checked]="nc().rf" (change)="setNc('rf', !nc().rf)" /> Incluir a renda fixa como caixa</label>
         }
-        <div class="campo" style="margin-top: 14px"><label>Estratégias (nenhuma = operar à mão)</label>
+        <div class="campo" style="margin-top: 14px"><label>Simulação salva</label>
+          @if (simulacoes.value()?.length) {
+            <section class="card lista-sim">
+              @for (s of simulacoes.value()!; track s.id) { <app-linha-simulacao [s]="s" [selecionavel]="true" [selecionada]="simulacaoNc() === s.id" (escolher)="escolherSimulacao(s)" (detalhes)="simulacaoAberta.set(s.id)" /> }
+            </section>
+          } @else { <p class="pequeno suave" style="margin: 0">Nenhuma ainda. <a routerLink="/laboratorio/simulador">Abra o Simulador</a> para testar e salvar um grupo de estratégias.</p> }
+        </div>
+        <details class="nota" [open]="estrategiasNc().length > 0"><summary>Escolher estratégias avulsas{{ estrategiasNc().length ? ' (' + estrategiasNc().length + ')' : '' }}</summary>
+          <p class="pequeno suave">Entram com os parâmetros salvos nelas. Sem simulação e sem estratégias, o cenário é operado à mão.</p>
           <ul class="lista">
             @for (s of estrategias.value() ?? []; track s.id) {
               @if (s.atual && s.ativa !== false) {
@@ -164,7 +173,7 @@ import { resumoExecucao } from '../core/ordens-dia';
               }
             }
           </ul>
-        </div>
+        </details>
         <details class="nota"><summary>Caixa e custos</summary>
           <div class="form-linha" style="margin-top: 8px">
             <div class="campo"><label for="c-cdi">Caixa rende (% do CDI)</label><input id="c-cdi" type="number" inputmode="decimal" min="0" step="1" [value]="nc().cdi" #k (input)="setNc('cdi', k.value)" /></div>
@@ -179,6 +188,7 @@ import { resumoExecucao } from '../core/ordens-dia';
         <div rodape class="acoes"><button class="btn btn-primario" type="button" (click)="criarCenario()" [disabled]="ocupado()">{{ ocupado() ? 'Criando…' : 'Criar cenário' }}</button></div>
       </app-folha>
     }
+    @if (simulacaoAberta(); as id) { <app-folha-simulacao [id]="id" (fechar)="simulacaoAberta.set(null)"><button class="btn btn-primario" type="button" (click)="escolherAberta(id)">Usar neste cenário</button></app-folha-simulacao> }
     @if (acoes(); as s) {
       <app-folha [titulo]="'E' + s.id + ' · ' + s.nome" (fechar)="acoes.set(null)">
         <p class="pequeno suave" style="margin: 0 0 4px"><b>{{ tipoDe(s.tipo)?.nome ?? s.tipo }}</b> · {{ s.ativa === false ? 'desativada' : 'ativa' }}</p>
@@ -246,6 +256,7 @@ import { resumoExecucao } from '../core/ordens-dia';
     .lab-informacoes summary:focus-visible { outline: 2px solid var(--cor-acao-forte); outline-offset: 3px; }
     .lab-informacoes p { margin: 6px 0 0; }
     :host { display:block; min-width:0; }
+    .card.lista-sim { padding:0; margin:0; overflow:hidden; }
     .filtros-estr { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 12px; }
     .filtros-estr app-segmentos { flex: 1 1 100%; }
     .filtros-estr .campo { flex: 1 1 220px; margin: 0; }
@@ -386,7 +397,28 @@ export class LaboratorioPage {
   /* ---- novo cenário ---- */
   protected readonly nc = signal({ nome: '', origem: 'ZERADA', dataInicio: hojeISO(), capital: '250000', extra: '0', rf: true, real: true, cdi: '100', custo: '0', carencia: '0', minimo: '100' });
   protected readonly estrategiasNc = signal<number[]>([]);
+  /** Simulação salva que dá as estratégias, os parâmetros e as regras de operação do cenário novo. */
+  protected readonly simulacoes = recurso<SimulacaoResumo[]>(() => `${LAB}/simulacoes`);
+  protected readonly simulacaoNc = signal<number | null>(null);
+  protected readonly simulacaoAberta = signal<number | null>(null);
+  protected escolherSimulacao(s: SimulacaoResumo) {
+    if (this.simulacaoNc() === s.id) return this.simulacaoNc.set(null);
+    this.simulacaoNc.set(s.id);
+    this.estrategiasNc.set([]);
+    const nomes = (this.simulacoes.value() ?? []).map((x) => x.nome);
+    this.nc.update((x) => ({
+      ...x, nome: !x.nome.trim() || nomes.includes(x.nome) ? s.nome : x.nome,
+      carencia: String(s.config.carenciaVendaDias ?? 0), minimo: String(Math.max(100, s.config.valorMinimoOperacao ?? 100)),
+    }));
+  }
+  protected escolherAberta(id: number) {
+    const s = this.simulacoes.value()?.find((x) => x.id === id);
+    this.simulacaoAberta.set(null);
+    if (s?.desativadas.length) this.tela.avisar(`Reative antes: ${s.desativadas.join(', ')}.`, 'aviso-erro');
+    else if (s && this.simulacaoNc() !== id) this.escolherSimulacao(s);
+  }
   protected alternarEstrategiaNc(versaoId: number) {
+    this.simulacaoNc.set(null);
     this.estrategiasNc.update((l) => (l.includes(versaoId) ? l.filter((x) => x !== versaoId) : [...l, versaoId]));
   }
   protected abrirCenario() {
@@ -411,6 +443,7 @@ export class LaboratorioPage {
     const f = this.nc();
     this.erroNc.set(null);
     if (!f.nome.trim()) return this.erroNc.set('Dê um nome ao cenário.');
+    const sim = this.simulacoes.value()?.find((s) => s.id === this.simulacaoNc());
     this.ocupado.set(true);
     try {
       const r = await this.lab.criarCenario({
@@ -425,7 +458,8 @@ export class LaboratorioPage {
         custoOperacaoPct: Number(f.custo) || 0,
         carenciaVendaDias: Math.max(0, Math.round(Number(f.carencia) || 0)),
         valorMinimoOperacao: Math.max(0, Number(f.minimo) || 0),
-        estrategiaVersaoIds: this.estrategiasNc().filter((id) => this.estrategias.value()?.some((s) => s.atual?.id === id)), // sem as excluídas depois de marcadas
+        ...(sim ? { parametros: sim.config.parametros, fatias: sim.config.fatias, cotaResidual: sim.config.cotaResidual } : {}),
+        estrategiaVersaoIds: sim ? sim.config.versaoIds : this.estrategiasNc().filter((id) => this.estrategias.value()?.some((s) => s.atual?.id === id)), // sem as excluídas depois de marcadas
       });
       await this.router.navigate(['/laboratorio', r.id], {
         state: { avisos: r.avisos, periodoInicial: f.dataInicio < hojeISO() ? 'tudo' : undefined },
@@ -473,6 +507,16 @@ export class LaboratorioPage {
         this.visao() === 'cenarios' && (this.cenarios.value() ?? []).some((c) => c.arquivada)
           ? [{ rotulo: this.verArquivados() ? 'Esconder arquivados' : 'Mostrar arquivados', fn: () => this.verArquivados.set(!this.verArquivados()) }]
           : [],
+    });
+    // Veio do Simulador ("Criar cenário"): abre o formulário com a simulação escolhida
+    const pedida = Number(inject(ActivatedRoute).snapshot.queryParamMap.get('simulacao'));
+    let atendida = !pedida;
+    effect(() => {
+      const s = this.simulacoes.value()?.find((x) => x.id === pedida);
+      if (atendida || !s) return;
+      atendida = true;
+      untracked(() => { this.escolherSimulacao(s); this.abrirCenario(); });
+      void this.router.navigate([], { queryParams: {}, replaceUrl: true });
     });
     // Quando os tipos chegam da API, o formulário começa com os parâmetros padrão do tipo escolhido
     effect(() => {

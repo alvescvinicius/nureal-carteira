@@ -337,6 +337,10 @@ export interface NovoCenario {
   carenciaVendaDias?: number;
   valorMinimoOperacao?: number;
   estrategiaVersaoIds?: number[];
+  /** Parâmetros e fatias só deste cenário, por id (versão) da estratégia. */
+  parametros?: Record<string, unknown>;
+  fatias?: Record<string, ConfigFatia | null>;
+  cotaResidual?: number;
   incluirRendaFixa?: boolean;
   /** Cópia da carteira: traz também o que a carteira real fez depois da data de início. */
   acompanharReal?: boolean;
@@ -418,6 +422,16 @@ export class LaboratorioService {
   }
   salvarConfigBacktest(id: number, c: ConfigBacktest) {
     return firstValueFrom(this.http.put<void>(`${LAB}/carteiras/${id}/config-backtest`, c));
+  }
+  salvarSimulacao(nome: string, config: ConfigBacktest) {
+    return firstValueFrom(this.http.post<{ id: number }>(`${LAB}/simulacoes`, { nome, config }));
+  }
+  /** Renomeia, troca a configuração ou refaz o teste com as cotações de hoje (`recalcular`). */
+  atualizarSimulacao(id: number, d: { nome?: string; config?: ConfigBacktest; recalcular?: boolean }) {
+    return firstValueFrom(this.http.put<{ id: number }>(`${LAB}/simulacoes/${id}`, d));
+  }
+  excluirSimulacao(id: number) {
+    return firstValueFrom(this.http.delete<void>(`${LAB}/simulacoes/${id}`));
   }
   backtest(d: ConfigBacktest) {
     return firstValueFrom(this.http.post<ResultadoBacktest>(`${LAB}/backtest`, d));
@@ -604,6 +618,32 @@ export const NOME_PARTIDA: Record<PartidaBacktest, string> = {
 export const NOME_PERIODO: Record<PeriodoBacktest, string> = {
   '1m': '1 mês', '3m': '3 meses', '6m': '6 meses', ano: 'Este ano', '1a': '1 ano', '2a': '2 anos', '3a': '3 anos', '5a': '5 anos', data: 'Data',
 };
+
+/** Simulação salva, com o resumo que a linha minimizada mostra. */
+export interface SimulacaoResumo {
+  id: number;
+  nome: string;
+  config: ConfigBacktest;
+  inicio: string;
+  fim: string | null;
+  capitalInicial: number;
+  patrimonioFinal: number;
+  comEstrategias: { metricas: Metricas | null; pontos: { data: string; cota: number; valor: number }[] };
+  semEstrategias: { metricas: Metricas | null; pontos: { data: string; cota: number; valor: number }[] };
+  precisao: { foraDoCalculo: { custoConfigurado: number; custo01pp: number } };
+  estrategias: { versaoId: number; codigo: string | null; nome: string; nomeTipo: string }[];
+  compras: number;
+  vendas: number;
+  /** Estratégias do grupo desativadas hoje: não podem entrar num cenário novo. */
+  desativadas: string[];
+  calculadoEm: string;
+}
+
+export interface SimulacaoDetalhe { id: number; nome: string; config: ConfigBacktest; calculadoEm: string; resultado: ResultadoBacktest }
+
+/** Tudo de que depende uma simulação que parte deste cenário. */
+export const situacaoDoCenario = (v: DetalheCenario | undefined): string =>
+  v ? JSON.stringify([v.posicoes.map((p) => [p.ticker, p.quantidade, p.cotacao]), v.resumo.caixa, v.carteira.caixaPctCdi, v.carteira.custoOperacaoPct, v.carteira.valorMinimoOperacao ?? 0, v.carteira.cotaResidual ?? 0]) : '';
 
 export interface ResultadoBacktest {
   inicio: string;

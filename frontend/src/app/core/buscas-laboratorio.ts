@@ -5,7 +5,7 @@ export interface BuscaCombinacoesEmSegundoPlano {
   id: string;
   tipo: 'combinacoes' | 'parametros';
   chave: string;
-  cenarioId: number;
+  cenarioId: number | null;
   iniciadaEm: number;
   pronta: boolean;
   progresso: EstadoBusca['progresso'];
@@ -26,7 +26,7 @@ export class BuscasLaboratorioService {
   }
 
   async iniciar(args: {
-    cenarioId: number;
+    cenarioId: number | null;
     chave: string;
     pedido: Parameters<LaboratorioService['iniciarCombinacao']>[0];
   }) {
@@ -48,7 +48,7 @@ export class BuscasLaboratorioService {
   }
 
   async otimizar(args: {
-    cenarioId: number;
+    cenarioId: number | null;
     chave: string;
     pedido: Parameters<LaboratorioService['otimizar']>[0];
   }) {
