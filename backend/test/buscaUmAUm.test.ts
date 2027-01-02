@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ajustarUmAUm, Campo, definicao, Dimensao, faixaDoCampo, valoresDoCampo } from '../src/domain/estrategias';
+import { ajustarUmAUm, Campo, definicao, Dimensao, faixaDoCampo, valoresDoCampo, vizinhosDosParametros } from '../src/domain/estrategias';
 
 const janela: Campo = { chave: 'janela', rotulo: 'Janela', tipo: 'numero', inteiro: true, minimo: 10, maximo: 400, sugestoes: [50, 100, 200] };
 const queda: Campo = { chave: 'queda', rotulo: 'Queda', tipo: 'numero', acimaDe: 0, maximo: 90, sugestoes: [2, 3, 5, 8] };
@@ -57,6 +57,17 @@ describe('ajuste um a um', () => {
         expect(faixaDoCampo(c), `${tipo}.${c.chave}`).not.toBeNull();
         expect(valoresDoCampo(c).length, `${tipo}.${c.chave}`).toBeGreaterThan(5);
       }
+    }
+  });
+
+  it('vizinhos: um parâmetro por vez, um passo acima e abaixo, todos válidos', () => {
+    const d = definicao('CARNEIRO');
+    const base = d.schema.parse(d.padrao) as Record<string, unknown>;
+    const viz = vizinhosDosParametros(d, base);
+    expect(viz.length).toBeGreaterThan(2);
+    for (const v of viz) {
+      expect(d.schema.safeParse(v).success).toBe(true);
+      expect(Object.keys(base).filter((k) => JSON.stringify(v[k]) !== JSON.stringify(base[k]))).toHaveLength(1);
     }
   });
 });

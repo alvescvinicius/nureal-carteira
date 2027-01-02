@@ -3,9 +3,10 @@ import { BuscasLaboratorioService } from '../core/buscas-laboratorio';
 import { CandidataOtimizacao, ConfigBacktest, ResultadoOtimizacao, resumoParametros, ROTULO_PAPEL_ESTRATEGIA, TipoEstrategia } from '../core/laboratorio';
 import { ExplicacaoComponent } from './explicacao.component';
 import { FORMATOS, sinalClasse } from '../core/formatos';
+import { ehFragil } from './veredito-backtest';
 
 /**
- * Otimizador: testa tipos, parâmetros e pares de compra/saída sobre a partida, priorizando o desempenho da prova.
+ * Otimizador: testa tipos, parâmetros e pares de compra/saída sobre a partida, escolhendo pela 1ª metade do período e provando na 2ª.
  */
 @Component({
   selector: 'app-otimizador',
@@ -59,7 +60,7 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
       @if (r.recomendada; as m) {
         <div class="estr-card recomendada">
           <div class="estr-topo">
-            <div><span class="badge badge-ok">{{ m.regras?.length ? 'Par recomendado' : 'Recomendada' }}</span> <strong>{{ m.nomeTipo }}</strong>
+            <div><span class="badge badge-ok">{{ m.regras?.length ? 'Par recomendado' : 'Recomendada' }}</span> <strong>{{ m.nomeTipo }}</strong> @if (fragil(m, r.manter.rentabilidade)) { <span class="badge badge-aviso" title="Mudando um pouco um parâmetro, some mais da metade do ganho">frágil</span> }
               <div class="pequeno">{{ resumo(m) }}</div></div>
             <button class="btn btn-primario btn-mini" type="button" (click)="usar(m)" [disabled]="criando()">Usar nesta simulação</button>
           </div>
@@ -67,7 +68,7 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
             Resultado <strong [class]="cls(m.rentabilidade)">{{ m.rentabilidade | pct: true }}</strong>
             ({{ pp(m.rentabilidade - r.manter.rentabilidade) }} sobre manter) · 1ª metade {{ m.h1 | pct: true }} · 2ª metade {{ m.h2 | pct: true }}
             · vizinhos {{ m.vizinhos === null ? '—' : (m.vizinhos | pct: true) }} · maior queda {{ m.drawdown | pct }} · {{ m.operacoes }} operações.
-            <span class="suave">Passou a prova e não teve queda máxima maior que manter; entre essas, venceu pelo retorno na prova.</span>
+            <span class="suave">Passou na prova (2ª metade) sem cair mais que manter. Entre as aprovadas, foi a melhor na 1ª metade: a prova não escolhe a vencedora.</span>
           </p>
           @if (m.regras?.length) { @for (r of m.regras; track r.tipo) { <app-explicacao [tipo]="r.tipo" [parametros]="r.parametros" [compacto]="true" /> } }
           @else { <app-explicacao [tipo]="m.tipo" [parametros]="m.parametros" [compacto]="true" /> }
@@ -92,7 +93,7 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
           @for (c of melhoresPagina(); track $index; let i = $index) {
             <tr [class.robusta]="c.robusta">
               <td>{{ paginaCandidatas() * tamanhoCandidatas() + i + 1 }}</td>
-              <td class="pequeno"><span class="badge">{{ c.regras?.length ? 'Par compra + venda' : rotulo(c.tipo) }}</span> <strong>{{ c.nomeTipo }}</strong>@if (c.robusta) { <span class="badge badge-ok">prova + risco ✓</span> }@if (c.ajustada) { <span class="badge" title="Melhor ponto achado testando cada parâmetro em toda a faixa, um por vez">ajuste fino</span> }<div>{{ resumo(c) }}</div></td>
+              <td class="pequeno"><span class="badge">{{ c.regras?.length ? 'Par compra + venda' : rotulo(c.tipo) }}</span> <strong>{{ c.nomeTipo }}</strong> @if (fragil(c, r.manter.rentabilidade)) { <span class="badge badge-aviso" title="Mudando um pouco um parâmetro, some mais da metade do ganho">frágil</span> }@if (c.robusta) { <span class="badge badge-ok">prova + risco ✓</span> }@if (c.ajustada) { <span class="badge" title="Melhor ponto achado testando cada parâmetro em toda a faixa, um por vez">ajuste fino</span> }<div>{{ resumo(c) }}</div></td>
               <td class="num" [class]="cls(c.rentabilidade)"><strong>{{ c.rentabilidade | pct: true }}</strong></td>
               <td class="num" [class]="cls(c.rentabilidade - r.manter.rentabilidade)">{{ pp(c.rentabilidade - r.manter.rentabilidade) }}</td>
               <td class="num" [class]="cls(c.h1 - r.manter.h1)">{{ c.h1 | pct: true }}</td>
@@ -108,7 +109,7 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
       <ul class="ot-candidatas-movel so-movel" aria-label="Configurações candidatas">
         @for (c of melhoresPagina(); track $index; let i = $index) {
           <li class="ot-candidata" [class.robusta]="c.robusta">
-            <div class="ot-candidata-topo"><div><span class="badge">{{ c.regras?.length ? 'Compra + venda' : rotulo(c.tipo) }}</span> <strong>{{ c.nomeTipo }}</strong></div><strong class="ot-candidata-retorno" [class]="cls(c.rentabilidade)">{{ c.rentabilidade | pct: true }}</strong></div>
+            <div class="ot-candidata-topo"><div><span class="badge">{{ c.regras?.length ? 'Compra + venda' : rotulo(c.tipo) }}</span> <strong>{{ c.nomeTipo }}</strong> @if (fragil(c, r.manter.rentabilidade)) { <span class="badge badge-aviso" title="Mudando um pouco um parâmetro, some mais da metade do ganho">frágil</span> }</div><strong class="ot-candidata-retorno" [class]="cls(c.rentabilidade)">{{ c.rentabilidade | pct: true }}</strong></div>
             <div class="ot-candidata-parametros">{{ resumo(c) }}</div>
             <div class="ot-candidata-metricas"><span>vs. manter <b [class]="cls(c.rentabilidade - r.manter.rentabilidade)">{{ pp(c.rentabilidade - r.manter.rentabilidade) }}</b></span><span>Prova <b [class]="cls(c.h2 - r.manter.h2)">{{ c.h2 | pct: true }}</b></span><span>Queda <b class="neg">{{ c.drawdown | pct }}</b></span><span>{{ c.operacoes }} ops.</span></div>
             <button class="btn btn-primario" type="button" (click)="usar(c)" [disabled]="criando()">Usar configuração</button>
@@ -117,8 +118,8 @@ import { FORMATOS, sinalClasse } from '../core/formatos';
       </ul>
       <details class="nota pequeno suave" style="margin-top: 6px"><summary>Como ler</summary>
         <strong>Como ler:</strong> "1ª/2ª metade" em verde = rendeu mais que manter naquela metade. "Vizinhos" = média das combinações com um parâmetro um
-        passo acima ou abaixo: se for muito pior que o resultado, aquela combinação acertou por pouco e tende a não se repetir.
-        Uma combinação robusta rende pelo menos tanto quanto manter em cada metade, supera manter no período total e não tem queda máxima maior que manter. Entre elas, a recomendação prioriza o retorno na metade de prova. A tabela mostra primeiro as robustas. A simulação usa preços e custos configurados, desconta IR mensal estimado e não inclui proventos.
+        passo acima ou abaixo. "Frágil" = nos vizinhos some mais da metade do ganho sobre manter: o resultado depende de um ajuste exato e tende a não se repetir.
+        Uma combinação robusta rende pelo menos tanto quanto manter em cada metade, supera manter no período total e não tem queda máxima maior que manter. Entre elas, a recomendada é a melhor na 1ª metade; a 2ª só aprova ou reprova. A tabela mostra primeiro as robustas. A simulação usa preços e custos configurados, desconta IR mensal estimado e não inclui proventos.
       </details>
       </section>
     }
@@ -175,6 +176,7 @@ export class OtimizadorComponent {
     papel, rotulo: ROTULO_PAPEL_ESTRATEGIA[papel], itens: this.tipos().filter((t) => t.papel === papel),
   })).filter((g) => g.itens.length));
   protected readonly cls = sinalClasse;
+  protected readonly fragil = ehFragil;
   protected readonly escolhidos = linkedSignal(() => this.tipos().filter((t) => t.padrao).map((t) => t.tipo));
   protected readonly ativosEditados = signal<string | null>(null);
   protected readonly ativosTexto = computed(() => this.ativosEditados() ?? this.ativosSugeridos().join(', '));

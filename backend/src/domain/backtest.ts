@@ -131,7 +131,7 @@ export const BUSCA = {
   /** Quantos conjuntos rentáveis recebem ajuste fino de todos os parâmetros. */
   conjuntosAjusteFino: 20,
   /** Quantos resultados finais recebem cálculo de sensibilidade dos vizinhos. */
-  conjuntosSensibilidade: 5,
+  conjuntosSensibilidade: 10,
   /** Intervalo de cedência do event loop enquanto avalia candidatos em lotes. */
   loteSimulacoes: 8,
   /** Combinador: acima disto, troca a grade exaustiva por teste de pares e expansão progressiva. */

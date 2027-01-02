@@ -20,7 +20,7 @@ import { FatiaComponent, FatiaForm, fatiaDoForm, formDaFatia, SEM_FATIA } from '
 
 type Partida = 'CENARIO' | 'REAL' | 'CAPITAL';
 /** Janela da tela → período salvo (o cartão do cenário refaz o mesmo backtest). */
-const PERIODO_DA_JANELA: Record<string, NonNullable<ConfigBacktest['periodo']>> = { '1': '1m', '3': '3m', '6': '6m', '12': '1a' };
+const PERIODO_DA_JANELA: Record<string, NonNullable<ConfigBacktest['periodo']>> = { '1': '1m', '3': '3m', '6': '6m', '12': '1a', '24': '2a', '36': '3a' };
 const MESES_DO_PERIODO: Record<string, number> = { '1m': 1, '3m': 3, '6m': 6, '1a': 12, '2a': 24, '3a': 36, '5a': 60 };
 type Params = Record<string, unknown>;
 type AcaoAplicar = 'alterar' | 'adicionar' | 'fatia' | 'desativar';
@@ -397,7 +397,7 @@ export class BacktestComponent {
   /** A história do teste ou, por cima dela, a busca de configurações melhores. */
   protected readonly etapa = signal<'teste' | 'busca'>('teste');
   protected readonly montando = signal(false);
-  protected readonly janelas: Opcao[] = [{ id: '1', rotulo: '1M' }, { id: '3', rotulo: '3M' }, { id: '6', rotulo: '6M' }, { id: '12', rotulo: '12M' }, { id: 'data', rotulo: 'Data' }];
+  protected readonly janelas: Opcao[] = [{ id: '1', rotulo: '1M' }, { id: '3', rotulo: '3M' }, { id: '6', rotulo: '6M' }, { id: '12', rotulo: '12M' }, { id: '24', rotulo: '2A' }, { id: '36', rotulo: '3A' }, { id: 'data', rotulo: 'Data' }];
   protected readonly janela = computed(() => this.janelas.find((j) => j.id !== 'data' && this.dataDe(Number(j.id)) === this.inicio())?.id ?? 'data');
   protected escolherJanela(id: string) {
     if (id === 'data') this.partindo.set(true);

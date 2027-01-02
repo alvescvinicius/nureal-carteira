@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barras, sinaisDoTeste } from './veredito-backtest';
+import { barras, ehFragil, sinaisDoTeste } from './veredito-backtest';
 
 const lado = (rentabilidade: number, drawdownMaximo: number, cotas: number[]) => ({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -18,6 +18,21 @@ describe('veredito do teste', () => {
     const l = lado(0.1, -0.05, [100, 110]);
     expect(sinaisDoTeste({ comEstrategias: l, semEstrategias: l }).map((x) => x.ok)).toEqual([false, false, false]);
     expect(sinaisDoTeste({ comEstrategias: { metricas: null, pontos: [] }, semEstrategias: l })).toEqual([]);
+  });
+  it('desconta 0,1% por operação só do que ainda não foi cobrado', () => {
+    const base = { comEstrategias: lado(0.14, -0.05, [100, 114]), semEstrategias: lado(0.12, -0.05, [100, 112]) };
+    const custo = (custoConfigurado: number) => sinaisDoTeste({ ...base, precisao: { foraDoCalculo: { custoConfigurado, custo01pp: 0.03 } } }).find((x) => x.id === 'custo');
+    expect(custo(0)).toMatchObject({ ok: false });
+    expect(custo(0)!.com).toBeCloseTo(0.11);
+    expect(custo(0.05)).toMatchObject({ ok: true });
+    expect(custo(0.1)).toBeUndefined();
+  });
+  it('marca como frágil quem perde mais da metade do ganho nos vizinhos', () => {
+    expect(ehFragil({ rentabilidade: 0.3, vizinhos: 0.15 }, 0.1)).toBe(true);
+    expect(ehFragil({ rentabilidade: 0.3, vizinhos: 0.25 }, 0.1)).toBe(false);
+    expect(ehFragil({ rentabilidade: 0.105, vizinhos: 0.1 }, 0.1)).toBe(false);
+    expect(ehFragil({ rentabilidade: 0.3, vizinhos: null }, 0.1)).toBe(false);
+    expect(ehFragil({ rentabilidade: 0.05, vizinhos: 0 }, 0.1)).toBe(false);
   });
   it('desenha barras a partir do zero, com negativos à esquerda', () => {
     expect(barras([3, -1])).toEqual([{ esquerda: 25, largura: 75 }, { esquerda: 0, largura: 25 }]);

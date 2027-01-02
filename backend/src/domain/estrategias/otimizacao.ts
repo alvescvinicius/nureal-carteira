@@ -1,4 +1,5 @@
 /** Combinações de parâmetros para o otimizador e o combinador. */
+import { valoresDoCampo } from './busca';
 import { Campo, DefinicaoEstrategia } from './tipos';
 
 export interface Combinacao {
@@ -65,4 +66,18 @@ export function gerarCombinacoes(d: DefinicaoEstrategia<unknown>, base: Record<s
   // amostra espalhada: passo fixo com deslocamento (determinístico)
   const passo = validas.length / maximo;
   return Array.from({ length: maximo }, (_, i) => validas[Math.floor(i * passo + passo / 2)]);
+}
+
+/** Os mesmos parâmetros com um deles um passo acima ou abaixo: mostram se o resultado depende de um ajuste exato. */
+export function vizinhosDosParametros(d: DefinicaoEstrategia<unknown>, parametros: Record<string, unknown>): Record<string, unknown>[] {
+  return camposOtimizaveis(d).flatMap((c) => {
+    const atual = Number(parametros[c.chave]);
+    const vals = valoresDoCampo(c, [atual]);
+    const i = vals.indexOf(atual);
+    if (i < 0) return [];
+    return [vals[i - 1], vals[i + 1]].flatMap((v) => {
+      const r = v === undefined ? null : d.schema.safeParse({ ...parametros, [c.chave]: v });
+      return r?.success ? [r.data as Record<string, unknown>] : [];
+    });
+  });
 }

@@ -3,6 +3,7 @@ import { msgErro } from '../core/api.service';
 import { BuscasLaboratorioService } from '../core/buscas-laboratorio';
 import { CombinacaoTestada, ConfigBacktest, EstadoBusca, ResultadoCombinacao, resumoParametros, ROTULO_PAPEL_ESTRATEGIA, TipoEstrategia } from '../core/laboratorio';
 import { FORMATOS, sinalClasse } from '../core/formatos';
+import { ehFragil } from './veredito-backtest';
 
 /** Até quantas estratégias entram de uma vez (2^10 − 1 = 1.023 simulações); o servidor tem o mesmo limite. */
 const MAXIMO = 10;
@@ -92,7 +93,7 @@ export interface CombinacaoEscolhida {
       @if (r.recomendada; as m) {
         <div class="estr-card recomendada">
           <div class="estr-topo">
-            <div><span class="badge badge-ok">Recomendada</span> <strong>{{ nomes(m) }}</strong>
+            <div><span class="badge badge-ok">Recomendada</span> <strong>{{ nomes(m) }}</strong> @if (fragil(m, r.manter.rentabilidade)) { <span class="badge badge-aviso" title="Mudando um pouco um parâmetro, some mais da metade do ganho">frágil</span> }
               @for (a of ajustes(m); track $index) { <div class="pequeno">{{ a }}</div> }</div>
             <button class="btn btn-primario btn-mini" type="button" (click)="usar(m)">Simular combinação</button>
           </div>
@@ -101,7 +102,7 @@ export interface CombinacaoEscolhida {
             ({{ pp(m.rentabilidade - r.manter.rentabilidade) }} sobre manter) · escolha {{ m.escolha | pct: true }} · prova {{ m.prova | pct: true }}
             @if (m.vizinhos !== null) { · vizinhos {{ m.vizinhos | pct: true }} }
             · maior queda {{ m.drawdown | pct }} · {{ m.operacoes }} operações.
-            <span class="suave">Entre as robustas, esta teve o maior retorno na prova. As robustas também limitam a queda máxima ao nível de manter. @if (m.vizinhos !== null && m.vizinhos < m.rentabilidade - 0.03) { <strong>Atenção: com os parâmetros vizinhos o resultado cai bastante; é sensível.</strong> }</span>
+            <span class="suave">Passou na prova sem cair mais que manter. Entre as aprovadas, foi a melhor no período de escolha: a prova não escolhe a vencedora.</span>
           </p>
         </div>
       } @else {
@@ -124,7 +125,7 @@ export interface CombinacaoEscolhida {
           @for (c of melhoresPagina(); track $index; let i = $index) {
             <tr [class.robusta]="c.robusta" [class.atual]="ehAtual(c)">
               <td>{{ paginaCandidatas() * tamanhoCandidatas() + i + 1 }}</td>
-              <td class="pequeno">{{ nomes(c) }}
+              <td class="pequeno">{{ nomes(c) }} @if (fragil(c, r.manter.rentabilidade)) { <span class="badge badge-aviso" title="Mudando um pouco um parâmetro, some mais da metade do ganho">frágil</span> }
                 @if (c.robusta) { <span class="badge badge-ok">escolha e prova ✓</span> }
                 @if (c.ajustada) { <span class="badge" title="Todos os parâmetros desta combinação testados em toda a faixa, um por vez">ajuste fino</span> }
                 @for (a of ajustes(c); track $index) { <div class="suave">{{ a }}</div> }
@@ -144,7 +145,7 @@ export interface CombinacaoEscolhida {
       <ul class="comb-candidatas-movel so-movel" aria-label="Combinações candidatas">
         @for (c of melhoresPagina(); track $index; let i = $index) {
           <li class="comb-candidata" [class.robusta]="c.robusta">
-            <div class="comb-candidata-topo"><div><span class="badge">{{ paginaCandidatas() * tamanhoCandidatas() + i + 1 }}</span> <strong>{{ nomes(c) }}</strong></div><strong class="comb-candidata-retorno" [class]="cls(c.rentabilidade)">{{ c.rentabilidade | pct: true }}</strong></div>
+            <div class="comb-candidata-topo"><div><span class="badge">{{ paginaCandidatas() * tamanhoCandidatas() + i + 1 }}</span> <strong>{{ nomes(c) }}</strong> @if (fragil(c, r.manter.rentabilidade)) { <span class="badge badge-aviso" title="Mudando um pouco um parâmetro, some mais da metade do ganho">frágil</span> }</div><strong class="comb-candidata-retorno" [class]="cls(c.rentabilidade)">{{ c.rentabilidade | pct: true }}</strong></div>
             @for (a of ajustes(c); track $index) { <div class="pequeno suave">{{ a }}</div> }
             <div class="comb-candidata-metricas"><span>vs. manter <b [class]="cls(c.rentabilidade - r.manter.rentabilidade)">{{ pp(c.rentabilidade - r.manter.rentabilidade) }}</b></span><span>Prova <b [class]="cls(c.prova - r.manter.prova)">{{ c.prova | pct: true }}</b></span><span>Maior queda <b class="neg">{{ c.drawdown | pct }}</b></span><span>{{ c.operacoes }} operações</span></div>
             <button class="btn btn-primario" type="button" (click)="usar(c)">Simular combinação</button>
@@ -154,8 +155,8 @@ export interface CombinacaoEscolhida {
       <details class="nota pequeno suave" style="margin-top: 6px"><summary>Como ler</summary>
         Cada linha é um grupo de estratégias rodando juntas desde o início, sobre o mesmo ponto de partida. "Escolha" = 2/3 iniciais do período,
         onde a busca compara; "Prova" = 1/3 final, que ela não usou para escolher. Em verde = rendeu mais que manter naquela parte.
-        "Vizinhos" = média com cada parâmetro um passo acima ou abaixo: muito abaixo do resultado = combinação sensível, que acertou por pouco.
-        Uma combinação robusta rende pelo menos tanto quanto manter nas duas janelas, supera manter no período total e não tem queda máxima maior que manter. As robustas aparecem primeiro, ordenadas pelo resultado na prova; o retorno total desempata. A busca dos parâmetros é feita na janela de escolha. Com "valor mínimo e dias", as melhores combinações são refeitas com cada valor mínimo
+        "Vizinhos" = média com cada parâmetro um passo acima ou abaixo (medido nas primeiras da lista). "Frágil" = nos vizinhos some mais da metade do ganho sobre manter: o resultado depende de um ajuste exato.
+        Uma combinação robusta rende pelo menos tanto quanto manter nas duas janelas, supera manter no período total e não tem queda máxima maior que manter. As robustas aparecem primeiro, ordenadas pelo período de escolha; a prova só aprova ou reprova. A busca dos parâmetros é feita na janela de escolha. Com "valor mínimo e dias", as melhores combinações são refeitas com cada valor mínimo
         por operação (R$ 0 a R$ 2.000) e carência das vendas (0 a 30 dias); custo por operação e % do CDI do caixa não entram, porque são fatos da corretora. As fatias do cenário não entram na busca (todas dividem a carteira). "Usar" coloca a combinação na simulação
         acima e abre "Aplicar ao cenário"; nada muda no cenário até você confirmar. Os resultados não incluem proventos; o IR mensal é estimado e o CDI do caixa fica bruto.
       </details>
@@ -240,6 +241,7 @@ export class CombinadorComponent {
 
   protected readonly maximo = MAXIMO;
   protected readonly cls = sinalClasse;
+  protected readonly fragil = ehFragil;
   /** null = ainda não mexeu: segue o padrão (as do cenário e as ativas, até o máximo). */
   private readonly marcadas = signal<number[] | null>(null);
   protected readonly escolhidas = computed(() => {
